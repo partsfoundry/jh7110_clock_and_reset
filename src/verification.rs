@@ -26,7 +26,7 @@ fn ungates_before_releasing(plan: &[Step], domain: &Domain) -> bool {
                 }
             }
             Step::SelectParent { clock, parent } => {
-                if released || domain.clock_offset(clock).is_none() || parent > 0xf {
+                if released || domain.clock_offset(clock).is_none() || parent > 0x3f {
                     return false;
                 }
                 let mut j = 0;
@@ -78,7 +78,7 @@ fn split_provider(phandle: u32, name: &[u8]) -> Result<Option<&'static [u8]>, ()
 
 /// Falsification: replayable `falsifications/verification.with_parent_changes_only_the_mux_field.patch`
 /// **`with_parent` changes only the mux field, and refuses a parent too wide for it**: for every
-/// word and every parent, a parent of four bits or fewer gives a word whose bits outside
+/// word and every parent, a parent of six bits or fewer gives a word whose bits outside
 /// [`CLOCK_MULTIPLEXER_MASK`] are as they were (the enable bit and the divider among them) and
 /// whose field holds the parent; any wider parent is refused, never reduced to another parent.
 #[kani::proof]
@@ -88,7 +88,7 @@ fn with_parent_changes_only_the_mux_field() {
     match ClockWord::from_bits(word).with_parent(parent) {
         Ok(result) => {
             let result = result.to_bits();
-            assert!(parent <= 0xf);
+            assert!(parent <= 0x3f);
             assert_eq!(
                 result & !CLOCK_MULTIPLEXER_MASK,
                 word & !CLOCK_MULTIPLEXER_MASK
@@ -97,7 +97,7 @@ fn with_parent_changes_only_the_mux_field() {
             assert_eq!((result & CLOCK_MULTIPLEXER_MASK) >> 24, parent);
         }
         Err(error) => {
-            assert!(parent > 0xf);
+            assert!(parent > 0x3f);
             assert_eq!(error, Error::ParentTooWide { parent });
         }
     }

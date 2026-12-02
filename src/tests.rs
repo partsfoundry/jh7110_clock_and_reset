@@ -4,9 +4,10 @@
 use super::*;
 
 #[test]
-fn inter_integrated_circuit_5s_clock_and_reset_land_where_linux_puts_them() {
-    // [mainline-clk] `base + 4 * idx`, and the OpenSBI of a VisionFive 2, `0x13020228 + 5 * 4`, for the
-    // same gate: two derivations of 0x23c.
+fn inter_integrated_circuit_5s_clock_and_reset_land_where_the_manual_puts_them() {
+    // The manual's "U5 Clock I2C APB" word at 0x23c (SYS CRG table 144), and the OpenSBI of a
+    // VisionFive 2, `0x13020228 + 5 * 4`, for the same gate: two derivations of 0x23c. The reset is
+    // the manual's `rstn_u5_i2c_rstn_apb`, bit 17 of the selector at 0x300 (table 193).
     assert_eq!(SYSTEM.clock_offset(SYSCLK_I2C5_APB), Some(0x23c));
     assert_eq!(0x228 + 5 * 4, 0x23c);
     let r = SYSTEM.reset_bit(SYSRST_I2C5_APB).unwrap();
@@ -71,9 +72,9 @@ fn a_reset_word_past_the_first_multiplies_the_word_index_by_four() {
 
 #[test]
 fn the_trng_plan_enables_both_clocks_before_it_touches_the_reset() {
-    // [mainline-rst-common] warns that a deassert against a gated clock can hang, which is the
-    // reason this order is a test rather than a comment. A plan
-    // that deasserted first would wedge the boot on hardware and pass every host test.
+    // OpenBSD's `stfrng_attach` enables both clocks before it deasserts the reset, and this order
+    // is a test rather than a comment because a plan that deasserted first would still pass
+    // every other host test.
     let reset_at = ENTROPY_BRING_UP
         .iter()
         .position(|s| matches!(s, Step::DeassertReset(_)))
@@ -82,7 +83,7 @@ fn the_trng_plan_enables_both_clocks_before_it_touches_the_reset() {
         .iter()
         .filter(|s| matches!(s, Step::EnableClock(_)))
         .count();
-    assert_eq!(clocks, 2, "hclk and ahb, per [mainline-trng]'s probe");
+    assert_eq!(clocks, 2, "hclk and ahb, per OpenBSD's `stfrng_attach`");
     assert_eq!(reset_at, 2, "the reset comes last");
 }
 
@@ -299,15 +300,36 @@ fn selecting_a_parent_keeps_the_enable_bit_and_the_divider() {
         Ok(running)
     );
     assert_eq!(
-        running.with_parent(0xf).map(ClockWord::to_bits),
-        Ok(CLOCK_ENABLE | 0xf << 24 | 8)
+        running.with_parent(0x3f).map(ClockWord::to_bits),
+        Ok(CLOCK_ENABLE | 0x3f << 24 | 8)
+    );
+}
+
+#[test]
+fn the_parent_field_is_the_manuals_six_bits() {
+    // The manual's `clk_mux_sel` is bits [24:29] in every multiplexed clock's table, as FreeBSD's
+    // `JH7110_MUX_MASK` (0x3f000000). A narrower mask would accept parents 16 to 63 only by
+    // leaving bits 29:28 as found.
+    assert_eq!(CLOCK_MULTIPLEXER_MASK, 0x3f00_0000);
+    assert_eq!(
+        ClockWord::from_bits(0)
+            .with_parent(0x20)
+            .map(ClockWord::to_bits),
+        Ok(1 << 29)
+    );
+    // Selecting parent 0 clears the whole field, bits 29:24, and leaves bit 30 and below 24 alone.
+    assert_eq!(
+        ClockWord::from_bits(1 << 30 | 0x3f << 24 | 5)
+            .with_parent(0)
+            .map(ClockWord::to_bits),
+        Ok(1 << 30 | 5)
     );
 }
 
 #[test]
 fn a_parent_too_wide_for_the_field_is_refused_not_reduced() {
-    // Before the refusal, 0x11 was masked to parent 1: a different parent, selected silently.
-    for parent in [0x10, 0x11, 0xff, u32::MAX] {
+    // Masking 0x41 to the field would give parent 1: a different parent, selected silently.
+    for parent in [0x40, 0x41, 0xff, u32::MAX] {
         assert_eq!(
             ClockWord::from_bits(CLOCK_ENABLE).with_parent(parent),
             Err(Error::ParentTooWide { parent })
@@ -563,8 +585,8 @@ fn specifiers(pairs: &[(u32, u32)]) -> Vec<u8> {
         .collect()
 }
 
-/// A tree's providers by phandle: 1 is mainline's `syscrg` (one cell for clocks and resets), 2 the
-/// vendor `clkgen` (one clock cell), 3 the vendor `rstgen` (one reset cell), 4 mainline's
+/// A tree's providers by phandle: 1 is the upstream tree's `syscrg` (one cell for clocks and resets), 2 the
+/// vendor `clkgen` (one clock cell), 3 the vendor `rstgen` (one reset cell), 4 the upstream tree's
 /// `aoncrg` (another domain), 5 a two-cell provider, and 6 a one-cell provider naming no
 /// `compatible`.
 #[allow(clippy::unnecessary_wraps)]
@@ -601,7 +623,7 @@ fn a_vendor_shaped_node_skips_the_virtual_clock_and_keeps_its_one_gate_and_one_r
 }
 
 #[test]
-fn a_mainline_shaped_node_gives_the_same_plan_through_the_system_clock_and_reset_generator() {
+fn an_upstream_shaped_node_gives_the_same_plan_through_the_system_clock_and_reset_generator() {
     let clocks = specifiers(&[(1, 143)]);
     let resets = specifiers(&[(1, 81)]);
     let plan =
@@ -828,8 +850,8 @@ fn a_multi_window_node_refuses_rather_than_guesses() {
 }
 
 #[test]
-fn each_window_tries_mainline_first_and_falls_back_to_the_published_constant() {
-    for (window, mainline, base) in [
+fn each_window_tries_the_upstream_tree_first_and_falls_back_to_the_published_constant() {
+    for (window, upstream, base) in [
         (
             SYSTEM_TOP_GROUP_WINDOW,
             COMPATIBLE_SYSTEM_TOP_GROUP_CLOCK_AND_RESET_GENERATOR,
@@ -846,7 +868,7 @@ fn each_window_tries_mainline_first_and_falls_back_to_the_published_constant() {
             SYSTEM_BASE_PHYSICAL_ADDRESS,
         ),
     ] {
-        assert_eq!(window.spellings[0].compatible, mainline);
+        assert_eq!(window.spellings[0].compatible, upstream);
         assert_eq!(window.spellings[0].window, None);
         assert_eq!(
             window.spellings[1].compatible,
@@ -868,7 +890,7 @@ fn each_window_tries_mainline_first_and_falls_back_to_the_published_constant() {
     }
 }
 
-/// [`provider`]'s phandles for mainline's `aoncrg` and `syscrg`.
+/// [`provider`]'s phandles for the upstream tree's `aoncrg` and `syscrg`.
 const ALWAYS_ON_PHANDLE: u32 = 4;
 const SYSTEM_PHANDLE: u32 = 1;
 
@@ -1059,7 +1081,7 @@ fn each_error_displays_in_lower_case_without_a_closing_period() {
             index: 2,
             entries: 2,
         },
-        Error::ParentTooWide { parent: 16 },
+        Error::ParentTooWide { parent: 64 },
         Error::DividerTooWide {
             divider: 0x0100_0000,
         },
@@ -1129,7 +1151,7 @@ fn each_pci_express_plan_stays_in_its_domain_and_names_only_its_own_ports_ids() 
                 _ => None,
             })
             .collect();
-        // Mainline's header: port 0's clocks are 8 to 10 and resets 11 to 16, port 1's three and
+        // The binding header: port 0's clocks are 8 to 10 and resets 11 to 16, port 1's three and
         // six higher.
         let mut sorted = clocks.clone();
         sorted.sort_unstable();

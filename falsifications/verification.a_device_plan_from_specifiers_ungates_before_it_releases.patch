@@ -8,7 +8,7 @@ Expected to fail: the harness's `assert!(ungates_before_releasing(device.plan(),
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -822,7 +822,7 @@
+@@ -846,7 +846,7 @@ fn collect_system_steps<'t, E>(
          skipped: 0,
          truncated: false,
      };

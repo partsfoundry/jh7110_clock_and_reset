@@ -8,7 +8,7 @@ Expected to fail: the harness's `assert!(index < domain.clocks())` on a returned
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1168,7 +1168,7 @@
+@@ -1199,7 +1199,7 @@ impl Domain {
      /// gets nothing rather than a plausible-looking offset into somebody else's register.
      #[must_use]
      pub const fn clock_offset(&self, index: u32) -> Option<u32> {

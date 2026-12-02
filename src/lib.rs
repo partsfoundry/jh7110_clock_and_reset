@@ -4,16 +4,19 @@
 //! controllers.
 //!
 //! This never dereferences a pointer, so it is host-testable and Kani-reachable; the volatile
-//! stores are the caller's. Every number is transcribed from Linux mainline ([mainline-dts],
-//! [mainline-trng], [mainline-ids], [mainline-clock-ids], [mainline-clk], [mainline-clk-header],
-//! [mainline-rst], [mainline-rst-common]) and the vendor U-Boot ([vendor-dts], [vendor-ids]), which
-//! agree. One word per clock at `base + 4 * idx` with enable bit 31; a set reset-status bit means
-//! out of reset ([`is_deasserted`]).
+//! stores are the caller's. The word layout, the reset offsets and the phase-locked loop fields
+//! come from the chip's reference manual ([trm-sys-crg], [trm-stg-crg], [trm-aon-crg], [trm-pll],
+//! [trm-sys-syscon]). The clock and reset numbers and the controller nodes come from the upstream
+//! device-tree bindings and sources, cited through the copies FreeBSD carries ([dts], [reset-ids],
+//! [clock-ids]), and from the vendor U-Boot ([vendor-dts], [vendor-ids]), which agree. The BSD
+//! drivers ([openbsd-stfclock], [freebsd-jh7110-clk], [netbsd-jh7110-clkc]) are the cross-checks.
+//! One word per clock at `base + 4 * idx` with enable bit 31; a set reset-status bit means out of
+//! reset ([`is_deasserted`]).
 //!
 //! # The two device trees
 //!
 //! The crate reads no device tree. The caller finds a node and hands this crate its property
-//! values. Mainline names one controller node per domain (`starfive,jh7110-stgcrg`, `-aoncrg`,
+//! values. The upstream tree names one controller node per domain (`starfive,jh7110-stgcrg`, `-aoncrg`,
 //! `-syscrg`); the vendor U-Boot names one clock node (`starfive,jh7110-clkgen`) and one reset node
 //! (`starfive,jh7110-reset`), each carrying several windows told apart by `reg-names`. Each
 //! [`RegisterWindow`] lists its spellings in the order to try them, and
@@ -21,19 +24,30 @@
 //! [`DevicePlan::from_specifiers`] turns a node's `clocks` and `resets` into steps, asking the
 //! caller to look each phandle up. Each refusal is an [`Error`] that names its cause.
 //!
-//! Mainline links are pinned to `torvalds/linux` commit `cbbddb6b08cc`; vendor links to
-//! `starfive-tech/u-boot` tag `VF2_v2.10.4`, commit `1ae835c25e3d`, the release a VisionFive 2
+//! The manual is the `StarFive` JH-7110 Technical Reference Manual, Preliminary V2, 2023/4/24,
+//! `JH7110-TRMEN-001`. FreeBSD links are pinned to `freebsd/freebsd-src` commit `f5f924ebd309`,
+//! OpenBSD links to `openbsd/src` commit `67bfa48e18f3` and NetBSD links to `NetBSD/src` commit
+//! `9a62250b4c30`; vendor links to `starfive-tech/u-boot` tag `VF2_v2.10.4`, commit `1ae835c25e3d`, the release a VisionFive 2
 //! ships with. Every claim that names a revision was checked against these commits. The vendor branch `JH7110_VisionFive2_devel` was also read
 //! at commit `c4c67bb66ae6`, and where the tag and the branch differ the item says which holds it.
 //!
-//! [mainline-dts]: https://github.com/torvalds/linux/blob/cbbddb6b08cc9900a87cccaa9b22bbe06aa4f50a/arch/riscv/boot/dts/starfive/jh7110.dtsi
-//! [mainline-trng]: https://github.com/torvalds/linux/blob/cbbddb6b08cc9900a87cccaa9b22bbe06aa4f50a/drivers/char/hw_random/jh7110-trng.c
-//! [mainline-ids]: https://github.com/torvalds/linux/blob/cbbddb6b08cc9900a87cccaa9b22bbe06aa4f50a/include/dt-bindings/reset/starfive%2Cjh7110-crg.h
-//! [mainline-clock-ids]: https://github.com/torvalds/linux/blob/cbbddb6b08cc9900a87cccaa9b22bbe06aa4f50a/include/dt-bindings/clock/starfive%2Cjh7110-crg.h
-//! [mainline-clk]: https://github.com/torvalds/linux/blob/cbbddb6b08cc9900a87cccaa9b22bbe06aa4f50a/drivers/clk/starfive/clk-starfive-jh71x0.c
-//! [mainline-clk-header]: https://github.com/torvalds/linux/blob/cbbddb6b08cc9900a87cccaa9b22bbe06aa4f50a/drivers/clk/starfive/clk-starfive-jh71x0.h
-//! [mainline-rst]: https://github.com/torvalds/linux/blob/cbbddb6b08cc9900a87cccaa9b22bbe06aa4f50a/drivers/reset/starfive/reset-starfive-jh7110.c
-//! [mainline-rst-common]: https://github.com/torvalds/linux/blob/cbbddb6b08cc9900a87cccaa9b22bbe06aa4f50a/drivers/reset/starfive/reset-starfive-jh71x0.c
+//! [trm-sys-crg]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/sys_crg.html
+//! [trm-stg-crg]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/stg_crg.html
+//! [trm-aon-crg]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/aon_crg.html
+//! [trm-pll]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/system_pll.html
+//! [trm-sys-syscon]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/sys_syscon.html
+//! [dts]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/contrib/device-tree/src/riscv/starfive/jh7110.dtsi
+//! [reset-ids]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/contrib/device-tree/include/dt-bindings/reset/starfive,jh7110-crg.h
+//! [clock-ids]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/contrib/device-tree/include/dt-bindings/clock/starfive,jh7110-crg.h
+//! [openbsd-stfclock]: https://github.com/openbsd/src/blob/67bfa48e18f3f4f81c6fac4fde6b56b5a5ffc2c1/sys/arch/riscv64/dev/stfclock.c
+//! [openbsd-stfrng]: https://github.com/openbsd/src/blob/67bfa48e18f3f4f81c6fac4fde6b56b5a5ffc2c1/sys/arch/riscv64/dev/stfrng.c
+//! [openbsd-stfpcie]: https://github.com/openbsd/src/blob/67bfa48e18f3f4f81c6fac4fde6b56b5a5ffc2c1/sys/arch/riscv64/dev/stfpcie.c
+//! [openbsd-dwqe]: https://github.com/openbsd/src/blob/67bfa48e18f3f4f81c6fac4fde6b56b5a5ffc2c1/sys/dev/fdt/if_dwqe_fdt.c
+//! [openbsd-ofw-clock]: https://github.com/openbsd/src/blob/67bfa48e18f3f4f81c6fac4fde6b56b5a5ffc2c1/sys/dev/ofw/ofw_clock.c
+//! [freebsd-jh7110-clk]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/dev/clk/starfive/jh7110_clk.c
+//! [freebsd-jh7110-clk-aon]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/dev/clk/starfive/jh7110_clk_aon.c
+//! [netbsd-jh7110-clkc]: https://github.com/NetBSD/src/blob/9a62250b4c30ec850d171e8ebbdd8e605c902e13/sys/arch/riscv/starfive/jh7110_clkc.c
+//! [netbsd-jh71x0-clkc]: https://github.com/NetBSD/src/blob/9a62250b4c30ec850d171e8ebbdd8e605c902e13/sys/arch/riscv/starfive/jh71x0_clkc.h
 //! [vendor-dts]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/arch/riscv/dts/jh7110.dtsi
 //! [vendor-ids]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/include/dt-bindings/clock/starfive-jh7110-clkgen.h
 
@@ -46,15 +60,17 @@ mod error;
 
 pub use error::Error;
 
-/// The bit that turns a clock on, in every one of this controller's per-clock words
-/// (\[mainline-clk-header\], `#define JH71X0_CLK_ENABLE BIT(31)`).
+/// The bit that turns a clock on, in every one of this controller's per-clock words: `clk_icg`,
+/// bit 31, "1: Clock enable" in every gated clock's table of the manual (\[trm-sys-crg\],
+/// \[trm-stg-crg\], \[trm-aon-crg\]). NetBSD spells it `JH71X0_CLK_ENABLE` (\[netbsd-jh71x0-clkc\]).
 pub const CLOCK_ENABLE: u32 = 1 << 31;
 
 /// A single step of a device's bring-up sequence, in the order it must be taken.
 ///
 /// Deliberately a plan rather than a pair of methods on a driver: the order is the load-bearing
-/// part (\[mainline-trng\] enables both clocks *before* deasserting, and
-/// \[mainline-rst-common\] warns that a deassert against a gated clock can hang), and a plan is
+/// part (OpenBSD's `stfrng_attach` enables both of the TRNG's clocks *before* it deasserts the
+/// reset, \[openbsd-stfrng\], and `stfpcie_attach` every clock before every reset,
+/// \[openbsd-stfpcie\]), and a plan is
 /// the only shape that lets a host test assert on the order without a device. A driver walks this slice; it does not know which device
 /// it is bringing up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,8 +82,8 @@ pub enum Step {
     /// as [`is_deasserted`].
     DeassertReset(u32),
     /// **Choose a multiplexed clock's parent**: replace the [`CLOCK_MULTIPLEXER_MASK`] field of this
-    /// clock's word with `parent`, as \[mainline-clk\]'s `jh71x0_clk_set_parent` writes
-    /// `index << JH71X0_CLK_MUX_SHIFT` under `JH71X0_CLK_MUX_MASK`. Taken before the same clock's
+    /// clock's word with `parent`, as FreeBSD's `jh7110_clk_set_mux` writes
+    /// `idx << JH7110_MUX_SHIFT` under `JH7110_MUX_MASK` (\[freebsd-jh7110-clk\]). Taken before the same clock's
     /// `EnableClock`, so the switch happens while the clock is gated rather than glitching a
     /// running one.
     SelectParent {
@@ -78,31 +94,37 @@ pub enum Step {
     },
 }
 
-/// **The clock multiplexer mask**: a multiplexed clock's parent field, bits 27:24 of its word,
-/// which holds the parent's position in that clock's parent list. OpenBSD spells it `CLKMUX_MASK`
-/// (\[openbsd-stfclock\]), FreeBSD `JH7110_MUX_MASK` (\[freebsd-jh7110-clk\]) and Linux
-/// `JH71X0_CLK_MUX_MASK`, `GENMASK(27, 24)` (\[mainline-clk-header\]). The three disagree on its
-/// width: OpenBSD masks bits 25:24 and FreeBSD bits 29:24. This crate takes Linux's four bits, as it
-/// takes every other number from mainline.
+/// **The clock multiplexer mask**: a multiplexed clock's parent field, bits 29:24 of its word,
+/// which holds the parent's position in that clock's parent list. The manual gives every
+/// multiplexed clock's `clk_mux_sel` as bits `[24:29]`, six bits, in each domain's tables
+/// ([trm-sys-crg], [trm-aon-crg]). FreeBSD's `JH7110_MUX_MASK` is the same six bits
+/// ([freebsd-jh7110-clk]). The BSD drivers disagree on the width: OpenBSD's `CLKMUX_MASK` masks
+/// bits 25:24 ([openbsd-stfclock]) and NetBSD's `JH71X0_CLK_MUX_MASK` bits 27:24
+/// ([netbsd-jh71x0-clkc]). The manual settles it at six.
 ///
-/// [openbsd-stfclock]: https://github.com/openbsd/src/blob/bc5d5205881e579d8da936d6039dee52c2284971/sys/arch/riscv64/dev/stfclock.c
-/// [freebsd-jh7110-clk]: https://github.com/freebsd/freebsd-src/blob/7806832f23fb31d28386d42692b221776c9f4ee4/sys/dev/clk/starfive/jh7110_clk.c
+/// [trm-sys-crg]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/sys_crg.html
+/// [trm-aon-crg]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/aon_crg.html
+/// [openbsd-stfclock]: https://github.com/openbsd/src/blob/67bfa48e18f3f4f81c6fac4fde6b56b5a5ffc2c1/sys/arch/riscv64/dev/stfclock.c
+/// [freebsd-jh7110-clk]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/dev/clk/starfive/jh7110_clk.c
+/// [netbsd-jh71x0-clkc]: https://github.com/NetBSD/src/blob/9a62250b4c30ec850d171e8ebbdd8e605c902e13/sys/arch/riscv/starfive/jh71x0_clkc.h
 #[doc(
+    alias = "clk_mux_sel",
     alias = "CLKMUX_MASK",
     alias = "JH7110_MUX_MASK",
     alias = "JH71X0_CLK_MUX_MASK"
 )]
-pub const CLOCK_MULTIPLEXER_MASK: u32 = 0xf << CLOCK_MUX_SHIFT;
+pub const CLOCK_MULTIPLEXER_MASK: u32 = 0x3f << CLOCK_MUX_SHIFT;
 
-/// Where [`CLOCK_MULTIPLEXER_MASK`]'s field starts (`JH71X0_CLK_MUX_SHIFT`).
+/// Where [`CLOCK_MULTIPLEXER_MASK`]'s field starts (`JH7110_MUX_SHIFT`).
 pub(crate) const CLOCK_MUX_SHIFT: u32 = 24;
 
-/// The divider field of a clock word, bits 23:0 (\[mainline-clk-header\]'s `JH71X0_CLK_DIV_MASK`).
+/// The divider field of a clock word, bits 23:0: the manual's `clk_divcfg` `[0:23]`
+/// (\[trm-sys-crg\]), FreeBSD's `JH7110_DIV_MASK` (\[freebsd-jh7110-clk\]).
 pub(crate) const CLOCK_DIVIDER_MASK: u32 = 0x00ff_ffff;
 
 /// **One clock's word**, the 32 bits at `base + 4 * index` of its domain's window: the enable bit
-/// 31 ([`CLOCK_ENABLE`]), the parent field bits 27:24 ([`CLOCK_MULTIPLEXER_MASK`]) of a
-/// multiplexed clock, and the divider field bits 23:0 of a divided one (\[mainline-clk-header\]).
+/// 31 ([`CLOCK_ENABLE`]), the parent field bits 29:24 ([`CLOCK_MULTIPLEXER_MASK`]) of a
+/// multiplexed clock, and the divider field bits 23:0 of a divided one (\[trm-sys-crg\]).
 ///
 /// A type of its own rather than a bare `u32`, so a reset status word cannot be asked whether it is
 /// enabled. Its setters refuse a value too wide for its field, where a mask would select another
@@ -168,7 +190,7 @@ impl ClockWord {
     ///
     /// # Errors
     ///
-    /// [`Error::ParentTooWide`] when `parent` does not fit the four-bit field.
+    /// [`Error::ParentTooWide`] when `parent` does not fit the six-bit field.
     pub const fn with_parent(self, parent: u32) -> Result<Self, Error> {
         if parent > CLOCK_MULTIPLEXER_MASK >> CLOCK_MUX_SHIFT {
             return Err(Error::ParentTooWide { parent });
@@ -191,9 +213,10 @@ impl ClockWord {
     }
 }
 
-/// **What the JH7110's TRNG needs before its registers answer**, transcribed from
-/// \[mainline-trng\]'s probe and cross-checked against \[vendor-dts\]: clocks 15 and 16, then
-/// reset 3, all of the STG domain, so the plan is meaningless without [`SYSTEM_TOP_GROUP`].
+/// **What the JH7110's TRNG needs before its registers answer**: the clocks and the reset the
+/// upstream tree's `rng` node names (\[dts\]), in the order OpenBSD's `stfrng_attach` takes them
+/// (\[openbsd-stfrng\]: `hclk`, then `ahb`, then the reset), cross-checked against
+/// \[vendor-dts\]: clocks 15 and 16, then reset 3, all of the STG domain, so the plan is meaningless without [`SYSTEM_TOP_GROUP`].
 ///
 /// # Examples
 ///
@@ -203,7 +226,7 @@ impl ClockWord {
 /// };
 ///
 /// // The TRNG's plan is two clocks then one reset, in that order, which is the order
-/// // Linux's own probe takes: a reset deassert against a gated clock can hang forever.
+/// // OpenBSD's `stfrng_attach` takes: both clocks run before the reset is released.
 /// assert_eq!(
 ///     ENTROPY_BRING_UP,
 ///     &[Step::EnableClock(15), Step::EnableClock(16), Step::DeassertReset(3)]
@@ -226,23 +249,24 @@ pub const ENTROPY_BRING_UP: &[Step] = &[
     Step::DeassertReset(SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
 ];
 
-/// `JH7110_STGCLK_SEC_AHB` \[mainline-ids\]; the vendor tree's `JH7110_SEC_HCLK` (205) rebased on
+/// `JH7110_STGCLK_SEC_AHB` \[clock-ids\]; the vendor tree's `JH7110_SEC_HCLK` (205) rebased on
 /// its stg group's start (190). The TRNG's `hclk`.
 #[doc(alias = "JH7110_STGCLK_SEC_AHB")]
 pub(crate) const STGCLK_SECURITY_AHB: u32 = 15;
 
-/// `JH7110_STGCLK_SEC_MISC_AHB` \[mainline-ids\]; the vendor tree's `JH7110_SEC_MISCAHB_CLK` (206)
-/// rebased the same way. The TRNG's second clock, `ahb` to mainline and `miscahb_clk` to the
+/// `JH7110_STGCLK_SEC_MISC_AHB` \[clock-ids\]; the vendor tree's `JH7110_SEC_MISCAHB_CLK` (206)
+/// rebased the same way. The TRNG's second clock, `ahb` to the upstream tree and `miscahb_clk` to the
 /// vendor, which is the same wire under two names.
 #[doc(alias = "JH7110_STGCLK_SEC_MISC_AHB")]
 pub(crate) const STGCLK_SECURITY_MISC_AHB: u32 = 16;
 
-/// `JH7110_STGRST_SEC_AHB` \[mainline-ids\]; the vendor tree's `RSTN_U0_SEC_TOP_HRESETN` (131)
+/// `JH7110_STGRST_SEC_AHB` \[reset-ids\]; the vendor tree's `RSTN_U0_SEC_TOP_HRESETN` (131)
 /// rebased on its stg group's start (128).
 ///
-/// **It is a *shared* reset** (\[mainline-trng\] takes it with `devm_reset_control_get_shared`),
-/// which is a fact about the silicon rather than about Linux's API: the same line resets the whole
-/// security top block, the `PL080` DMA at `0x1600_8000` included. Deasserting it is safe; asserting
+/// **It is a *shared* reset.** The manual names it `rstn_u0_sec_top_hresetn`, bit 3 of the STG
+/// reset word (\[trm-stg-crg\]): the reset of the whole security top block. The upstream tree
+/// (\[dts\]) lists it in three nodes, the crypto engine at `0x1600_0000`, the `PL080` DMA at
+/// `0x1600_8000` and the TRNG at `0x1600_c000`. Deasserting it is safe; asserting
 /// it would reset a neighbor, which is why nothing in this crate offers an assert.
 #[doc(alias = "JH7110_STGRST_SEC_AHB")]
 pub const SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS: u32 = 3;
@@ -250,14 +274,15 @@ pub const SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS: u32 = 3
 /// **The always-on (`AON`) domain**, where `gmac0`'s bus clocks, its transmit clock mux and both
 /// of its resets live.
 ///
-/// Offsets from \[mainline-rst\]'s `jh7110_aon_info` (`.assert_offset = 0x38, .status_offset =
-/// 0x3C`); the counts from \[mainline-ids\]'s `JH7110_AONRST_END` (8) and
-/// `JH7110_AONCLK_END` (14). The chip's own abbreviation is `AON`, kept in the copied `AONCLK_*`
+/// Offsets from the manual's always-on reset tables (\[trm-aon-crg\]: the assert selector at
+/// `0x38`, the status at `0x3c`), NetBSD's `JH7110_AONRST_ASSERT` and `JH7110_AONRST_STATUS`
+/// (\[netbsd-jh7110-clkc\]); the counts from the bindings' `JH7110_AONRST_END` (8,
+/// \[reset-ids\]) and `JH7110_AONCLK_END` (14, \[clock-ids\]). The chip's own abbreviation is `AON`, kept in the copied `AONCLK_*`
 /// and `AONRST_*` names.
 #[doc(alias = "aon")]
 pub const ALWAYS_ON: Domain = Domain::new(0x38, 0x3c, 8, 14);
 
-/// **The always-on domain's register window**, `0x1700_0000`, size `0x1_0000`: mainline's `aoncrg`
+/// **The always-on domain's register window**, `0x1700_0000`, size `0x1_0000`: the upstream tree's `aoncrg`
 /// node and `reg-names` entry `"aon"`/`"aoncrg"` of both vendor nodes. The fallback when a tree
 /// names none of them, for [`SYSTEM_TOP_GROUP_BASE_PHYSICAL_ADDRESS`]'s reason.
 pub(crate) const ALWAYS_ON_BASE_PHYSICAL_ADDRESS: u64 = 0x1700_0000;
@@ -265,8 +290,8 @@ pub(crate) const ALWAYS_ON_BASE_PHYSICAL_ADDRESS: u64 = 0x1700_0000;
 /// The always-on window's size, `0x10000` in every tree that names it.
 pub(crate) const ALWAYS_ON_SIZE_BYTES: u64 = 0x1_0000;
 
-/// **Always-on clock and reset generator (CRG)**, the device tree's `aoncrg` node (\[mainline-dts\]):
-/// mainline's dedicated always-on clock-and-reset controller node, `aoncrg: clock-controller@17000000`.
+/// **Always-on clock and reset generator (CRG)**, the device tree's `aoncrg` node (\[dts\]):
+/// the upstream tree's dedicated always-on clock-and-reset controller node, `aoncrg: clock-controller@17000000`.
 ///
 /// The vendor string is `starfive,jh7110-aoncrg`.
 #[doc(alias = "clock and reset generator")]
@@ -278,13 +303,13 @@ pub const COMPATIBLE_ALWAYS_ON_CLOCK_AND_RESET_GENERATOR: &[u8] = b"starfive,jh7
 const VENDOR_CLOCK_GENERATOR_ALWAYS_ON_NAME: &[u8] = b"aon";
 const VENDOR_RESET_GENERATOR_ALWAYS_ON_NAME: &[u8] = b"aoncrg";
 
-/// `JH7110_AONCLK_GMAC0_AHB` \[mainline-ids\]: a gate, `gmac0`'s `pclk`. Word `0x08`.
+/// `JH7110_AONCLK_GMAC0_AHB` \[clock-ids\]: a gate, `gmac0`'s `pclk`. Word `0x08`.
 #[doc(alias = "JH7110_AONCLK_GMAC0_AHB")]
 pub(crate) const ALWAYS_ON_CLOCK_GMAC0_ADVANCED_HIGH_PERFORMANCE_BUS: u32 = 2;
 /// `JH7110_AONCLK_GMAC0_AXI`: a gate, `gmac0`'s `stmmaceth` (its control and status register (CSR) and bus clock). Word `0x0c`.
 #[doc(alias = "JH7110_AONCLK_GMAC0_AXI")]
 pub(crate) const ALWAYS_ON_CLOCK_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE: u32 = 3;
-/// **`gmac0` transmit clock** (`JH7110_AONCLK_GMAC0_TX` in \[mainline-ids\]): a gate with a two-way mux, `gmac0_gtxclk` (0) or
+/// **`gmac0` transmit clock** (`JH7110_AONCLK_GMAC0_TX` in \[clock-ids\]): a gate with a two-way mux, `gmac0_gtxclk` (0) or
 /// `gmac0_rmii_rtx` (1). Word `0x14`, which the vendor U-Boot calls `GMAC5_0_CLK_TX_SHIFT`
 /// and sets bit 24 of (`jh7110_gmac_sel_tx_to_rgmii` in \[vendor-board\]).
 ///
@@ -292,7 +317,7 @@ pub(crate) const ALWAYS_ON_CLOCK_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE: u32 = 3;
 #[doc(alias = "JH7110_AONCLK_GMAC0_TX")]
 #[doc(alias = "gmac0 transmit clock")]
 pub(crate) const ALWAYS_ON_CLOCK_GMAC0_TRANSMIT: u32 = 5;
-/// `JH7110_AONCLK_GMAC0_RMII_RTX` \[mainline-ids\], **4**: `gmac0`'s reduced media-independent
+/// `JH7110_AONCLK_GMAC0_RMII_RTX` \[clock-ids\], **4**: `gmac0`'s reduced media-independent
 /// interface (RMII) reference clock, the clock a tree's `assigned-clock-parents` names when it
 /// feeds `gmac0_tx` from it. `RTX` is kept as written, since no source expands it.
 #[doc(alias = "JH7110_AONCLK_GMAC0_RMII_RTX")]
@@ -305,14 +330,14 @@ pub(crate) const ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT
 /// `gmac0_tx`'s mux input 0, `gmac0_gtxclk`: the field value that selects
 /// [`SYSCLK_GMAC0_GTXCLK`], the SYS-domain gigabit transmit clock, which is the mux's reset value.
 pub(crate) const ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_GIGABIT_TRANSMIT: u32 = 0;
-/// `JH7110_AONRST_GMAC0_AXI` \[mainline-ids\], `gmac0`'s `stmmaceth` reset. Bit 0 at `0x38`.
+/// `JH7110_AONRST_GMAC0_AXI` \[reset-ids\], `gmac0`'s `stmmaceth` reset. Bit 0 at `0x38`.
 #[doc(alias = "JH7110_AONRST_GMAC0_AXI")]
 pub(crate) const ALWAYS_ON_RESET_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE: u32 = 0;
 /// `JH7110_AONRST_GMAC0_AHB`, `gmac0`'s `ahb` reset. Bit 1 at `0x38`.
 #[doc(alias = "JH7110_AONRST_GMAC0_AHB")]
 pub(crate) const ALWAYS_ON_RESET_GMAC0_ADVANCED_HIGH_PERFORMANCE_BUS: u32 = 1;
 
-/// `JH7110_SYSCLK_GMAC0_GTXCLK` \[mainline-ids\]: a gated divider of PLL0 (phase-locked loop 0), the parent of
+/// `JH7110_SYSCLK_GMAC0_GTXCLK` \[clock-ids\]: a gated divider of PLL0 (phase-locked loop 0), the parent of
 /// `gmac0_gtxc`. Word `0x1b0` of the SYS window.
 pub(crate) const SYSCLK_GMAC0_GTXCLK: u32 = 108;
 /// `JH7110_SYSCLK_GMAC0_PTP`: a gated divider, `gmac0`'s `ptp_ref`. Word `0x1b4`.
@@ -321,7 +346,7 @@ pub(crate) const SYSCLK_GMAC0_PTP: u32 = 109;
 pub(crate) const SYSCLK_GMAC0_GTXC: u32 = 111;
 
 /// **`gmac0`'s SYS-domain clocks**, the half of its clocks that are not in the always-on domain.
-/// Every clock mainline's `&gmac0` node names that lives in SYS, with the parent
+/// Every clock the upstream tree's `gmac0` node names that lives in SYS, with the parent
 /// of `gtxc` first because enabling a gate under a gated parent turns nothing on. Run before
 /// [`GMAC0_ALWAYS_ON_BRING_UP`], whose resets must be released with every clock already running.
 pub const GMAC0_SYSTEM_BRING_UP: &[Step] = &[
@@ -330,11 +355,14 @@ pub const GMAC0_SYSTEM_BRING_UP: &[Step] = &[
     Step::EnableClock(SYSCLK_GMAC0_PTP),
 ];
 
-/// **`gmac0`'s always-on-domain clocks and both its resets**, in Linux's probe order: mainline's `dwmac-starfive.c` and the stmmac platform code enable every clock
-/// before deasserting either reset. OpenBSD's `dwqe_fdt_attach` differs: it enables `stmmaceth` and
-/// `pclk`, deasserts both resets, then enables `tx` and `gtx`. The transmit clock's inverted twin
-/// (`gmac0_tx_inv`, index 6) and both receive clocks (7, 8) have no gate to enable (they are
-/// \[mainline-clk-header\] `JH71X0__INV` and `JH71X0__MUX` clocks), so they are not steps.
+/// **`gmac0`'s always-on-domain clocks and both its resets**, every clock before either reset.
+/// That is this crate's own rule, the one every other plan here follows, and the order OpenBSD's
+/// `stfrng_attach` and `stfpcie_attach` take. OpenBSD's `dwqe_fdt_attach` differs
+/// (\[openbsd-dwqe\]): it enables `stmmaceth` and `pclk`, deasserts both resets, then enables
+/// `tx` and `gtx`. The transmit clock's inverted twin (`gmac0_tx_inv`, index 6) and both receive
+/// clocks (7, 8) have no gate to enable: the manual gives their words (`0x18` to `0x20`) no
+/// `clk_icg` bit (\[trm-aon-crg\]), and FreeBSD registers `gmac0_tx_inv` as an inverter
+/// (\[freebsd-jh7110-clk-aon\]), so they are not steps.
 ///
 /// The transmit clock's parent is the board's, not the chip's, so it is not a step here: a tree
 /// assigns it, and [`gmac0_transmit_parent`] reads that assignment. A caller walks the parent step
@@ -352,8 +380,8 @@ pub const GMAC0_ALWAYS_ON_BRING_UP: &[Step] = &[
 /// of Ethernet port 0, as `gmac0_tx`'s parent. No source expands `RTX`, so the name keeps it as
 /// written.
 ///
-/// It is the parent mainline's VisionFive 2 v1.3B tree assigns,
-/// `jh7110-starfive-visionfive-2-v1.3b.dts` (\[mainline-v1.3b-dts\]):
+/// It is the parent the upstream VisionFive 2 v1.3B tree assigns,
+/// `jh7110-starfive-visionfive-2-v1.3b.dts` (\[v1.3b-dts\]):
 ///
 /// ```text
 /// &gmac0 {
@@ -367,7 +395,7 @@ pub const GMAC0_ALWAYS_ON_BRING_UP: &[Step] = &[
 /// has no tree to read, and a board whose electrically erasable programmable read-only memory (EEPROM) reports printed circuit board (PCB) revision `0xb2` is a v1.3B. The
 /// v1.2A board file describes no `gmac0`, so it assigns no parent.
 ///
-/// [mainline-v1.3b-dts]: https://github.com/torvalds/linux/blob/cbbddb6b08cc9900a87cccaa9b22bbe06aa4f50a/arch/riscv/boot/dts/starfive/jh7110-starfive-visionfive-2-v1.3b.dts
+/// [v1.3b-dts]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/contrib/device-tree/src/riscv/starfive/jh7110-starfive-visionfive-2-v1.3b.dts
 #[doc(alias = "rmii")]
 #[doc(alias = "gmac0_rmii_rtx")]
 pub const GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX: Step =
@@ -441,7 +469,7 @@ fn assigned_clock<'t, E>(
 /// lookup.
 ///
 /// The binding (\[assigned-clocks\]) pairs the two lists entry by entry. An entry whose clock is
-/// mainline's `aoncrg` clock `JH7110_AONCLK_GMAC0_TX` (5) gives the step, and its parent must be
+/// the upstream tree's `aoncrg` clock `JH7110_AONCLK_GMAC0_TX` (5) gives the step, and its parent must be
 /// one of the mux's two inputs: `aoncrg` clock `JH7110_AONCLK_GMAC0_RMII_RTX` (4) or `syscrg`
 /// clock `JH7110_SYSCLK_GMAC0_GTXCLK` (108). Every other entry is another clock's business and is
 /// passed over. A clocks list longer than the parents list is the binding's way of assigning
@@ -449,8 +477,9 @@ fn assigned_clock<'t, E>(
 /// `gmac0_tx` no parent, give `Ok(None)`: no step, and the mux keeps what is in it. `Ok(Some(step))`
 /// is always a [`Step::SelectParent`] of `gmac0_tx` with one of its two inputs.
 ///
-/// Linux's `of_clk_set_defaults` applies the same lists before the driver probes, and also takes
-/// an entry of a bare phandle `0` to mean "leave this one". This reader refuses that and any
+/// OpenBSD's `clock_set_assigned` applies the same lists before a driver attaches, and passes over
+/// an entry whose parent is a bare phandle `0`, leaving that clock's parent as it is
+/// (\[openbsd-ofw-clock\]). This reader refuses that and any
 /// provider of more than one cell rather than guess the stride; both published JH7110 trees use
 /// one cell.
 ///
@@ -564,11 +593,14 @@ pub struct Domain {
 }
 
 /// **The STG (System-Top-Group) domain**, which is where the TRNG's clocks and reset live. The
-/// expansion is the one the Linux STGCRG patch series gives; the copied `STGCLK_*` and `STGRST_*`
-/// names keep the chip's abbreviation.
+/// manual does not expand STG; the expansion is the name NetBSD's clock driver gives the domain
+/// (\[netbsd-jh7110-clkc\]). The copied `STGCLK_*` and `STGRST_*` names keep the chip's
+/// abbreviation.
 ///
-/// Offsets from \[mainline-rst\]'s `jh7110_stg_info`; the counts from \[mainline-ids\]'s
-/// `JH7110_STGRST_END` (23) and `JH7110_STGCLK_END` (29).
+/// Offsets from the manual's STG reset tables (\[trm-stg-crg\]: the assert selector at `0x74`,
+/// the status at `0x78`), NetBSD's `JH7110_STGRST_ASSERT` and `JH7110_STGRST_STATUS`; the counts
+/// from the bindings' `JH7110_STGRST_END` (23, \[reset-ids\]) and `JH7110_STGCLK_END` (29,
+/// \[clock-ids\]).
 #[doc(alias = "stg")]
 pub const SYSTEM_TOP_GROUP: Domain = Domain::new(0x74, 0x78, 23, 29);
 
@@ -587,16 +619,17 @@ pub(crate) const SYSTEM_TOP_GROUP_SIZE_BYTES: u64 = 0x1_0000;
 /// **The SYS domain**, which is where I2C5's clock and reset live, and so where the only road to
 /// a VisionFive 2's PMIC starts.
 ///
-/// Offsets from \[mainline-rst\]'s `jh7110_sys_info` (`.assert_offset = 0x2F8, .status_offset =
-/// 0x308`); the counts from \[mainline-ids\]'s `JH7110_SYSRST_END` (126) and
-/// `JH7110_SYSCLK_END` (190). The vendor header of the U-Boot a VisionFive 2 ships with agrees on the clock
+/// Offsets from the manual's SYS reset tables (\[trm-sys-crg\]: four assert selectors from
+/// `0x2f8`, four status words from `0x308`), NetBSD's `JH7110_SYSRST_ASSERT` and
+/// `JH7110_SYSRST_STATUS`; the counts from the bindings' `JH7110_SYSRST_END` (126, \[reset-ids\])
+/// and `JH7110_SYSCLK_END` (190, \[clock-ids\]). The vendor header of the U-Boot a VisionFive 2 ships with agrees on the clock
 /// count, as `JH7110_CLK_SYS_REG_END 190`, which is the boundary between clocks that have a
 /// register and the vendor's virtual ones numbered above it. The chip's own abbreviation is SYS,
 /// kept in the copied `SYSCLK_*` and `SYSRST_*` names.
 #[doc(alias = "sys")]
 pub const SYSTEM: Domain = Domain::new(0x2f8, 0x308, 126, 190);
 
-/// **The SYS domain's register window**, `0x1302_0000`, size `0x1_0000`, in mainline's `syscrg`
+/// **The SYS domain's register window**, `0x1302_0000`, size `0x1_0000`, in the upstream tree's `syscrg`
 /// node and as `reg-names` entry `"sys"`/`"syscrg"` of both vendor nodes. The fallback when a tree
 /// names none of them, for `SYSTEM_TOP_GROUP_BASE_PHYSICAL_ADDRESS`'s reason.
 pub const SYSTEM_BASE_PHYSICAL_ADDRESS: u64 = 0x1302_0000;
@@ -604,7 +637,7 @@ pub const SYSTEM_BASE_PHYSICAL_ADDRESS: u64 = 0x1302_0000;
 /// The SYS window's size, `0x10000` in every tree that names it.
 pub(crate) const SYSTEM_SIZE_BYTES: u64 = 0x1_0000;
 
-/// `JH7110_SYSCLK_I2C5_APB` \[mainline-ids\], and `JH7110_I2C5_CLK_APB` in the vendor header,
+/// `JH7110_SYSCLK_I2C5_APB` \[clock-ids\], and `JH7110_I2C5_CLK_APB` in the vendor header,
 /// both **143**: the vendor numbers the SYS group first, so no rebase is needed. Word `0x23c`.
 ///
 /// **This is I2C5's only gate.** The vendor U-Boot also names a `u5_dw_i2c_clk_core` (vendor id
@@ -612,14 +645,14 @@ pub(crate) const SYSTEM_SIZE_BYTES: u64 = 0x1_0000;
 /// (\[vendor-clk-driver\]) registers it as a gate on `osc` at `SYS_OFFSET(298)`, byte `0x4a8`,
 /// past the last SYS word (id 190, `JH7110_CLK_SYS_REG_END`), so no register backs it. At the
 /// vendor branch head (\[vendor-clk-driver-head\]) that driver registers no clock by this name.
-/// Mainline's `DesignWare` node names this clock alone. So there is no second gate to turn on, and
+/// The upstream tree's `DesignWare` node names this clock alone. So there is no second gate to turn on, and
 /// 298 is not a word to write.
 ///
 /// [vendor-clk-driver]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/drivers/clk/starfive/clk-jh7110.c
 /// [vendor-clk-driver-head]: https://github.com/starfive-tech/u-boot/blob/c4c67bb66ae6f41c98537d18cf5c3abc8b97b8e4/drivers/clk/starfive/clk-jh7110.c
 pub(crate) const SYSCLK_I2C5_APB: u32 = 143;
 
-/// `JH7110_SYSRST_I2C5_APB` \[mainline-ids\], and `RSTN_U5_DW_I2C_APB` in the vendor header, both
+/// `JH7110_SYSRST_I2C5_APB` \[reset-ids\], and `RSTN_U5_DW_I2C_APB` in the vendor header, both
 /// **81**. Bit 17 of the word at `0x300`, watched at `0x310`.
 ///
 /// **The reset a clock-only bring-up misses.** The vendor U-Boot removes its I2C driver before
@@ -634,14 +667,13 @@ pub(crate) const SYSCLK_I2C5_APB: u32 = 143;
 pub(crate) const SYSRST_I2C5_APB: u32 = 81;
 
 /// **What I2C5 needs before OpenSBI can reach the PMIC**, when the tree does not say. Clock first,
-/// then reset, for [`ENTROPY_BRING_UP`]'s reason: Linux's reset driver warns that a deassert against a
-/// gated clock can hang.
+/// then reset, in [`ENTROPY_BRING_UP`]'s order and for its reason.
 pub const POWER_MANAGEMENT_CHIP_BUS_BRING_UP: &[Step] = &[
     Step::EnableClock(SYSCLK_I2C5_APB),
     Step::DeassertReset(SYSRST_I2C5_APB),
 ];
 
-/// **eMMC controller bus clock** (`JH7110_SYSCLK_SDIO0_AHB` in \[mainline-ids\]), the vendor header's `JH7110_SDIO0_CLK_AHB`, both
+/// **eMMC controller bus clock** (`JH7110_SYSCLK_SDIO0_AHB` in \[clock-ids\]), the vendor header's `JH7110_SDIO0_CLK_AHB`, both
 /// **91**: the eMMC socket's controller's bus clock, `biu` in both trees. Word `0x16c`.
 #[doc(alias = "JH7110_SYSCLK_SDIO0_AHB")]
 #[doc(alias = "emmc controller bus clock")]
@@ -652,11 +684,11 @@ pub(crate) const SYSTEM_CLOCK_SD_IO_0_ADVANCED_HIGH_PERFORMANCE_BUS: u32 = 91;
 #[doc(alias = "microsd controller bus clock")]
 pub(crate) const SYSTEM_CLOCK_SD_IO_1_ADVANCED_HIGH_PERFORMANCE_BUS: u32 = 92;
 /// **eMMC controller card clock** (`JH7110_SYSCLK_SDIO0_SDCARD`; vendor `JH7110_SDIO0_CLK_SDCARD`), both **93**: the eMMC
-/// controller's card clock source, `ciu`, a gated divider that mainline (\[mainline-common-dts\]) and
+/// controller's card clock source, `ciu`, a gated divider that the upstream tree (\[common-dts\]) and
 /// the vendor branch head (\[vendor-board-dts-head\]) assign 50 megahertz (MHz); the board file at
 /// `VF2_v2.10.4` (\[vendor-board-dts\]) assigns none. Word `0x174`.
 ///
-/// [mainline-common-dts]: https://github.com/torvalds/linux/blob/cbbddb6b08cc9900a87cccaa9b22bbe06aa4f50a/arch/riscv/boot/dts/starfive/jh7110-common.dtsi
+/// [common-dts]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/contrib/device-tree/src/riscv/starfive/jh7110-common.dtsi
 /// [vendor-board-dts]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/arch/riscv/dts/starfive_visionfive2.dts
 /// [vendor-board-dts-head]: https://github.com/starfive-tech/u-boot/blob/c4c67bb66ae6f41c98537d18cf5c3abc8b97b8e4/arch/riscv/dts/starfive_visionfive2.dts
 #[doc(alias = "JH7110_SYSCLK_SDIO0_SDCARD")]
@@ -667,7 +699,7 @@ pub(crate) const SYSTEM_CLOCK_SD_IO_0_SD_CARD: u32 = 93;
 #[doc(alias = "JH7110_SYSCLK_SDIO1_SDCARD")]
 #[doc(alias = "microsd controller card clock")]
 pub(crate) const SYSTEM_CLOCK_SD_IO_1_SD_CARD: u32 = 94;
-/// **eMMC controller reset** (`JH7110_SYSRST_SDIO0_AHB` in \[mainline-ids\]): the eMMC controller's one reset. Bit 0 of the
+/// **eMMC controller reset** (`JH7110_SYSRST_SDIO0_AHB` in \[reset-ids\]): the eMMC controller's one reset. Bit 0 of the
 /// word at `0x300`.
 #[doc(alias = "JH7110_SYSRST_SDIO0_AHB")]
 #[doc(alias = "emmc controller reset")]
@@ -678,7 +710,7 @@ pub(crate) const SYSTEM_RESET_SD_IO_0_ADVANCED_HIGH_PERFORMANCE_BUS: u32 = 64;
 pub(crate) const SYSTEM_RESET_SD_IO_1_ADVANCED_HIGH_PERFORMANCE_BUS: u32 = 65;
 
 /// **What each Secure Digital (SD) and MultiMediaCard (MMC) controller needs before its registers answer**, slot 0 (the eMMC socket) then
-/// slot 1 (the microSD slot): both clocks mainline's node names, then its reset, in
+/// slot 1 (the microSD slot): both clocks the upstream tree's node names, then its reset, in
 /// [`ENTROPY_BRING_UP`]'s order and for its reason. OpenBSD's `dwmmc_attach` takes the same order
 /// (`clock_enable_all`, then `reset_deassert_all`). Every step is idempotent, which matters here:
 /// the vendor U-Boot has already brought the microSD controller up to load the boot script, and a
@@ -697,37 +729,29 @@ pub const SD_IO_BRING_UP: [&[Step]; 2] = [
     ],
 ];
 
-/// **The STG bus clock** (`JH7110_SYSCLK_NOC_BUS_STG_AXI` in \[mainline-clock-ids\]), **96**: the
-/// network-on-chip port into the STG domain, the first clock mainline's `pcie0` and `pcie1` nodes
+/// **The STG bus clock** (`JH7110_SYSCLK_NOC_BUS_STG_AXI` in \[clock-ids\]), **96**: the
+/// network-on-chip port into the STG domain, the first clock the upstream tree's `pcie0` and `pcie1` nodes
 /// name. Word `0x180`.
 #[doc(alias = "JH7110_SYSCLK_NOC_BUS_STG_AXI")]
 pub(crate) const SYSTEM_CLOCK_SYSTEM_TOP_GROUP_BUS: u32 = 96;
-/// **The STG bus reset** (`JH7110_SYSRST_NOC_BUS_STG_AXI` in \[mainline-ids\]), **30**: bit 30 of
+/// **The STG bus reset** (`JH7110_SYSRST_NOC_BUS_STG_AXI` in \[reset-ids\]), **30**: bit 30 of
 /// the word at `0x2f8`. Releasing it is idempotent.
 ///
-/// No mainline node or driver names this reset: mainline's `pcie0` and `pcie1` nodes name the STG
-/// bus clock and not its reset. The source is the vendor Linux tree (`JH7110_VisionFive2_devel`).
-/// Its `dma-controller@16050000` node, a device behind the same STG bus, lists this reset
-/// (`RSTN_U0_NOC_BUS_STG_AXI_N`, 30 in its header) beside the bus clock (\[vendor-linux-dts\]),
-/// and its `dw-axi-dmac` driver deasserts every reset the node lists before it touches the
-/// controller (\[vendor-linux-dma\]). That tree's `pcie0` and `pcie1` nodes do not list it, so
-/// releasing it before the ports' STG steps follows the bus they share, not a source about the
-/// ports.
-///
-/// [vendor-linux-dts]: https://github.com/starfive-tech/linux/blob/6d6aee034b81121f75bf939d8305a42ef03fb5ef/arch/riscv/boot/dts/starfive/jh7110.dtsi
-/// [vendor-linux-dma]: https://github.com/starfive-tech/linux/blob/6d6aee034b81121f75bf939d8305a42ef03fb5ef/drivers/dma/dw-axi-dmac/dw-axi-dmac-platform.c
+/// The manual names it `rstn_u0_sft7110_noc_bus_reset_stg_axi_n`, bit 30 of the first SYS reset
+/// selector (\[trm-sys-crg\]): the reset of the network-on-chip port into the STG domain. No node
+/// of the upstream tree names it: its `pcie0` and `pcie1` nodes name the STG bus clock and not its
+/// reset. Releasing it before the ports' STG steps is this crate's own rule, which follows the bus
+/// the ports sit behind, not a source about the ports.
 #[doc(alias = "JH7110_SYSRST_NOC_BUS_STG_AXI")]
 #[doc(alias = "RSTN_U0_NOC_BUS_STG_AXI_N")]
 pub(crate) const SYSTEM_RESET_SYSTEM_TOP_GROUP_BUS: u32 = 30;
 
 /// **The Peripheral Component Interconnect (PCI) Express ports' STG clocks**
-/// (\[mainline-clock-ids\]), indexed by port: the transport layer clock (`JH7110_STGCLK_PCIE0_TL`
-/// 10, `PCIE1_TL` 13; the term of the mainline binding the vendor maintains,
-/// \[mainline-pcie-binding\]), the bus master clock (`JH7110_STGCLK_PCIE0_AXI_MST0` 8,
-/// `PCIE1_AXI_MST0` 11) and the register bus clock
-/// (`JH7110_STGCLK_PCIE0_APB` 9, `PCIE1_APB` 12), in the order mainline's nodes name them.
-///
-/// [mainline-pcie-binding]: https://github.com/torvalds/linux/blob/cbbddb6b08cc9900a87cccaa9b22bbe06aa4f50a/Documentation/devicetree/bindings/pci/starfive%2Cjh7110-pcie.yaml
+/// (\[clock-ids\]), indexed by port: the `TL` clock (`JH7110_STGCLK_PCIE0_TL` 10, `PCIE1_TL`
+/// 13; the manual's `U0 Clock PCIe TL`, \[trm-stg-crg\], which does not expand `TL`), the bus
+/// master clock (`JH7110_STGCLK_PCIE0_AXI_MST0` 8, `PCIE1_AXI_MST0` 11) and the register bus clock
+/// (`JH7110_STGCLK_PCIE0_APB` 9, `PCIE1_APB` 12), in the order the upstream tree's nodes name them
+/// (\[dts\]).
 #[doc(alias = "JH7110_STGCLK_PCIE0_TL")]
 #[doc(alias = "JH7110_STGCLK_PCIE1_TL")]
 #[doc(alias = "JH7110_STGCLK_PCIE0_AXI_MST0")]
@@ -736,8 +760,8 @@ pub(crate) const SYSTEM_RESET_SYSTEM_TOP_GROUP_BUS: u32 = 30;
 #[doc(alias = "JH7110_STGCLK_PCIE1_APB")]
 pub(crate) const SYSTEM_TOP_GROUP_CLOCKS_PCI_EXPRESS: [[u32; 3]; 2] = [[10, 8, 9], [13, 11, 12]];
 
-/// **The PCI Express ports' STG resets** (\[mainline-ids\]), indexed by port, in the order
-/// mainline's nodes name them: `AXI_MST0`, `AXI_SLV0`, `AXI_SLV`, `BRG`, `CORE`, `APB`, which are
+/// **The PCI Express ports' STG resets** (\[reset-ids\]), indexed by port, in the order
+/// the upstream tree's nodes name them: `AXI_MST0`, `AXI_SLV0`, `AXI_SLV`, `BRG`, `CORE`, `APB`, which are
 /// 11 to 16 for port 0 (`JH7110_STGRST_PCIE0_*`) and 17 to 22 for port 1.
 #[doc(alias = "JH7110_STGRST_PCIE0_AXI_MST0")]
 #[doc(alias = "JH7110_STGRST_PCIE1_AXI_MST0")]
@@ -757,8 +781,8 @@ pub const PCI_EXPRESS_SYSTEM_BRING_UP: &[Step] = &[
 ];
 
 /// **What each PCI Express port needs from the STG domain**, port 0 then port 1: the three clocks
-/// its mainline node names, then its six resets, in Linux's order (`starfive_pcie_clk_rst_init`
-/// enables the bulk clocks, then deasserts the bulk resets). The port's physical (PHY) layer and
+/// its upstream node names, then its six resets, in OpenBSD's order (`stfpcie_attach` calls
+/// `clock_enable_all`, then `reset_deassert_all`, \[openbsd-stfpcie\]). The port's physical (PHY) layer and
 /// glue words answer only after this.
 #[doc(alias = "pcie")]
 #[doc(alias = "stg")]
@@ -863,7 +887,7 @@ impl DevicePlan {
 
     /// **A device node's `clocks` and `resets`, as SYS-domain steps.** Either property may be
     /// `None`, and a node naming neither gives an empty plan. A `<phandle id>` pair becomes a step
-    /// only for a known SYS provider (a vendor `clkgen`/`rstgen` pair or mainline's `syscrg`) and an
+    /// only for a known SYS provider (a vendor `clkgen`/`rstgen` pair or the upstream tree's `syscrg`) and an
     /// id inside [`SYSTEM`]'s bounds (the vendor numbers SYS first, so one bound serves both
     /// trees); the rest are counted in [`DevicePlan::skipped`]. `provider(phandle, name)` returns
     /// the property `name` of the node carrying `phandle`, as the caller's device-tree reader finds
@@ -988,10 +1012,16 @@ pub const fn one_based_divider(word: u32, width: u32) -> u64 {
 /// the vendor clock driver's own registration; the gates do not divide. PLL2's rate follows the
 /// vendor `pll.c` exactly: integer mode (`dacpd == 1 && dsmpd == 1`) is
 /// `24 MHz * feedback_divider / (pre_divider * post_divider_1)` (the vendor code's `fbdiv`, `prediv` and
-/// `postdiv1`). Fractional mode (`dacpd == 0 && dsmpd == 0`) adds the 24-bit fraction, as Linux does:
+/// `postdiv1`). Fractional mode (`dacpd == 0 && dsmpd == 0`) adds the 24-bit fraction, as the
+/// manual's "Fraction Multiple Mode" gives it, `Fvco = Fref * (NI + NF) / M` with
+/// `NF = frac / 2^24` (\[trm-pll\]; `frac` is bits 23:0 of syscon word `0x30`,
+/// \[trm-sys-syscon\]):
 /// `(24 MHz * fraction / 2^24 + 24 MHz * feedback_divider) / (pre_divider * post_divider_1)`. The mixed
 /// modes, and a zero feedback divider, give the vendor's own default rather than a
-/// guess. The u64 divisions truncate, as the vendor's do.
+/// guess. The u64 divisions truncate, as the vendor's do. OpenBSD's
+/// `stfclock_get_frequency_jh7110_pll` (\[openbsd-stfclock\]) is the cross-check: the same
+/// formula, but it scales the fraction to thousandths before it divides, so its last digits can
+/// differ, and it returns 0 where this returns the vendor default.
 #[must_use]
 #[doc(alias = "ic_clk")]
 #[doc(alias = "i2c")]
@@ -1163,8 +1193,9 @@ impl Domain {
 
     /// The byte offset of `index`'s clock word, or `None` if this domain has no such clock.
     ///
-    /// One 32-bit word per clock, in index order, from \[mainline-clk\]: `priv->base + 4 *
-    /// clk->idx`. The `Option` is the bound: a caller holding an identifier from the wrong domain
+    /// One 32-bit word per clock, in index order: the manual's tables step by four from the
+    /// window's base, clock index times four (\[trm-sys-crg\]: `0x14` is clock 5, `0x23c` clock
+    /// 143). The `Option` is the bound: a caller holding an identifier from the wrong domain
     /// gets nothing rather than a plausible-looking offset into somebody else's register.
     #[must_use]
     pub const fn clock_offset(&self, index: u32) -> Option<u32> {
@@ -1176,7 +1207,10 @@ impl Domain {
 
     /// Where reset `id` is written and watched, or `None` if this domain has no such reset.
     ///
-    /// 32 resets to a word, from \[mainline-rst\]'s `offset = id / 32; mask = BIT(id % 32)`. The
+    /// 32 resets to a word: the manual's SYS selectors are four consecutive words, bit `id % 32`
+    /// of word `id / 32` (\[trm-sys-crg\]), and FreeBSD's `jh7110_reset_assert` and NetBSD's
+    /// `jh7110_clkc_reset_set` compute the same (\[freebsd-jh7110-clk\],
+    /// \[netbsd-jh7110-clkc\]). The
     /// STG domain has 23, so every one of them is in word zero; the arithmetic is written out
     /// anyway because the SYS domain has 126 and would otherwise be a second implementation of
     /// the same rule.
@@ -1197,9 +1231,11 @@ impl Domain {
 /// **Is this reset released?** Given a status word and a reset's mask.
 ///
 /// The sense is inverted from what the name `status` suggests and the inversion is not this
-/// crate's invention. \[mainline-rst\]'s `jh71x0_reset_update` computes `done = 0` for an assert
-/// and `done = mask` for a deassert (the JH7110 passes `asserted = NULL`), then polls until
-/// `(value & mask) == done`. So a **set** bit is a line that is out of reset. Getting this
+/// crate's invention. FreeBSD's `jh7110_reset_is_asserted` reports a line asserted when its status
+/// bit is clear (\[freebsd-jh7110-clk\]), and NetBSD's `jh7110_clkc_reset_set` polls until
+/// `asserted = (status & bit) == 0` matches what it wrote (\[netbsd-jh7110-clkc\]). So a **set**
+/// bit is a line that is out of reset. The manual's status tables repeat the assert tables'
+/// "1: Assert reset" wording (\[trm-sys-crg\]), which does not settle the sense. Getting this
 /// backwards would produce a driver that waits forever on a device that came up correctly, which
 /// is the failure this function exists to have exactly one copy of.
 #[must_use]
@@ -1223,8 +1259,8 @@ pub struct WindowLocation {
     pub compatible: Option<&'static [u8]>,
 }
 
-/// **STG clock and reset generator (CRG)**, the device tree's `stgcrg` node (\[mainline-dts\]):
-/// mainline's dedicated STG clock-and-reset controller node.
+/// **STG clock and reset generator (CRG)**, the device tree's `stgcrg` node (\[dts\]):
+/// the upstream tree's dedicated STG clock-and-reset controller node.
 ///
 /// The vendor string is `starfive,jh7110-stgcrg`.
 #[doc(alias = "clock and reset generator")]
@@ -1247,8 +1283,8 @@ pub const COMPATIBLE_VENDOR_RESET_GENERATOR: &[u8] = b"starfive,jh7110-reset";
 const VENDOR_CLOCK_GENERATOR_SYSTEM_TOP_GROUP_NAME: &[u8] = b"stg";
 const VENDOR_RESET_GENERATOR_SYSTEM_TOP_GROUP_NAME: &[u8] = b"stgcrg";
 
-/// **SYS clock and reset generator (CRG)**, the device tree's `syscrg` node (\[mainline-dts\]):
-/// mainline's dedicated SYS clock-and-reset controller node, `syscrg: clock-controller@13020000`.
+/// **SYS clock and reset generator (CRG)**, the device tree's `syscrg` node (\[dts\]):
+/// the upstream tree's dedicated SYS clock-and-reset controller node, `syscrg: clock-controller@13020000`.
 ///
 /// The vendor string is `starfive,jh7110-syscrg`.
 #[doc(alias = "clock and reset generator")]
@@ -1277,7 +1313,7 @@ pub const MAXIMUM_REGISTER_ENTRIES: usize = 5;
 
 /// **Where one domain's registers are, in every spelling the two trees use.**
 ///
-/// A caller tries [`RegisterWindow::spellings`] in order, mainline's first, and asks
+/// A caller tries [`RegisterWindow::spellings`] in order, the upstream tree's first, and asks
 /// [`WindowLocation::from_regions`] about the first node that matches; a tree that names none of them gets
 /// [`RegisterWindow::fallback`], the constant both published trees agree on, with `from_tree` false. The
 /// two vendor nodes carry several windows and are indexed by `reg-names`, not position. An answer

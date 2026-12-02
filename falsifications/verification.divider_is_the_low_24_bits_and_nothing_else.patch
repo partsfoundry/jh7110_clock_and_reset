@@ -8,7 +8,7 @@ Expected to fail: the harness's first assertion, equality with the word's low 24
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -150,7 +150,7 @@
+@@ -172,7 +172,7 @@ impl ClockWord {
      /// `assigned-clock-rates`.
      #[must_use]
      pub const fn divider(self) -> u32 {
