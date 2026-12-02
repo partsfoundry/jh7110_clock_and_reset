@@ -10,7 +10,7 @@ Expected to fail: the harness's `assert_eq!` that a length not a multiple of eig
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -556,7 +556,7 @@ fn whole_specifiers<'b, E>(
+@@ -559,7 +559,7 @@ fn whole_specifiers<'b, E>(
      bytes: &'b [u8],
  ) -> Result<&'b [[u8; 8]], Error<E>> {
      match bytes.as_chunks::<8>() {

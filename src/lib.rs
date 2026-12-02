@@ -48,6 +48,8 @@
 //! [freebsd-jh7110-clk-aon]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/dev/clk/starfive/jh7110_clk_aon.c
 //! [netbsd-jh7110-clkc]: https://github.com/NetBSD/src/blob/9a62250b4c30ec850d171e8ebbdd8e605c902e13/sys/arch/riscv/starfive/jh7110_clkc.c
 //! [netbsd-jh71x0-clkc]: https://github.com/NetBSD/src/blob/9a62250b4c30ec850d171e8ebbdd8e605c902e13/sys/arch/riscv/starfive/jh71x0_clkc.h
+//! [v1.3b-dts]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/contrib/device-tree/src/riscv/starfive/jh7110-starfive-visionfive-2-v1.3b.dts
+//! [common-dts]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/contrib/device-tree/src/riscv/starfive/jh7110-common.dtsi
 //! [vendor-dts]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/arch/riscv/dts/jh7110.dtsi
 //! [vendor-ids]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/include/dt-bindings/clock/starfive-jh7110-clkgen.h
 
@@ -96,7 +98,7 @@ pub enum Step {
 
 /// **The clock multiplexer mask**: a multiplexed clock's parent field, bits 29:24 of its word,
 /// which holds the parent's position in that clock's parent list. The manual gives every
-/// multiplexed clock's `clk_mux_sel` as bits `[24:29]`, six bits, in each domain's tables
+/// multiplexed clock's `clk_mux_sel` as bits `[24:29]`, six bits, in the SYS and always-on tables
 /// ([trm-sys-crg], [trm-aon-crg]). FreeBSD's `JH7110_MUX_MASK` is the same six bits
 /// ([freebsd-jh7110-clk]). The BSD drivers disagree on the width: OpenBSD's `CLKMUX_MASK` masks
 /// bits 25:24 ([openbsd-stfclock]) and NetBSD's `JH71X0_CLK_MUX_MASK` bits 27:24
@@ -264,7 +266,7 @@ pub(crate) const STGCLK_SECURITY_MISC_AHB: u32 = 16;
 /// rebased on its stg group's start (128).
 ///
 /// **It is a *shared* reset.** The manual names it `rstn_u0_sec_top_hresetn`, bit 3 of the STG
-/// reset word (\[trm-stg-crg\]): the reset of the whole security top block. The upstream tree
+/// reset word (\[trm-stg-crg\]). By its name, it resets the whole security top block. The upstream tree
 /// (\[dts\]) lists it in three nodes, the crypto engine at `0x1600_0000`, the `PL080` DMA at
 /// `0x1600_8000` and the TRNG at `0x1600_c000`. Deasserting it is safe; asserting
 /// it would reset a neighbor, which is why nothing in this crate offers an assert.
@@ -477,8 +479,9 @@ fn assigned_clock<'t, E>(
 /// `gmac0_tx` no parent, give `Ok(None)`: no step, and the mux keeps what is in it. `Ok(Some(step))`
 /// is always a [`Step::SelectParent`] of `gmac0_tx` with one of its two inputs.
 ///
-/// OpenBSD's `clock_set_assigned` applies the same lists before a driver attaches, and passes over
-/// an entry whose parent is a bare phandle `0`, leaving that clock's parent as it is
+/// OpenBSD's drivers call `clock_set_assigned` from their attach functions, before they enable a
+/// clock (`dwqe_fdt_attach`, \[openbsd-dwqe\]). It applies the same lists and passes over an entry
+/// whose parent is a bare phandle `0`, leaving that clock's parent as it is
 /// (\[openbsd-ofw-clock\]). This reader refuses that and any
 /// provider of more than one cell rather than guess the stride; both published JH7110 trees use
 /// one cell.
@@ -598,7 +601,8 @@ pub struct Domain {
 /// abbreviation.
 ///
 /// Offsets from the manual's STG reset tables (\[trm-stg-crg\]: the assert selector at `0x74`,
-/// the status at `0x78`), NetBSD's `JH7110_STGRST_ASSERT` and `JH7110_STGRST_STATUS`; the counts
+/// the status at `0x78`), NetBSD's `JH7110_STGRST_ASSERT` and `JH7110_STGRST_STATUS`
+/// (\[netbsd-jh7110-clkc\]); the counts
 /// from the bindings' `JH7110_STGRST_END` (23, \[reset-ids\]) and `JH7110_STGCLK_END` (29,
 /// \[clock-ids\]).
 #[doc(alias = "stg")]
@@ -621,7 +625,7 @@ pub(crate) const SYSTEM_TOP_GROUP_SIZE_BYTES: u64 = 0x1_0000;
 ///
 /// Offsets from the manual's SYS reset tables (\[trm-sys-crg\]: four assert selectors from
 /// `0x2f8`, four status words from `0x308`), NetBSD's `JH7110_SYSRST_ASSERT` and
-/// `JH7110_SYSRST_STATUS`; the counts from the bindings' `JH7110_SYSRST_END` (126, \[reset-ids\])
+/// `JH7110_SYSRST_STATUS` (\[netbsd-jh7110-clkc\]); the counts from the bindings' `JH7110_SYSRST_END` (126, \[reset-ids\])
 /// and `JH7110_SYSCLK_END` (190, \[clock-ids\]). The vendor header of the U-Boot a VisionFive 2 ships with agrees on the clock
 /// count, as `JH7110_CLK_SYS_REG_END 190`, which is the boundary between clocks that have a
 /// register and the vendor's virtual ones numbered above it. The chip's own abbreviation is SYS,
@@ -667,7 +671,7 @@ pub(crate) const SYSCLK_I2C5_APB: u32 = 143;
 pub(crate) const SYSRST_I2C5_APB: u32 = 81;
 
 /// **What I2C5 needs before OpenSBI can reach the PMIC**, when the tree does not say. Clock first,
-/// then reset, in [`ENTROPY_BRING_UP`]'s order and for its reason.
+/// then reset, in [`ENTROPY_BRING_UP`]'s order, which is this crate's own rule.
 pub const POWER_MANAGEMENT_CHIP_BUS_BRING_UP: &[Step] = &[
     Step::EnableClock(SYSCLK_I2C5_APB),
     Step::DeassertReset(SYSRST_I2C5_APB),
@@ -711,7 +715,7 @@ pub(crate) const SYSTEM_RESET_SD_IO_1_ADVANCED_HIGH_PERFORMANCE_BUS: u32 = 65;
 
 /// **What each Secure Digital (SD) and MultiMediaCard (MMC) controller needs before its registers answer**, slot 0 (the eMMC socket) then
 /// slot 1 (the microSD slot): both clocks the upstream tree's node names, then its reset, in
-/// [`ENTROPY_BRING_UP`]'s order and for its reason. OpenBSD's `dwmmc_attach` takes the same order
+/// [`ENTROPY_BRING_UP`]'s order, which is this crate's own rule. OpenBSD's `dwmmc_attach` takes the same order
 /// (`clock_enable_all`, then `reset_deassert_all`). Every step is idempotent, which matters here:
 /// the vendor U-Boot has already brought the microSD controller up to load the boot script, and a
 /// caller can read whether it left it that way before it walks the plan.
@@ -738,7 +742,7 @@ pub(crate) const SYSTEM_CLOCK_SYSTEM_TOP_GROUP_BUS: u32 = 96;
 /// the word at `0x2f8`. Releasing it is idempotent.
 ///
 /// The manual names it `rstn_u0_sft7110_noc_bus_reset_stg_axi_n`, bit 30 of the first SYS reset
-/// selector (\[trm-sys-crg\]): the reset of the network-on-chip port into the STG domain. No node
+/// selector (\[trm-sys-crg\]). By its name, it resets the network-on-chip port into the STG domain. No node
 /// of the upstream tree names it: its `pcie0` and `pcie1` nodes name the STG bus clock and not its
 /// reset. Releasing it before the ports' STG steps is this crate's own rule, which follows the bus
 /// the ports sit behind, not a source about the ports.

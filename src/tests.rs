@@ -308,8 +308,8 @@ fn selecting_a_parent_keeps_the_enable_bit_and_the_divider() {
 #[test]
 fn the_parent_field_is_the_manuals_six_bits() {
     // The manual's `clk_mux_sel` is bits [24:29] in every multiplexed clock's table, as FreeBSD's
-    // `JH7110_MUX_MASK` (0x3f000000). A narrower mask would accept parents 16 to 63 only by
-    // leaving bits 29:28 as found.
+    // `JH7110_MUX_MASK` (0x3f000000). A four-bit mask would refuse parents 16 to 63, and would
+    // leave bits 29:28 as found when it selects a lower parent.
     assert_eq!(CLOCK_MULTIPLEXER_MASK, 0x3f00_0000);
     assert_eq!(
         ClockWord::from_bits(0)

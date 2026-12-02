@@ -17,8 +17,8 @@ sentence beside it.
   `RegisterWindow::spellings` is a slice.
 - Fixed: the clock multiplexer field is six bits, 29:24, as the manual's `clk_mux_sel` gives it
   (`CLOCK_MULTIPLEXER_MASK` was `0x0f00_0000`, now `0x3f00_0000`). `with_parent` accepts parents
-  up to 63 and clears bits 29:28 when it selects a parent; before, it refused parents 16 to 63 and
-  left those bits as found.
+  up to 63 and clears bits 29:28 when it selects a parent; before, the field was four bits: a
+  parent from 16 to 63 did not fit it, and bits 29:28 were left as found.
 - Citations: values are cited to the manual, the upstream device-tree bindings and the BSD
   drivers.
 - Removed: `BringUpReport` and the board-specific reset items of the power management integrated
