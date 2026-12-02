@@ -1573,3 +1573,127 @@ fn each_pci_express_plan_stays_in_its_domain_and_names_only_its_own_ports_ids() 
         }
     }
 }
+
+// ===== The value traits, written by hand because the marker types have none =====
+
+/// What [`core::hash::Hash`] feeds a hasher.
+fn hashed(value: &impl core::hash::Hash) -> u64 {
+    use core::hash::Hasher as _;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    value.hash(&mut hasher);
+    hasher.finish()
+}
+
+#[test]
+fn identifiers_compare_hash_and_print_by_their_number() {
+    let (low, high) = (ClockId::<System>::new(3), ClockId::<System>::new(4));
+    assert!(low < high && high > low && low != high);
+    assert_eq!(low.partial_cmp(&high), Some(core::cmp::Ordering::Less));
+    assert_eq!(hashed(&low), hashed(&ClockId::<System>::new(3)));
+    assert_ne!(hashed(&low), hashed(&high));
+    assert_eq!(std::format!("{low:?}"), "ClockId(3)");
+    let reset = ResetId::<AlwaysOn>::new(7);
+    assert!(reset > ResetId::new(6));
+    assert_ne!(hashed(&reset), hashed(&ResetId::<AlwaysOn>::new(6)));
+    assert_eq!(std::format!("{reset:?}"), "ResetId(7)");
+}
+
+/// One step of each kind, with two that differ only in their parent.
+const EVERY_KIND: [Step<System>; 4] = [
+    Step::EnableClock(ClockId::new(3)),
+    Step::DeassertReset(ResetId::new(3)),
+    Step::SelectParent {
+        clock: ClockId::new(3),
+        parent: 0,
+    },
+    Step::SelectParent {
+        clock: ClockId::new(3),
+        parent: 1,
+    },
+];
+
+#[test]
+fn steps_are_equal_and_hash_alike_only_when_kind_and_numbers_agree() {
+    for (i, a) in EVERY_KIND.iter().enumerate() {
+        for (j, b) in EVERY_KIND.iter().enumerate() {
+            assert_eq!(a == b, i == j, "{a:?} {b:?}");
+            assert_eq!(hashed(a) == hashed(b), i == j, "{a:?} {b:?}");
+        }
+    }
+    assert_eq!(
+        std::format!("{:?}", EVERY_KIND[0]),
+        "EnableClock(ClockId(3))"
+    );
+    assert_eq!(
+        std::format!("{:?}", EVERY_KIND[1]),
+        "DeassertReset(ResetId(3))"
+    );
+    assert_eq!(
+        std::format!("{:?}", EVERY_KIND[3]),
+        "SelectParent { clock: ClockId(3), parent: 1 }"
+    );
+}
+
+#[test]
+fn plans_are_equal_and_hash_alike_only_when_their_steps_agree() {
+    let (short, long) = (Plan::new(&EVERY_KIND[..1]), Plan::new(&EVERY_KIND[..2]));
+    let copy = Clone::clone(&short);
+    assert!(short == copy && short != long);
+    assert_eq!(hashed(&short), hashed(&copy));
+    assert_ne!(hashed(&short), hashed(&long));
+    assert_eq!(std::format!("{short:?}"), "Plan([EnableClock(ClockId(3))])");
+}
+
+#[test]
+fn domains_are_equal_only_when_all_four_numbers_agree() {
+    let domain = Domain::<System>::new(1, 2, 3, 4);
+    assert!(domain == Clone::clone(&domain));
+    for other in [
+        Domain::new(9, 2, 3, 4),
+        Domain::new(1, 9, 3, 4),
+        Domain::new(1, 2, 9, 4),
+        Domain::new(1, 2, 3, 9),
+    ] {
+        assert!(domain != other, "{other:?}");
+    }
+    assert_eq!(
+        std::format!("{domain:?}"),
+        "Domain { reset_assert: 1, reset_status: 2, resets: 3, clocks: 4 }"
+    );
+}
+
+#[test]
+fn device_specifiers_print_the_properties_and_not_the_lookup() {
+    let clocks = [0, 0, 0, 1];
+    let specifiers = DeviceSpecifiers::new(properties(Some(&clocks), None), provider);
+    assert_eq!(
+        std::format!("{specifiers:?}"),
+        "DeviceSpecifiers { clocks: [0, 0, 0, 1], resets: [], failed: false, .. }"
+    );
+}
+
+#[test]
+fn a_one_cell_provider_naming_a_foreign_compatible_is_not_read_as_the_vendor_numbering() {
+    // Clock 143 and reset 81 are in the vendor numbering, so a foreign provider taken for it
+    // would give steps.
+    let foreign = |_: u32, name: &[u8]| -> Result<Option<&'static [u8]>, ()> {
+        Ok(match name {
+            b"#clock-cells" | b"#reset-cells" => Some(&[0, 0, 0, 1]),
+            b"compatible" => Some(b"example,clock-generator\0example,other\0"),
+            _ => None,
+        })
+    };
+    assert_eq!(
+        walk(&specifiers(&[(9, 143)]), &specifiers(&[(9, 81)]), foreign),
+        [
+            Ok(DeviceSpecifier::Other {
+                phandle: 9,
+                cells: &[0, 0, 0, 143],
+            }),
+            Ok(DeviceSpecifier::Other {
+                phandle: 9,
+                cells: &[0, 0, 0, 81],
+            }),
+        ]
+    );
+}
