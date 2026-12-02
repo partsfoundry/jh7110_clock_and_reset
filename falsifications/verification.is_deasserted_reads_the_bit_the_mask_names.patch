@@ -9,7 +9,7 @@ Expected to fail: the harness's first assertion, equality with the named status 
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1244,7 +1244,7 @@ impl Domain {
+@@ -1494,7 +1494,7 @@ impl<D> Domain<D> {
  /// is the failure this function exists to have exactly one copy of.
  #[must_use]
  pub const fn is_deasserted(status_word: u32, mask: u32) -> bool {

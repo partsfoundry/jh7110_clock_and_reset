@@ -1,21 +1,20 @@
 Falsifies `jh7110_clock_and_reset::verification::a_partial_specifier_is_refused`.
 
-The defect: a property's short tail is dropped unseen instead of refused, so a cut-short
-property reads as the whole specifiers before the tail. A tree whose `clocks` lost a byte would
-bring up a device with fewer clocks than it named, and nothing would say so.
+The defect: the walk stops at a `clocks` tail shorter than a phandle instead of refusing it, so
+one to three trailing bytes are dropped unseen and the property reads as whole.
 
 Expected to fail: the harness's `assert_eq!` that a length not a multiple of eight is refused as
-`Error::PartialSpecifier`.
+`Error::PartialSpecifier` with that length.
 
-diff --git a/src/lib.rs b/src/lib.rs
---- a/src/lib.rs
-+++ b/src/lib.rs
-@@ -559,7 +559,7 @@ fn whole_specifiers<'b, E>(
-     bytes: &'b [u8],
- ) -> Result<&'b [[u8; 8]], Error<E>> {
-     match bytes.as_chunks::<8>() {
--        (specifiers, []) => Ok(specifiers),
-+        (specifiers, _) => Ok(specifiers),
-         _ => Err(Error::PartialSpecifier {
-             property,
-             length_bytes: bytes.len(),
+diff --git a/src/specifiers.rs b/src/specifiers.rs
+--- a/src/specifiers.rs
++++ b/src/specifiers.rs
+@@ -337,7 +337,7 @@ where
+         if self.failed {
+             return None;
+         }
+-        let is_clock = if !self.clocks.is_empty() {
++        let is_clock = if self.clocks.len() >= 4 {
+             true
+         } else if !self.resets.is_empty() {
+             false

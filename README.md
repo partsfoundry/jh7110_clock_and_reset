@@ -19,8 +19,8 @@ It is `no_std`, depends on nothing, and its tests run on the host.
 
 ```rust
 use jh7110_clock_and_reset::{
-    is_deasserted, PhysicalRegion, Step, WindowLocation, ENTROPY_BRING_UP, SYSTEM_TOP_GROUP,
-    SYSTEM_TOP_GROUP_WINDOW,
+    is_deasserted, ClockId, PhysicalRegion, ResetId, Step, WindowLocation, ENTROPY_BRING_UP,
+    SYSTEM_TOP_GROUP, SYSTEM_TOP_GROUP_WINDOW,
 };
 
 // The vendor clkgen node: three windows, found by name.
@@ -31,10 +31,10 @@ let system_top_group = WindowLocation::from_regions(&SYSTEM_TOP_GROUP_WINDOW.spe
     .unwrap_or(SYSTEM_TOP_GROUP_WINDOW.fallback());
 assert_eq!(system_top_group.base_physical_address, 0x1023_0000);
 
-// The TRNG's plan: two clocks, then one reset.
-assert_eq!(ENTROPY_BRING_UP[2], Step::DeassertReset(3));
-assert_eq!(SYSTEM_TOP_GROUP.clock_offset(15), Some(0x3c));
-let reset = SYSTEM_TOP_GROUP.reset_bit(3).unwrap();
+// The TRNG's plan: two clocks, then one reset, all of the STG domain.
+assert_eq!(ENTROPY_BRING_UP.steps()[2], Step::DeassertReset(ResetId::new(3)));
+assert_eq!(SYSTEM_TOP_GROUP.clock_offset(ClockId::new(15)), Some(0x3c));
+let reset = SYSTEM_TOP_GROUP.reset_bit(ResetId::new(3)).unwrap();
 assert!(is_deasserted(0b1000, reset.mask));
 ```
 
@@ -42,6 +42,18 @@ Walk a plan in order: for `EnableClock(i)` read the word at `domain.clock_offset
 `ClockWord` and write back `with_enable(true)`, for `SelectParent` write back `with_parent`, and for
 `DeassertReset(id)` clear the bit at `reset_bit(id).assert_offset`, then poll `status_offset` until
 `is_deasserted`. Each refusal is an `Error` that names its cause.
+
+Each domain is a type: `System`, `SystemTopGroup` and `AlwaysOn`. A clock is a `ClockId<D>`, a
+reset a `ResetId<D>`, a step a `Step<D>` and a plan a `Plan<D>`. The compiler refuses an STG clock
+handed to the SYS domain's `clock_offset`. It also refuses a reset where a step wants a clock. The
+Ethernet controller spans the SYS and `AON` domains, so its plan is `Gmac0BringUp`, a struct with
+one typed field per step in walk order, its transmit parent step among them. OpenBSD pairs a
+provider with an index at run time. `clock_enable_idx` in [`ofw_clock.c`][openbsd-ofw-clock] finds
+the provider, and [`stfclock.c`][openbsd-stfclock] switches on the index. This crate carries the
+domain as a type parameter instead.
+
+[openbsd-ofw-clock]: https://github.com/openbsd/src/blob/67bfa48e18f3f4f81c6fac4fde6b56b5a5ffc2c1/sys/dev/ofw/ofw_clock.c
+[openbsd-stfclock]: https://github.com/openbsd/src/blob/67bfa48e18f3f4f81c6fac4fde6b56b5a5ffc2c1/sys/arch/riscv64/dev/stfclock.c
 
 ## What is proven
 
@@ -55,16 +67,17 @@ Twelve Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsificatio
   counts. Otherwise they answer a word-aligned offset inside the domain, a reset mask of exactly one
   bit, and assert and status words the same distance from their first words.
 - Every fixed plan holds only ids in its domain, enables every clock before it releases any reset,
-  and picks a clock's parent before enabling that clock. The fixed plans are the TRNG's, both
-  halves of the Ethernet controller's, the PMIC bus's, both SD/MMC slots' and both PCI (Peripheral
-  Component Interconnect) Express ports'.
+  and picks a clock's parent before enabling that clock. The fixed plans are the TRNG's, the
+  Ethernet controller's (with and without its transmit parent step), the PMIC bus's, both SD/MMC
+  slots' and the PCI (Peripheral Component Interconnect) Express ports'.
 - A transmit parent read from a tree's `assigned-clocks` and `assigned-clock-parents` selects one of
-  the Ethernet transmit clock's two inputs and no other clock. Walked before the controller's
-  always-on plan, it picks the parent while the clock is still off.
-- A `DevicePlan` built from device-tree bytes holds only in-bounds ids, never more steps than its
-  bound, and every clock step ahead of every reset release.
-- `DevicePlan::from_specifiers` refuses a `clocks` property that is not a whole number of
-  specifiers, naming its length, and a provider whose `#clock-cells` is anything but one cell,
+  the Ethernet transmit clock's two inputs and no other clock. Placed in `Gmac0BringUp`, it picks
+  the parent while the clock is still off.
+- `DeviceSpecifiers` over a SYS controller's specifiers yields only steps with in-bounds ids or
+  specifiers it makes no step of, every clock ahead of every reset, nothing after an error, and
+  `validate` answers the first error the walk yields.
+- The walk refuses a `clocks` property that is not a whole number of specifiers, naming its
+  length, and a JH7110 provider whose `#clock-cells` is unreadable or anything but one cell,
   naming its phandle.
 - `is_deasserted`, `ClockWord::is_enabled` and `ClockWord::divider` read exactly the bit or field
   their definition names, for every word.
@@ -74,8 +87,8 @@ Each harness has a falsification record at
 how to apply one and watch its harness fail.
 
 Not proved: that a plan's order is the one the silicon needs, which only a board shows. The proofs
-also leave out the specifier decoders when the lookup names another provider or fails, and plans
-of more than three specifiers, so the truncation flag, and the rate chain and the SD divider
+also leave out the walk when the lookup names another provider or fails, walks of more than
+three specifiers, the vendor tree's numbering, and the rate chain and the SD divider
 arithmetic. The host tests cover those cases by example. They also pin every offset against both
 the upstream device-tree bindings' and the vendor U-Boot's numbering, the order of each plan, the rate chain and each
 refusal.
@@ -93,11 +106,20 @@ or a refused node, gets `RegisterWindow::fallback`, the address both trees agree
 `from_tree: false`. Do not store through a fallback on a machine your tree does not name as a
 JH7110.
 
-`DevicePlan::from_specifiers` turns a node's `clocks` and `resets` (a `DeviceProperties`) into
-steps, calling back for each phandle's `#clock-cells`, `#reset-cells` and `compatible`. A specifier
-for another provider, or an id past the domain's bounds (the vendor tree's virtual clock 298),
-counts in `skipped` and never becomes a store. It refuses a property that is not whole specifiers,
-and a provider of other than one cell, since nobody could read the rest of that list.
+`DeviceSpecifiers` walks a node's `clocks` and then its `resets` (a `DeviceProperties`) in place,
+calling back for each phandle's `#clock-cells`, `#reset-cells` and `compatible`. Each item is a
+`Result`: a typed step of one domain, or `DeviceSpecifier::Other` with the phandle and raw cells of
+a specifier this crate makes no step of. Such a specifier names another provider, or an id past the
+domain's bounds, such as the vendor tree's virtual clock 298. The vendor tree numbers its clocks and resets across the
+three domains in one list, and the walk splits them. It refuses a property that is not whole
+specifiers, and a JH7110 provider of other than one cell. Nobody could read the rest of that list,
+so after an error it yields nothing.
+
+Validate first, then walk and act: `validate()` walks a clone to the end and answers the first
+error, so a malformed fifth specifier is refused before the first four have touched a register.
+The walk copies nothing and has no capacity, so a node with nine steps (a PCI Express port) is
+read whole. OpenBSD acts during its walk, in `clock_enable_idx` and `reset_assert_idx` of
+[`ofw_clock.c`][openbsd-ofw-clock]. Here the crate only reads. The driver touches the registers.
 
 ## Build, test and prove
 
@@ -193,9 +215,9 @@ Once a pre-release tag exists, use `tag = "<that tag>"` in place of `rev`.
 ## BUGS
 
 - One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
-  `inter_integrated_circuit_5_clock_frequency` gives there. The crate makes no claim about any
+  `inter_integrated_circuit_5_clock_hertz` gives there. The crate makes no claim about any
   other board.
-- `Step`, `Error`, `ResetBit`, `DevicePlan`, `WindowLocation`, `WindowSpelling` and
+- `Step`, `Error`, `ResetBit`, `WindowLocation`, `WindowSpelling` and
   `RegisterWindow` are `#[non_exhaustive]`, so a later release can add a step kind, an error or a
   field without a breaking change. Match a `Step` or an `Error` with a wildcard arm.
 - The reset `SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS` also resets the direct

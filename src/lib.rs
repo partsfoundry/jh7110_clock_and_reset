@@ -21,8 +21,8 @@
 //! (`starfive,jh7110-reset`), each carrying several windows told apart by `reg-names`. Each
 //! [`RegisterWindow`] lists its spellings in the order to try them, and
 //! [`WindowLocation::from_regions`] picks the window out of a matched node's `reg`.
-//! [`DevicePlan::from_specifiers`] turns a node's `clocks` and `resets` into steps, asking the
-//! caller to look each phandle up. Each refusal is an [`Error`] that names its cause.
+//! [`DeviceSpecifiers`] turns a node's `clocks` and `resets` into typed steps, one at a time,
+//! asking the caller to look each phandle up. Each refusal is an [`Error`] that names its cause.
 //!
 //! The manual is the `StarFive` JH7110 Technical Reference Manual, Preliminary V2, 2023/4/24,
 //! `JH7110-TRMEN-001`. FreeBSD links are pinned to `freebsd/freebsd-src` commit `f5f924ebd309`,
@@ -60,6 +60,8 @@ struct ReadmeDoctests;
 
 mod error;
 
+use core::marker::PhantomData;
+
 pub use error::Error;
 
 /// The bit that turns a clock on, in every one of this controller's per-clock words: `clk_icg`,
@@ -67,33 +69,314 @@ pub use error::Error;
 /// \[trm-stg-crg\], \[trm-aon-crg\]). NetBSD spells it `JH71X0_CLK_ENABLE` (\[netbsd-jh71x0-clkc\]).
 pub const CLOCK_ENABLE: u32 = 1 << 31;
 
-/// A single step of a device's bring-up sequence, in the order it must be taken.
+// ===== Domains as types =====
+//
+// A clock or reset number means nothing without its domain: clock 15 is the TRNG's bus clock in
+// the STG domain and another clock entirely in SYS. Each domain is a type, every identifier,
+// step, plan and register description carries it, and the compiler refuses a mix.
+
+/// **The SYS (system) domain, as a type.** It has no values: it only marks a [`ClockId`],
+/// [`ResetId`], [`Step`], [`Plan`] or [`Domain`] as belonging to [`SYSTEM`].
+#[doc(alias = "sys")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum System {}
+
+/// **The STG (System-Top-Group) domain, as a type**, which marks what belongs to
+/// [`SYSTEM_TOP_GROUP`].
+#[doc(alias = "stg")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SystemTopGroup {}
+
+/// **The always-on (`AON`) domain, as a type**, which marks what belongs to [`ALWAYS_ON`].
+#[doc(alias = "aon")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum AlwaysOn {}
+
+/// **A clock of the domain `D`**, by its number in that domain's bindings (`JH7110_SYSCLK_*`,
+/// `JH7110_STGCLK_*`, `JH7110_AONCLK_*` in \[clock-ids\]).
+///
+/// The domain is part of the type, so a clock of one domain cannot be handed to another
+/// domain's [`Domain::clock_offset`], and a clock cannot stand where a reset belongs.
+///
+/// OpenBSD names a clock by its provider and an index, checked when the driver runs:
+/// `clock_enable_idx` finds the provider by phandle and calls its `ce_enable` with the index
+/// (\[openbsd-ofw-clock\]), and `stfclock` switches on the index inside each domain's own
+/// function (\[openbsd-stfclock\]). Here the provider is a type parameter, so the pairing is
+/// checked when the caller compiles.
+///
+/// # Examples
+///
+/// ```
+/// use jh7110_clock_and_reset::{ClockId, SystemTopGroup, SYSTEM_TOP_GROUP};
+///
+/// let security_bus = ClockId::<SystemTopGroup>::new(15);
+/// assert_eq!(SYSTEM_TOP_GROUP.clock_offset(security_bus), Some(0x3c));
+/// ```
+///
+/// The same clock handed to the always-on domain does not compile:
+///
+/// ```compile_fail,E0308
+/// use jh7110_clock_and_reset::{ClockId, SystemTopGroup, ALWAYS_ON};
+///
+/// let security_bus = ClockId::<SystemTopGroup>::new(15);
+/// let _ = ALWAYS_ON.clock_offset(security_bus);
+/// ```
+pub struct ClockId<D> {
+    index: u32,
+    domain: PhantomData<fn() -> D>,
+}
+
+impl<D> ClockId<D> {
+    /// The clock numbered `index` in `D`'s bindings. It is not checked here:
+    /// [`Domain::clock_offset`] answers `None` for a number past the domain's clocks.
+    #[must_use]
+    pub const fn new(index: u32) -> Self {
+        ClockId {
+            index,
+            domain: PhantomData,
+        }
+    }
+
+    /// The clock's number in its domain.
+    #[must_use]
+    pub const fn index(self) -> u32 {
+        self.index
+    }
+}
+
+/// **A reset of the domain `D`**, by its number in that domain's bindings (`JH7110_SYSRST_*`,
+/// `JH7110_STGRST_*`, `JH7110_AONRST_*` in \[reset-ids\]). Like [`ClockId`], its domain is part
+/// of its type.
+///
+/// # Examples
+///
+/// ```
+/// use jh7110_clock_and_reset::{ResetId, SystemTopGroup, SYSTEM_TOP_GROUP};
+///
+/// let security = ResetId::<SystemTopGroup>::new(3);
+/// assert_eq!(SYSTEM_TOP_GROUP.reset_bit(security).map(|bit| bit.mask), Some(1 << 3));
+/// ```
+///
+/// A clock where a reset belongs does not compile:
+///
+/// ```compile_fail,E0308
+/// use jh7110_clock_and_reset::{ClockId, Step, SystemTopGroup};
+///
+/// let security_bus = ClockId::<SystemTopGroup>::new(15);
+/// let _ = Step::DeassertReset(security_bus);
+/// ```
+pub struct ResetId<D> {
+    index: u32,
+    domain: PhantomData<fn() -> D>,
+}
+
+impl<D> ResetId<D> {
+    /// The reset numbered `index` in `D`'s bindings. It is not checked here:
+    /// [`Domain::reset_bit`] answers `None` for a number past the domain's resets.
+    #[must_use]
+    pub const fn new(index: u32) -> Self {
+        ResetId {
+            index,
+            domain: PhantomData,
+        }
+    }
+
+    /// The reset's number in its domain.
+    #[must_use]
+    pub const fn index(self) -> u32 {
+        self.index
+    }
+}
+
+/// A single step of a device's bring-up sequence in the domain `D`, in the order it must be taken.
 ///
 /// Deliberately a plan rather than a pair of methods on a driver: the order is the load-bearing
 /// part (OpenBSD's `stfrng_attach` enables both of the TRNG's clocks *before* it deasserts the
 /// reset, \[openbsd-stfrng\], and `stfpcie_attach` every clock before every reset,
-/// \[openbsd-stfpcie\]), and a plan is
-/// the only shape that lets a host test assert on the order without a device. A driver walks this slice; it does not know which device
-/// it is bringing up.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// \[openbsd-stfpcie\]), and a plan is the only shape that lets a host test assert on the order
+/// without a device. A driver walks the steps; it does not know which device it is bringing up.
 #[non_exhaustive]
-pub enum Step {
-    /// Set [`CLOCK_ENABLE`] in the domain's word for this clock index.
-    EnableClock(u32),
+pub enum Step<D> {
+    /// Set [`CLOCK_ENABLE`] in the domain's word for this clock.
+    EnableClock(ClockId<D>),
     /// Clear this reset's bit in the domain's assert word, then wait for its status bit to read
     /// as [`is_deasserted`].
-    DeassertReset(u32),
+    DeassertReset(ResetId<D>),
     /// **Choose a multiplexed clock's parent**: replace the [`CLOCK_MULTIPLEXER_MASK`] field of this
     /// clock's word with `parent`, as FreeBSD's `jh7110_clk_set_mux` writes
     /// `idx << JH7110_MUX_SHIFT` under `JH7110_MUX_MASK` (\[freebsd-jh7110-clk\]). Taken before the same clock's
     /// `EnableClock`, so the switch happens while the clock is gated rather than glitching a
     /// running one.
     SelectParent {
-        /// The clock index in the domain.
-        clock: u32,
+        /// The multiplexed clock.
+        clock: ClockId<D>,
         /// The parent's position in that clock's parent list.
         parent: u32,
     },
+}
+
+/// **A bring-up plan of the domain `D`**: its steps, in order, every one of them of `D`.
+///
+/// A plan of one domain cannot be taken for another's, since the domain is part of its type. A
+/// device whose steps span two domains is not one plan: [`Gmac0BringUp`] names each of its steps.
+///
+/// # Examples
+///
+/// ```
+/// use jh7110_clock_and_reset::{ClockId, Plan, ResetId, Step, SystemTopGroup, ENTROPY_BRING_UP};
+///
+/// let plan: Plan<'_, SystemTopGroup> = ENTROPY_BRING_UP;
+/// assert_eq!(plan.steps()[2], Step::DeassertReset(ResetId::new(3)));
+/// assert_eq!(plan.steps()[0], Step::EnableClock(ClockId::new(15)));
+/// ```
+///
+/// The TRNG's plan, which is the STG domain's, is not an always-on plan:
+///
+/// ```compile_fail,E0308
+/// use jh7110_clock_and_reset::{AlwaysOn, Plan, ENTROPY_BRING_UP};
+///
+/// let plan: Plan<'_, AlwaysOn> = ENTROPY_BRING_UP;
+/// ```
+pub struct Plan<'a, D> {
+    steps: &'a [Step<D>],
+}
+
+impl<'a, D> Plan<'a, D> {
+    /// A plan of these steps, walked in slice order.
+    #[must_use]
+    pub const fn new(steps: &'a [Step<D>]) -> Self {
+        Plan { steps }
+    }
+
+    /// The steps, in the order to take them.
+    #[must_use]
+    pub const fn steps(&self) -> &'a [Step<D>] {
+        self.steps
+    }
+}
+
+// The marker types have no values, so these traits are written by hand rather than derived: a
+// derive would ask the marker for them too, and a caller's own marker would need them.
+
+/// Implements the value traits of an identifier, comparing its number alone.
+macro_rules! identifier_traits {
+    ($name:ident) => {
+        impl<D> Clone for $name<D> {
+            fn clone(&self) -> Self {
+                *self
+            }
+        }
+        impl<D> Copy for $name<D> {}
+        impl<D> PartialEq for $name<D> {
+            fn eq(&self, other: &Self) -> bool {
+                self.index == other.index
+            }
+        }
+        impl<D> Eq for $name<D> {}
+        impl<D> PartialOrd for $name<D> {
+            fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+                Some(self.cmp(other))
+            }
+        }
+        impl<D> Ord for $name<D> {
+            fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+                self.index.cmp(&other.index)
+            }
+        }
+        impl<D> core::hash::Hash for $name<D> {
+            fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+                self.index.hash(state);
+            }
+        }
+        impl<D> core::fmt::Debug for $name<D> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                f.debug_tuple(stringify!($name)).field(&self.index).finish()
+            }
+        }
+    };
+}
+
+identifier_traits!(ClockId);
+identifier_traits!(ResetId);
+
+impl<D> Clone for Step<D> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<D> Copy for Step<D> {}
+
+impl<D> PartialEq for Step<D> {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Step::EnableClock(a), Step::EnableClock(b)) => a == b,
+            (Step::DeassertReset(a), Step::DeassertReset(b)) => a == b,
+            (
+                Step::SelectParent { clock, parent },
+                Step::SelectParent {
+                    clock: other_clock,
+                    parent: other_parent,
+                },
+            ) => (clock, parent) == (other_clock, other_parent),
+            _ => false,
+        }
+    }
+}
+
+impl<D> Eq for Step<D> {}
+
+impl<D> core::hash::Hash for Step<D> {
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        core::mem::discriminant(self).hash(state);
+        match self {
+            Step::EnableClock(clock) => clock.hash(state),
+            Step::DeassertReset(reset) => reset.hash(state),
+            Step::SelectParent { clock, parent } => (clock, parent).hash(state),
+        }
+    }
+}
+
+impl<D> core::fmt::Debug for Step<D> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Step::EnableClock(clock) => f.debug_tuple("EnableClock").field(clock).finish(),
+            Step::DeassertReset(reset) => f.debug_tuple("DeassertReset").field(reset).finish(),
+            Step::SelectParent { clock, parent } => f
+                .debug_struct("SelectParent")
+                .field("clock", clock)
+                .field("parent", parent)
+                .finish(),
+        }
+    }
+}
+
+impl<D> Clone for Plan<'_, D> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<D> Copy for Plan<'_, D> {}
+
+impl<D> PartialEq for Plan<'_, D> {
+    fn eq(&self, other: &Self) -> bool {
+        self.steps == other.steps
+    }
+}
+
+impl<D> Eq for Plan<'_, D> {}
+
+impl<D> core::hash::Hash for Plan<'_, D> {
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        self.steps.hash(state);
+    }
+}
+
+impl<D> core::fmt::Debug for Plan<'_, D> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_tuple("Plan").field(&self.steps).finish()
+    }
 }
 
 /// **The clock multiplexer mask**: a multiplexed clock's parent field, bits 29:24 of its word,
@@ -224,43 +507,44 @@ impl ClockWord {
 ///
 /// ```
 /// use jh7110_clock_and_reset::{
-///     is_deasserted, Step, CLOCK_ENABLE, ENTROPY_BRING_UP, SYSTEM_TOP_GROUP,
+///     is_deasserted, ClockId, ResetId, Step, CLOCK_ENABLE, ENTROPY_BRING_UP, SYSTEM_TOP_GROUP,
 /// };
 ///
 /// // The TRNG's plan is two clocks then one reset, in that order, which is the order
 /// // OpenBSD's `stfrng_attach` takes: both clocks run before the reset is released.
+/// let (clock_15, clock_16, reset_3) = (ClockId::new(15), ClockId::new(16), ResetId::new(3));
 /// assert_eq!(
-///     ENTROPY_BRING_UP,
-///     &[Step::EnableClock(15), Step::EnableClock(16), Step::DeassertReset(3)]
+///     ENTROPY_BRING_UP.steps(),
+///     [Step::EnableClock(clock_15), Step::EnableClock(clock_16), Step::DeassertReset(reset_3)]
 /// );
 ///
 /// // Clock 15 lives one word per clock from the domain's base.
-/// assert_eq!(SYSTEM_TOP_GROUP.clock_offset(15), Some(0x3c));
+/// assert_eq!(SYSTEM_TOP_GROUP.clock_offset(clock_15), Some(0x3c));
 /// assert_eq!(CLOCK_ENABLE, 1 << 31);
 ///
 /// // Reset 3 is bit 3 of the word at 0x74, watched at 0x78. A SET status bit means
 /// // "out of reset", which is the opposite of what the register name suggests.
-/// let r = SYSTEM_TOP_GROUP.reset_bit(3).unwrap();
+/// let r = SYSTEM_TOP_GROUP.reset_bit(reset_3).unwrap();
 /// assert_eq!((r.assert_offset, r.status_offset, r.mask), (0x74, 0x78, 1 << 3));
 /// assert!(is_deasserted(0b1000, r.mask));
 /// assert!(!is_deasserted(0b0111, r.mask));
 /// ```
-pub const ENTROPY_BRING_UP: &[Step] = &[
+pub const ENTROPY_BRING_UP: Plan<'static, SystemTopGroup> = Plan::new(&[
     Step::EnableClock(STGCLK_SECURITY_AHB),
     Step::EnableClock(STGCLK_SECURITY_MISC_AHB),
     Step::DeassertReset(SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
-];
+]);
 
 /// `JH7110_STGCLK_SEC_AHB` \[clock-ids\]; the vendor tree's `JH7110_SEC_HCLK` (205) rebased on
 /// its stg group's start (190). The TRNG's `hclk`.
 #[doc(alias = "JH7110_STGCLK_SEC_AHB")]
-pub(crate) const STGCLK_SECURITY_AHB: u32 = 15;
+pub(crate) const STGCLK_SECURITY_AHB: ClockId<SystemTopGroup> = ClockId::new(15);
 
 /// `JH7110_STGCLK_SEC_MISC_AHB` \[clock-ids\]; the vendor tree's `JH7110_SEC_MISCAHB_CLK` (206)
 /// rebased the same way. The TRNG's second clock, `ahb` to the upstream tree and `miscahb_clk` to the
 /// vendor, which is the same wire under two names.
 #[doc(alias = "JH7110_STGCLK_SEC_MISC_AHB")]
-pub(crate) const STGCLK_SECURITY_MISC_AHB: u32 = 16;
+pub(crate) const STGCLK_SECURITY_MISC_AHB: ClockId<SystemTopGroup> = ClockId::new(16);
 
 /// `JH7110_STGRST_SEC_AHB` \[reset-ids\]; the vendor tree's `RSTN_U0_SEC_TOP_HRESETN` (131)
 /// rebased on its stg group's start (128).
@@ -271,7 +555,8 @@ pub(crate) const STGCLK_SECURITY_MISC_AHB: u32 = 16;
 /// `0x1600_8000` and the TRNG at `0x1600_c000`. Deasserting it is safe; asserting
 /// it would reset a neighbor, which is why nothing in this crate offers an assert.
 #[doc(alias = "JH7110_STGRST_SEC_AHB")]
-pub const SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS: u32 = 3;
+pub const SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS: ResetId<SystemTopGroup> =
+    ResetId::new(3);
 
 /// **The always-on (`AON`) domain**, where `gmac0`'s bus clocks, its transmit clock mux and both
 /// of its resets live.
@@ -282,7 +567,7 @@ pub const SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS: u32 = 3
 /// \[reset-ids\]) and `JH7110_AONCLK_END` (14, \[clock-ids\]). The chip's own abbreviation is `AON`, kept in the copied `AONCLK_*`
 /// and `AONRST_*` names.
 #[doc(alias = "aon")]
-pub const ALWAYS_ON: Domain = Domain::new(0x38, 0x3c, 8, 14);
+pub const ALWAYS_ON: Domain<AlwaysOn> = Domain::new(0x38, 0x3c, 8, 14);
 
 /// **The always-on domain's register window**, `0x1700_0000`, size `0x1_0000`: the upstream tree's `aoncrg`
 /// node and `reg-names` entry `"aon"`/`"aoncrg"` of both vendor nodes. The fallback when a tree
@@ -307,10 +592,12 @@ const VENDOR_RESET_GENERATOR_ALWAYS_ON_NAME: &[u8] = b"aoncrg";
 
 /// `JH7110_AONCLK_GMAC0_AHB` \[clock-ids\]: a gate, `gmac0`'s `pclk`. Word `0x08`.
 #[doc(alias = "JH7110_AONCLK_GMAC0_AHB")]
-pub(crate) const ALWAYS_ON_CLOCK_GMAC0_ADVANCED_HIGH_PERFORMANCE_BUS: u32 = 2;
+pub(crate) const ALWAYS_ON_CLOCK_GMAC0_ADVANCED_HIGH_PERFORMANCE_BUS: ClockId<AlwaysOn> =
+    ClockId::new(2);
 /// `JH7110_AONCLK_GMAC0_AXI`: a gate, `gmac0`'s `stmmaceth` (its control and status register (CSR) and bus clock). Word `0x0c`.
 #[doc(alias = "JH7110_AONCLK_GMAC0_AXI")]
-pub(crate) const ALWAYS_ON_CLOCK_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE: u32 = 3;
+pub(crate) const ALWAYS_ON_CLOCK_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE: ClockId<AlwaysOn> =
+    ClockId::new(3);
 /// **`gmac0` transmit clock** (`JH7110_AONCLK_GMAC0_TX` in \[clock-ids\]): a gate with a two-way mux, `gmac0_gtxclk` (0) or
 /// `gmac0_rmii_rtx` (1). Word `0x14`, which the vendor U-Boot calls `GMAC5_0_CLK_TX_SHIFT`
 /// and sets bit 24 of (`jh7110_gmac_sel_tx_to_rgmii` in \[vendor-board\]).
@@ -318,64 +605,127 @@ pub(crate) const ALWAYS_ON_CLOCK_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE: u32 = 3;
 /// [vendor-board]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/board/starfive/visionfive2/starfive_visionfive2.c
 #[doc(alias = "JH7110_AONCLK_GMAC0_TX")]
 #[doc(alias = "gmac0 transmit clock")]
-pub(crate) const ALWAYS_ON_CLOCK_GMAC0_TRANSMIT: u32 = 5;
+pub(crate) const ALWAYS_ON_CLOCK_GMAC0_TRANSMIT: ClockId<AlwaysOn> = ClockId::new(5);
 /// `JH7110_AONCLK_GMAC0_RMII_RTX` \[clock-ids\], **4**: `gmac0`'s reduced media-independent
 /// interface (RMII) reference clock, the clock a tree's `assigned-clock-parents` names when it
 /// feeds `gmac0_tx` from it. `RTX` is kept as written, since no source expands it.
 #[doc(alias = "JH7110_AONCLK_GMAC0_RMII_RTX")]
-pub(crate) const ALWAYS_ON_CLOCK_GMAC0_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX: u32 = 4;
+pub(crate) const ALWAYS_ON_CLOCK_GMAC0_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX: ClockId<AlwaysOn> =
+    ClockId::new(4);
 /// `gmac0_tx`'s mux input 1, `gmac0_rmii_rtx`: the field value that selects
 /// [`ALWAYS_ON_CLOCK_GMAC0_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX`], the same bit the
 /// vendor U-Boot sets.
 pub(crate) const ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX:
     u32 = 1;
 /// `gmac0_tx`'s mux input 0, `gmac0_gtxclk`: the field value that selects
-/// [`SYSCLK_GMAC0_GTXCLK`], the SYS-domain gigabit transmit clock, which is the mux's reset value.
+/// `SYSCLK_GMAC0_GTXCLK`, the SYS-domain gigabit transmit clock, which is the mux's reset value.
 pub(crate) const ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_GIGABIT_TRANSMIT: u32 = 0;
 /// `JH7110_AONRST_GMAC0_AXI` \[reset-ids\], `gmac0`'s `stmmaceth` reset. Bit 0 at `0x38`.
 #[doc(alias = "JH7110_AONRST_GMAC0_AXI")]
-pub(crate) const ALWAYS_ON_RESET_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE: u32 = 0;
+pub(crate) const ALWAYS_ON_RESET_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE: ResetId<AlwaysOn> =
+    ResetId::new(0);
 /// `JH7110_AONRST_GMAC0_AHB`, `gmac0`'s `ahb` reset. Bit 1 at `0x38`.
 #[doc(alias = "JH7110_AONRST_GMAC0_AHB")]
-pub(crate) const ALWAYS_ON_RESET_GMAC0_ADVANCED_HIGH_PERFORMANCE_BUS: u32 = 1;
+pub(crate) const ALWAYS_ON_RESET_GMAC0_ADVANCED_HIGH_PERFORMANCE_BUS: ResetId<AlwaysOn> =
+    ResetId::new(1);
 
 /// `JH7110_SYSCLK_GMAC0_GTXCLK` \[clock-ids\]: a gated divider of PLL0 (phase-locked loop 0), the parent of
 /// `gmac0_gtxc`. Word `0x1b0` of the SYS window.
-pub(crate) const SYSCLK_GMAC0_GTXCLK: u32 = 108;
+pub(crate) const SYSCLK_GMAC0_GTXCLK: ClockId<System> = ClockId::new(108);
 /// `JH7110_SYSCLK_GMAC0_PTP`: a gated divider, `gmac0`'s `ptp_ref`. Word `0x1b4`.
-pub(crate) const SYSCLK_GMAC0_PTP: u32 = 109;
+pub(crate) const SYSCLK_GMAC0_PTP: ClockId<System> = ClockId::new(109);
 /// `JH7110_SYSCLK_GMAC0_GTXC`: a gate, `gmac0`'s `gtx`. Word `0x1bc`.
-pub(crate) const SYSCLK_GMAC0_GTXC: u32 = 111;
+pub(crate) const SYSCLK_GMAC0_GTXC: ClockId<System> = ClockId::new(111);
 
-/// **`gmac0`'s SYS-domain clocks**, the half of its clocks that are not in the always-on domain.
-/// Every clock the upstream tree's `gmac0` node names that lives in SYS, with the parent
-/// of `gtxc` first because enabling a gate under a gated parent turns nothing on. Run before
-/// [`GMAC0_ALWAYS_ON_BRING_UP`], whose resets must be released with every clock already running.
-pub const GMAC0_SYSTEM_BRING_UP: &[Step] = &[
-    Step::EnableClock(SYSCLK_GMAC0_GTXCLK),
-    Step::EnableClock(SYSCLK_GMAC0_GTXC),
-    Step::EnableClock(SYSCLK_GMAC0_PTP),
-];
-
-/// **`gmac0`'s always-on-domain clocks and both its resets**, every clock before either reset.
-/// That is this crate's own rule, the one every other plan here follows, and the order OpenBSD's
-/// `stfrng_attach` and `stfpcie_attach` take. OpenBSD's `dwqe_fdt_attach` differs
-/// (\[openbsd-dwqe\]): it enables `stmmaceth` and `pclk`, deasserts both resets, then enables
-/// `tx` and `gtx`. The transmit clock's inverted twin (`gmac0_tx_inv`, index 6) and both receive
-/// clocks (7, 8) have no gate to enable: the manual gives their words (`0x18` to `0x20`) no
-/// `clk_icg` bit (\[trm-aon-crg\]), and FreeBSD registers `gmac0_tx_inv` as an inverter
-/// (\[freebsd-jh7110-clk-aon\]), so they are not steps.
+/// **What `gmac0`, the first Ethernet controller, needs before its registers answer**: nine steps
+/// over two domains, one named field each, declared in the order to take them.
 ///
-/// The transmit clock's parent is the board's, not the chip's, so it is not a step here: a tree
-/// assigns it, and [`gmac0_transmit_parent`] reads that assignment. A caller walks the parent step
-/// before this plan, since a mux is switched while its gate is still off.
-pub const GMAC0_ALWAYS_ON_BRING_UP: &[Step] = &[
-    Step::EnableClock(ALWAYS_ON_CLOCK_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE),
-    Step::EnableClock(ALWAYS_ON_CLOCK_GMAC0_ADVANCED_HIGH_PERFORMANCE_BUS),
-    Step::EnableClock(ALWAYS_ON_CLOCK_GMAC0_TRANSMIT),
-    Step::DeassertReset(ALWAYS_ON_RESET_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE),
-    Step::DeassertReset(ALWAYS_ON_RESET_GMAC0_ADVANCED_HIGH_PERFORMANCE_BUS),
-];
+/// It spans two domains, so it is not one [`Plan`]: each field's type names its domain, and a
+/// walker hands each step to that domain's window, from the first field to the last:
+///
+/// 1. The three SYS clocks, with the parent of `gtxc` first because enabling a gate under a gated
+///    parent turns nothing on. They are every clock the upstream tree's `gmac0` node names that
+///    lives in SYS.
+/// 2. The transmit clock's parent, when a tree assigns one. The parent is the board's, not the
+///    chip's, so [`GMAC0_BRING_UP`] holds `None`, and [`gmac0_transmit_parent`] reads a tree's
+///    assignment. It comes before the always-on clocks, since a multiplexer is switched while its
+///    gate is still off.
+/// 3. The three always-on clocks, then both resets. Every clock before either reset is this
+///    crate's own rule, the one every other plan here follows, and the order OpenBSD's
+///    `stfrng_attach` and `stfpcie_attach` take. OpenBSD's `dwqe_fdt_attach` differs
+///    (\[openbsd-dwqe\]): it enables `stmmaceth` and `pclk`, deasserts both resets, then enables
+///    `tx` and `gtx`.
+///
+/// The struct is exhaustive on purpose: a step added to it is a breaking change, so a walker that
+/// names every field learns of the new step when it compiles, rather than skip it.
+///
+/// # Examples
+///
+/// ```
+/// use jh7110_clock_and_reset::{
+///     Gmac0BringUp, GMAC0_BRING_UP, GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX,
+/// };
+///
+/// let mut plan: Gmac0BringUp = GMAC0_BRING_UP; // A VisionFive 2 v1.3B's choice of parent:
+/// plan.select_transmit_parent = Some(GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX);
+/// ```
+///
+/// A SYS step does not fit an always-on field:
+/// ```compile_fail,E0308
+/// use jh7110_clock_and_reset::GMAC0_BRING_UP;
+///
+/// let mut plan = GMAC0_BRING_UP;
+/// plan.enable_transmit = GMAC0_BRING_UP.enable_gigabit_transmit;
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Gmac0BringUp {
+    /// `JH7110_SYSCLK_GMAC0_GTXCLK` (108), the parent of `gtxc`.
+    pub enable_gigabit_transmit_source: Step<System>,
+    /// `JH7110_SYSCLK_GMAC0_GTXC` (111), the node's `gtx`.
+    pub enable_gigabit_transmit: Step<System>,
+    /// `JH7110_SYSCLK_GMAC0_PTP` (109), the node's `ptp_ref`.
+    pub enable_precision_time_protocol: Step<System>,
+    /// The transmit clock's parent, a [`Step::SelectParent`] of `JH7110_AONCLK_GMAC0_TX`, or
+    /// `None` to leave the multiplexer as it is.
+    pub select_transmit_parent: Option<Step<AlwaysOn>>,
+    /// `JH7110_AONCLK_GMAC0_AXI` (3), the node's `stmmaceth`.
+    pub enable_advanced_extensible_interface: Step<AlwaysOn>,
+    /// `JH7110_AONCLK_GMAC0_AHB` (2), the node's `pclk`.
+    pub enable_advanced_high_performance_bus: Step<AlwaysOn>,
+    /// `JH7110_AONCLK_GMAC0_TX` (5), the node's `tx`.
+    ///
+    /// Its inverted twin (`gmac0_tx_inv`, index 6) and both receive clocks (7, 8) have no gate to
+    /// enable: the manual gives their words (`0x18` to `0x20`) no `clk_icg` bit (\[trm-aon-crg\]),
+    /// and FreeBSD registers `gmac0_tx_inv` as an inverter (\[freebsd-jh7110-clk-aon\]), so they
+    /// are not steps.
+    pub enable_transmit: Step<AlwaysOn>,
+    /// `JH7110_AONRST_GMAC0_AXI` (0), the node's `stmmaceth` reset.
+    pub release_advanced_extensible_interface: Step<AlwaysOn>,
+    /// `JH7110_AONRST_GMAC0_AHB` (1), the node's `ahb` reset.
+    pub release_advanced_high_performance_bus: Step<AlwaysOn>,
+}
+
+/// **`gmac0`'s steps as the chip gives them**, with no transmit parent; see [`Gmac0BringUp`].
+#[doc(alias = "gmac0")]
+pub const GMAC0_BRING_UP: Gmac0BringUp = Gmac0BringUp {
+    enable_gigabit_transmit_source: Step::EnableClock(SYSCLK_GMAC0_GTXCLK),
+    enable_gigabit_transmit: Step::EnableClock(SYSCLK_GMAC0_GTXC),
+    enable_precision_time_protocol: Step::EnableClock(SYSCLK_GMAC0_PTP),
+    select_transmit_parent: None,
+    enable_advanced_extensible_interface: Step::EnableClock(
+        ALWAYS_ON_CLOCK_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE,
+    ),
+    enable_advanced_high_performance_bus: Step::EnableClock(
+        ALWAYS_ON_CLOCK_GMAC0_ADVANCED_HIGH_PERFORMANCE_BUS,
+    ),
+    enable_transmit: Step::EnableClock(ALWAYS_ON_CLOCK_GMAC0_TRANSMIT),
+    release_advanced_extensible_interface: Step::DeassertReset(
+        ALWAYS_ON_RESET_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE,
+    ),
+    release_advanced_high_performance_bus: Step::DeassertReset(
+        ALWAYS_ON_RESET_GMAC0_ADVANCED_HIGH_PERFORMANCE_BUS,
+    ),
+};
 
 /// **`gmac0_tx` fed from `gmac0_rmii_rtx`**: the step that selects `gmac0_rmii_rtx`, the reduced
 /// media-independent interface (RMII) clock that feeds both the transmit and the receive selectors
@@ -400,7 +750,7 @@ pub const GMAC0_ALWAYS_ON_BRING_UP: &[Step] = &[
 /// [v1.3b-dts]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/contrib/device-tree/src/riscv/starfive/jh7110-starfive-visionfive-2-v1.3b.dts
 #[doc(alias = "rmii")]
 #[doc(alias = "gmac0_rmii_rtx")]
-pub const GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX: Step =
+pub const GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX: Step<AlwaysOn> =
     Step::SelectParent {
         clock: ALWAYS_ON_CLOCK_GMAC0_TRANSMIT,
         parent: ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX,
@@ -467,8 +817,7 @@ fn assigned_clock<'t, E>(
 /// **`gmac0_tx`'s parent as the device tree assigns it, read from the tree and not the hardware.**
 ///
 /// It reads a `gmac0` node's `assigned-clocks` and `assigned-clock-parents` the way
-/// [`DevicePlan::from_specifiers`] reads `clocks` and `resets`, with `provider` the same phandle
-/// lookup.
+/// [`DeviceSpecifiers`] reads `clocks` and `resets`, with `provider` the same phandle lookup.
 ///
 /// The binding (\[assigned-clocks\]) pairs the two lists entry by entry. An entry whose clock is
 /// the upstream tree's `aoncrg` clock `JH7110_AONCLK_GMAC0_TX` (5) gives the step, and its parent must be
@@ -477,7 +826,8 @@ fn assigned_clock<'t, E>(
 /// passed over. A clocks list longer than the parents list is the binding's way of assigning
 /// rates alone, so the extra clocks are not read. Either property `None`, or lists that assign
 /// `gmac0_tx` no parent, give `Ok(None)`: no step, and the mux keeps what is in it. `Ok(Some(step))`
-/// is always a [`Step::SelectParent`] of `gmac0_tx` with one of its two inputs.
+/// is always a [`Step::SelectParent`] of `gmac0_tx` with one of its two inputs, for
+/// [`Gmac0BringUp::select_transmit_parent`].
 ///
 /// OpenBSD's drivers call `clock_set_assigned` from their attach functions, before they enable a
 /// clock (`dwqe_fdt_attach`, \[openbsd-dwqe\]). It applies the same lists and passes over an entry
@@ -502,7 +852,7 @@ pub fn gmac0_transmit_parent<'t, E>(
     assigned_clocks: Option<&[u8]>,
     assigned_clock_parents: Option<&[u8]>,
     mut provider: impl FnMut(u32, &[u8]) -> Result<Option<&'t [u8]>, E>,
-) -> Result<Option<Step>, Error<E>> {
+) -> Result<Option<Step<AlwaysOn>>, Error<E>> {
     let (Some(clocks), Some(parents)) = (assigned_clocks, assigned_clock_parents) else {
         return Ok(None);
     };
@@ -521,17 +871,18 @@ pub fn gmac0_transmit_parent<'t, E>(
         if (clock.provider, clock.id)
             != (
                 AssignedClockProvider::AlwaysOn,
-                ALWAYS_ON_CLOCK_GMAC0_TRANSMIT,
+                ALWAYS_ON_CLOCK_GMAC0_TRANSMIT.index(),
             )
         {
             continue;
         }
         let input = match (parent.provider, parent.id) {
-            (
-                AssignedClockProvider::AlwaysOn,
-                ALWAYS_ON_CLOCK_GMAC0_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX,
-            ) => ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX,
-            (AssignedClockProvider::System, SYSCLK_GMAC0_GTXCLK) => {
+            (AssignedClockProvider::AlwaysOn, id)
+                if id == ALWAYS_ON_CLOCK_GMAC0_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX.index() =>
+            {
+                ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX
+            }
+            (AssignedClockProvider::System, id) if id == SYSCLK_GMAC0_GTXCLK.index() => {
                 ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_GIGABIT_TRANSMIT
             }
             _ => {
@@ -587,12 +938,12 @@ pub struct ResetBit {
 /// table entry rather than a rewrite: [`Domain::new`] describes it.
 ///
 /// [vendor-dts]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/arch/riscv/dts/jh7110.dtsi
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Domain {
+pub struct Domain<D> {
     reset_assert: u32,
     reset_status: u32,
     resets: u32,
     clocks: u32,
+    domain: PhantomData<fn() -> D>,
 }
 
 /// **The STG (System-Top-Group) domain**, which is where the TRNG's clocks and reset live. The
@@ -606,7 +957,7 @@ pub struct Domain {
 /// from the bindings' `JH7110_STGRST_END` (23, \[reset-ids\]) and `JH7110_STGCLK_END` (29,
 /// \[clock-ids\]).
 #[doc(alias = "stg")]
-pub const SYSTEM_TOP_GROUP: Domain = Domain::new(0x74, 0x78, 23, 29);
+pub const SYSTEM_TOP_GROUP: Domain<SystemTopGroup> = Domain::new(0x74, 0x78, 23, 29);
 
 /// **The STG domain's register window, as both published trees give it.**
 ///
@@ -631,7 +982,7 @@ pub(crate) const SYSTEM_TOP_GROUP_SIZE_BYTES: u64 = 0x1_0000;
 /// register and the vendor's virtual ones numbered above it. The chip's own abbreviation is SYS,
 /// kept in the copied `SYSCLK_*` and `SYSRST_*` names.
 #[doc(alias = "sys")]
-pub const SYSTEM: Domain = Domain::new(0x2f8, 0x308, 126, 190);
+pub const SYSTEM: Domain<System> = Domain::new(0x2f8, 0x308, 126, 190);
 
 /// **The SYS domain's register window**, `0x1302_0000`, size `0x1_0000`, in the upstream tree's `syscrg`
 /// node and as `reg-names` entry `"sys"`/`"syscrg"` of both vendor nodes. The fallback when a tree
@@ -654,7 +1005,7 @@ pub(crate) const SYSTEM_SIZE_BYTES: u64 = 0x1_0000;
 ///
 /// [vendor-clk-driver]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/drivers/clk/starfive/clk-jh7110.c
 /// [vendor-clk-driver-head]: https://github.com/starfive-tech/u-boot/blob/c4c67bb66ae6f41c98537d18cf5c3abc8b97b8e4/drivers/clk/starfive/clk-jh7110.c
-pub(crate) const SYSCLK_I2C5_APB: u32 = 143;
+pub(crate) const SYSCLK_I2C5_APB: ClockId<System> = ClockId::new(143);
 
 /// `JH7110_SYSRST_I2C5_APB` \[reset-ids\], and `RSTN_U5_DW_I2C_APB` in the vendor header, both
 /// **81**. Bit 17 of the word at `0x300`, watched at `0x310`.
@@ -668,25 +1019,27 @@ pub(crate) const SYSCLK_I2C5_APB: u32 = 143;
 /// of the plan below is what would confirm it.
 ///
 /// [vendor-i2c]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/drivers/i2c/designware_i2c.c
-pub(crate) const SYSRST_I2C5_APB: u32 = 81;
+pub(crate) const SYSRST_I2C5_APB: ResetId<System> = ResetId::new(81);
 
 /// **What I2C5 needs before OpenSBI can reach the PMIC**, when the tree does not say. Clock first,
 /// then reset, in [`ENTROPY_BRING_UP`]'s order, which is this crate's own rule.
-pub const POWER_MANAGEMENT_CHIP_BUS_BRING_UP: &[Step] = &[
+pub const POWER_MANAGEMENT_CHIP_BUS_BRING_UP: Plan<'static, System> = Plan::new(&[
     Step::EnableClock(SYSCLK_I2C5_APB),
     Step::DeassertReset(SYSRST_I2C5_APB),
-];
+]);
 
 /// **eMMC controller bus clock** (`JH7110_SYSCLK_SDIO0_AHB` in \[clock-ids\]), the vendor header's `JH7110_SDIO0_CLK_AHB`, both
 /// **91**: the eMMC socket's controller's bus clock, `biu` in both trees. Word `0x16c`.
 #[doc(alias = "JH7110_SYSCLK_SDIO0_AHB")]
 #[doc(alias = "emmc controller bus clock")]
-pub(crate) const SYSTEM_CLOCK_SD_IO_0_ADVANCED_HIGH_PERFORMANCE_BUS: u32 = 91;
+pub(crate) const SYSTEM_CLOCK_SD_IO_0_ADVANCED_HIGH_PERFORMANCE_BUS: ClockId<System> =
+    ClockId::new(91);
 /// **microSD controller bus clock** (`JH7110_SYSCLK_SDIO1_AHB`; vendor `JH7110_SDIO1_CLK_AHB`), both **92**: the microSD slot's
 /// controller's bus clock. Word `0x170`.
 #[doc(alias = "JH7110_SYSCLK_SDIO1_AHB")]
 #[doc(alias = "microsd controller bus clock")]
-pub(crate) const SYSTEM_CLOCK_SD_IO_1_ADVANCED_HIGH_PERFORMANCE_BUS: u32 = 92;
+pub(crate) const SYSTEM_CLOCK_SD_IO_1_ADVANCED_HIGH_PERFORMANCE_BUS: ClockId<System> =
+    ClockId::new(92);
 /// **eMMC controller card clock** (`JH7110_SYSCLK_SDIO0_SDCARD`; vendor `JH7110_SDIO0_CLK_SDCARD`), both **93**: the eMMC
 /// controller's card clock source, `ciu`, a gated divider that the upstream tree (\[common-dts\]) and
 /// the vendor branch head (\[vendor-board-dts-head\]) assign 50 megahertz (MHz); the board file at
@@ -697,21 +1050,23 @@ pub(crate) const SYSTEM_CLOCK_SD_IO_1_ADVANCED_HIGH_PERFORMANCE_BUS: u32 = 92;
 /// [vendor-board-dts-head]: https://github.com/starfive-tech/u-boot/blob/c4c67bb66ae6f41c98537d18cf5c3abc8b97b8e4/arch/riscv/dts/starfive_visionfive2.dts
 #[doc(alias = "JH7110_SYSCLK_SDIO0_SDCARD")]
 #[doc(alias = "emmc controller card clock")]
-pub(crate) const SYSTEM_CLOCK_SD_IO_0_SD_CARD: u32 = 93;
+pub(crate) const SYSTEM_CLOCK_SD_IO_0_SD_CARD: ClockId<System> = ClockId::new(93);
 /// **microSD controller card clock** (`JH7110_SYSCLK_SDIO1_SDCARD`; vendor `JH7110_SDIO1_CLK_SDCARD`), both **94**: the microSD
 /// controller's `ciu`. Word `0x178`.
 #[doc(alias = "JH7110_SYSCLK_SDIO1_SDCARD")]
 #[doc(alias = "microsd controller card clock")]
-pub(crate) const SYSTEM_CLOCK_SD_IO_1_SD_CARD: u32 = 94;
+pub(crate) const SYSTEM_CLOCK_SD_IO_1_SD_CARD: ClockId<System> = ClockId::new(94);
 /// **eMMC controller reset** (`JH7110_SYSRST_SDIO0_AHB` in \[reset-ids\]): the eMMC controller's one reset. Bit 0 of the
 /// word at `0x300`.
 #[doc(alias = "JH7110_SYSRST_SDIO0_AHB")]
 #[doc(alias = "emmc controller reset")]
-pub(crate) const SYSTEM_RESET_SD_IO_0_ADVANCED_HIGH_PERFORMANCE_BUS: u32 = 64;
+pub(crate) const SYSTEM_RESET_SD_IO_0_ADVANCED_HIGH_PERFORMANCE_BUS: ResetId<System> =
+    ResetId::new(64);
 /// **microSD controller reset** (`JH7110_SYSRST_SDIO1_AHB`): the microSD controller's one reset. Bit 1 of the word at `0x300`.
 #[doc(alias = "JH7110_SYSRST_SDIO1_AHB")]
 #[doc(alias = "microsd controller reset")]
-pub(crate) const SYSTEM_RESET_SD_IO_1_ADVANCED_HIGH_PERFORMANCE_BUS: u32 = 65;
+pub(crate) const SYSTEM_RESET_SD_IO_1_ADVANCED_HIGH_PERFORMANCE_BUS: ResetId<System> =
+    ResetId::new(65);
 
 /// **What each Secure Digital (SD) and MultiMediaCard (MMC) controller needs before its registers answer**, slot 0 (the eMMC socket) then
 /// slot 1 (the microSD slot): both clocks the upstream tree's node names, then its reset, in
@@ -720,24 +1075,24 @@ pub(crate) const SYSTEM_RESET_SD_IO_1_ADVANCED_HIGH_PERFORMANCE_BUS: u32 = 65;
 /// the vendor U-Boot has already brought the microSD controller up to load the boot script, and a
 /// caller can read whether it left it that way before it walks the plan.
 #[doc(alias = "sdio")]
-pub const SD_IO_BRING_UP: [&[Step]; 2] = [
-    &[
+pub const SD_IO_BRING_UP: [Plan<'static, System>; 2] = [
+    Plan::new(&[
         Step::EnableClock(SYSTEM_CLOCK_SD_IO_0_ADVANCED_HIGH_PERFORMANCE_BUS),
         Step::EnableClock(SYSTEM_CLOCK_SD_IO_0_SD_CARD),
         Step::DeassertReset(SYSTEM_RESET_SD_IO_0_ADVANCED_HIGH_PERFORMANCE_BUS),
-    ],
-    &[
+    ]),
+    Plan::new(&[
         Step::EnableClock(SYSTEM_CLOCK_SD_IO_1_ADVANCED_HIGH_PERFORMANCE_BUS),
         Step::EnableClock(SYSTEM_CLOCK_SD_IO_1_SD_CARD),
         Step::DeassertReset(SYSTEM_RESET_SD_IO_1_ADVANCED_HIGH_PERFORMANCE_BUS),
-    ],
+    ]),
 ];
 
 /// **The STG bus clock** (`JH7110_SYSCLK_NOC_BUS_STG_AXI` in \[clock-ids\]), **96**: the
 /// network-on-chip port into the STG domain, the first clock the upstream tree's `pcie0` and `pcie1` nodes
 /// name. Word `0x180`.
 #[doc(alias = "JH7110_SYSCLK_NOC_BUS_STG_AXI")]
-pub(crate) const SYSTEM_CLOCK_SYSTEM_TOP_GROUP_BUS: u32 = 96;
+pub(crate) const SYSTEM_CLOCK_SYSTEM_TOP_GROUP_BUS: ClockId<System> = ClockId::new(96);
 /// **The STG bus reset** (`JH7110_SYSRST_NOC_BUS_STG_AXI` in \[reset-ids\]), **30**: bit 30 of
 /// the word at `0x2f8`. Releasing it is idempotent.
 ///
@@ -748,7 +1103,7 @@ pub(crate) const SYSTEM_CLOCK_SYSTEM_TOP_GROUP_BUS: u32 = 96;
 /// the ports sit behind, not a source about the ports.
 #[doc(alias = "JH7110_SYSRST_NOC_BUS_STG_AXI")]
 #[doc(alias = "RSTN_U0_NOC_BUS_STG_AXI_N")]
-pub(crate) const SYSTEM_RESET_SYSTEM_TOP_GROUP_BUS: u32 = 30;
+pub(crate) const SYSTEM_RESET_SYSTEM_TOP_GROUP_BUS: ResetId<System> = ResetId::new(30);
 
 /// **The Peripheral Component Interconnect (PCI) Express ports' STG clocks**
 /// (\[clock-ids\]), indexed by port: the `TL` clock (`JH7110_STGCLK_PCIE0_TL` 10, `PCIE1_TL`
@@ -762,7 +1117,10 @@ pub(crate) const SYSTEM_RESET_SYSTEM_TOP_GROUP_BUS: u32 = 30;
 #[doc(alias = "JH7110_STGCLK_PCIE1_AXI_MST0")]
 #[doc(alias = "JH7110_STGCLK_PCIE0_APB")]
 #[doc(alias = "JH7110_STGCLK_PCIE1_APB")]
-pub(crate) const SYSTEM_TOP_GROUP_CLOCKS_PCI_EXPRESS: [[u32; 3]; 2] = [[10, 8, 9], [13, 11, 12]];
+pub(crate) const SYSTEM_TOP_GROUP_CLOCKS_PCI_EXPRESS: [[ClockId<SystemTopGroup>; 3]; 2] = {
+    let id = ClockId::new;
+    [[id(10), id(8), id(9)], [id(13), id(11), id(12)]]
+};
 
 /// **The PCI Express ports' STG resets** (\[reset-ids\]), indexed by port, in the order
 /// the upstream tree's nodes name them: `AXI_MST0`, `AXI_SLV0`, `AXI_SLV`, `BRG`, `CORE`, `APB`, which are
@@ -771,18 +1129,23 @@ pub(crate) const SYSTEM_TOP_GROUP_CLOCKS_PCI_EXPRESS: [[u32; 3]; 2] = [[10, 8, 9
 #[doc(alias = "JH7110_STGRST_PCIE1_AXI_MST0")]
 #[doc(alias = "JH7110_STGRST_PCIE0_CORE")]
 #[doc(alias = "JH7110_STGRST_PCIE1_CORE")]
-pub(crate) const SYSTEM_TOP_GROUP_RESETS_PCI_EXPRESS: [[u32; 6]; 2] =
-    [[11, 12, 13, 14, 15, 16], [17, 18, 19, 20, 21, 22]];
+pub(crate) const SYSTEM_TOP_GROUP_RESETS_PCI_EXPRESS: [[ResetId<SystemTopGroup>; 6]; 2] = {
+    let id = ResetId::new;
+    [
+        [id(11), id(12), id(13), id(14), id(15), id(16)],
+        [id(17), id(18), id(19), id(20), id(21), id(22)],
+    ]
+};
 
 /// **What either PCI Express port needs from the SYS domain**: the STG bus clock, then the STG bus
 /// reset. Walk it before [`PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP`], whose words sit behind that
 /// bus. Firmware that has already used the STG domain (for the TRNG, say) has left both on, and
 /// both steps are idempotent.
 #[doc(alias = "pcie")]
-pub const PCI_EXPRESS_SYSTEM_BRING_UP: &[Step] = &[
+pub const PCI_EXPRESS_SYSTEM_BRING_UP: Plan<'static, System> = Plan::new(&[
     Step::EnableClock(SYSTEM_CLOCK_SYSTEM_TOP_GROUP_BUS),
     Step::DeassertReset(SYSTEM_RESET_SYSTEM_TOP_GROUP_BUS),
-];
+]);
 
 /// **What each PCI Express port needs from the STG domain**, port 0 then port 1: the three clocks
 /// its upstream node names, then its six resets, in OpenBSD's order (`stfpcie_attach` calls
@@ -790,10 +1153,18 @@ pub const PCI_EXPRESS_SYSTEM_BRING_UP: &[Step] = &[
 /// glue words answer only after this.
 #[doc(alias = "pcie")]
 #[doc(alias = "stg")]
-pub const PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP: [&[Step]; 2] = [&port_steps(0), &port_steps(1)];
+pub const PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP: [Plan<'static, SystemTopGroup>; 2] = [
+    Plan::new(&PCI_EXPRESS_PORT_0_STEPS),
+    Plan::new(&PCI_EXPRESS_PORT_1_STEPS),
+];
+
+/// Port 0's STG steps, a named constant so that a plan can borrow it for good.
+const PCI_EXPRESS_PORT_0_STEPS: [Step<SystemTopGroup>; 9] = port_steps(0);
+/// Port 1's STG steps.
+const PCI_EXPRESS_PORT_1_STEPS: [Step<SystemTopGroup>; 9] = port_steps(1);
 
 /// Port `port`'s STG steps, built from the two tables so a plan cannot name the other port's ids.
-const fn port_steps(port: usize) -> [Step; 9] {
+const fn port_steps(port: usize) -> [Step<SystemTopGroup>; 9] {
     let clocks = SYSTEM_TOP_GROUP_CLOCKS_PCI_EXPRESS[port];
     let resets = SYSTEM_TOP_GROUP_RESETS_PCI_EXPRESS[port];
     [
@@ -807,119 +1178,6 @@ const fn port_steps(port: usize) -> [Step; 9] {
         Step::DeassertReset(resets[4]),
         Step::DeassertReset(resets[5]),
     ]
-}
-
-/// **A device node's `clocks` and `resets`**, the two properties [`DevicePlan::from_specifiers`]
-/// reads. A field is `None` when the node does not state that property.
-///
-/// One argument of named fields rather than two adjacent ones of the same type, so the two cannot
-/// be swapped without the swap showing.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub struct DeviceProperties<'a> {
-    /// The node's `clocks`, a list of eight-byte `<phandle id>` specifiers.
-    pub clocks: Option<&'a [u8]>,
-    /// The node's `resets`, a list of eight-byte `<phandle id>` specifiers.
-    pub resets: Option<&'a [u8]>,
-}
-
-/// What [`collect_system_steps`] filled in and what it left out.
-struct Collected {
-    step_entries: usize,
-    skipped: usize,
-    truncated: bool,
-}
-
-/// **Turn a node's `clocks` and `resets` into SYS-domain steps**, clocks first, into `steps`. A
-/// specifier is classified as [`Specifier`] says: kept or counted. A property that is not a whole
-/// number of specifiers is refused before any lookup, so a refusal never follows a partial walk.
-fn collect_system_steps<'t, E>(
-    properties: DeviceProperties<'_>,
-    steps: &mut [Step],
-    provider: &mut impl FnMut(u32, &[u8]) -> Result<Option<&'t [u8]>, E>,
-) -> Result<Collected, Error<E>> {
-    let clocks = match properties.clocks {
-        Some(list) => whole_specifiers("clocks", list)?,
-        None => &[],
-    };
-    let resets = match properties.resets {
-        Some(list) => whole_specifiers("resets", list)?,
-        None => &[],
-    };
-    let mut out = Collected {
-        step_entries: 0,
-        skipped: 0,
-        truncated: false,
-    };
-    for (list, is_clock) in [(clocks, true), (resets, false)] {
-        for specifier in list {
-            match system_step(specifier, is_clock, provider)? {
-                Specifier::Step(step) if out.step_entries < steps.len() => {
-                    steps[out.step_entries] = step;
-                    out.step_entries += 1;
-                }
-                Specifier::Step(_) => out.truncated = true,
-                Specifier::Foreign => out.skipped += 1,
-            }
-        }
-    }
-    Ok(out)
-}
-
-/// How many steps a [`DevicePlan`] holds. The watchdog names two clocks and two resets.
-pub const MAXIMUM_DEVICE_STEPS: usize = 4;
-
-/// **A device's own SYS-domain clocks and resets, as its node names them.** There is no constant
-/// fallback: an empty plan means the tree named nothing usable, and the caller decides what that
-/// costs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct DevicePlan {
-    steps: [Step; MAXIMUM_DEVICE_STEPS],
-    step_entries: usize,
-    /// Specifiers that are not a SYS-domain gate or line, counted and never written.
-    pub skipped: usize,
-    /// True when the node named more usable steps than [`MAXIMUM_DEVICE_STEPS`].
-    pub truncated: bool,
-}
-
-impl DevicePlan {
-    /// The steps to walk, clocks before resets.
-    #[must_use]
-    pub fn plan(&self) -> &[Step] {
-        &self.steps[..self.step_entries]
-    }
-
-    /// **A device node's `clocks` and `resets`, as SYS-domain steps.** Either property may be
-    /// `None`, and a node naming neither gives an empty plan. A `<phandle id>` pair becomes a step
-    /// only for a known SYS provider (a vendor `clkgen`/`rstgen` pair or the upstream tree's `syscrg`) and an
-    /// id inside [`SYSTEM`]'s bounds (the vendor numbers SYS first, so one bound serves both
-    /// trees); the rest are counted in [`DevicePlan::skipped`]. `provider(phandle, name)` returns
-    /// the property `name` of the node carrying `phandle`, as the caller's device-tree reader finds
-    /// it. An answer is not evidence of a JH7110.
-    ///
-    /// # Errors
-    ///
-    /// - [`Error::PartialSpecifier`] when a property is not a whole number of eight-byte
-    ///   specifiers.
-    /// - [`Error::ProviderNotOneCell`] when a specifier's provider does not have exactly one
-    ///   `#clock-cells` or `#reset-cells`, which leaves the stride of the rest unknown.
-    /// - [`Error::Lookup`] with the first error `provider` returns.
-    pub fn from_specifiers<'t, E>(
-        properties: DeviceProperties<'_>,
-        mut provider: impl FnMut(u32, &[u8]) -> Result<Option<&'t [u8]>, E>,
-    ) -> Result<Self, Error<E>> {
-        let mut plan = DevicePlan {
-            steps: [Step::EnableClock(0); MAXIMUM_DEVICE_STEPS],
-            step_entries: 0,
-            skipped: 0,
-            truncated: false,
-        };
-        let collected = collect_system_steps(properties, &mut plan.steps, &mut provider)?;
-        plan.step_entries = collected.step_entries;
-        plan.skipped = collected.skipped;
-        plan.truncated = collected.truncated;
-        Ok(plan)
-    }
 }
 
 // ===== The rate chain of the SYS domain =====
@@ -1029,7 +1287,7 @@ pub const fn one_based_divider(word: u32, width: u32) -> u64 {
 #[must_use]
 #[doc(alias = "ic_clk")]
 #[doc(alias = "i2c")]
-pub const fn inter_integrated_circuit_5_clock_frequency(
+pub const fn inter_integrated_circuit_5_clock_hertz(
     words: &InterIntegratedCircuitClockWords,
 ) -> u64 {
     advanced_extensible_interface_configuration_0_hertz(words)
@@ -1041,7 +1299,7 @@ pub const fn inter_integrated_circuit_5_clock_frequency(
 }
 
 /// **`axi_cfg0`'s rate**: `bus_root` (PLL2 or the oscillator, by its mux) over `axi_cfg0`'s own
-/// divider. The parent of both the PMIC bus's clock chain ([`inter_integrated_circuit_5_clock_frequency`]) and the SD/MMC
+/// divider. The parent of both the PMIC bus's clock chain ([`inter_integrated_circuit_5_clock_hertz`]) and the SD/MMC
 /// controllers' card clocks ([`SYSTEM_CLOCK_SD_IO_SD_CARD`]), each a registration in the vendor clock driver.
 ///
 #[must_use]
@@ -1083,7 +1341,7 @@ pub const fn advanced_extensible_interface_configuration_0_hertz(
 /// socket's, then the microSD slot's. Each divides [`advanced_extensible_interface_configuration_0_hertz`] by its own one-based divider.
 #[doc(alias = "JH7110_SYSCLK_SDIO0_SDCARD")]
 #[doc(alias = "JH7110_SYSCLK_SDIO1_SDCARD")]
-pub const SYSTEM_CLOCK_SD_IO_SD_CARD: [u32; 2] =
+pub const SYSTEM_CLOCK_SD_IO_SD_CARD: [ClockId<System>; 2] =
     [SYSTEM_CLOCK_SD_IO_0_SD_CARD, SYSTEM_CLOCK_SD_IO_1_SD_CARD];
 
 /// The card clocks' largest divider (the vendor driver registers them with a maximum of 15).
@@ -1108,58 +1366,48 @@ pub const fn sd_card_divider_for(parent_hertz: u64, want_hertz: u64) -> u32 {
     }
 }
 
-/// What one `<phandle id>` specifier turned out to be.
-enum Specifier {
-    /// A SYS-domain gate or line, in bounds.
-    Step(Step),
-    /// A well-formed specifier for something else: another provider, or an id past [`SYSTEM`]'s
-    /// bounds (the vendor tree's virtual clock 298).
-    Foreign,
+impl<D> Clone for Domain<D> {
+    fn clone(&self) -> Self {
+        *self
+    }
 }
 
-/// Classify one specifier; see [`Specifier`]. A provider without exactly one cell is refused: the
-/// walk takes eight-byte strides, so the rest of the list would be misread.
-fn system_step<'t, E>(
-    specifier: &[u8; 8],
-    is_clock: bool,
-    provider: &mut impl FnMut(u32, &[u8]) -> Result<Option<&'t [u8]>, E>,
-) -> Result<Specifier, Error<E>> {
-    let (phandle, id) = split_specifier(specifier);
-    let (property, cells) = if is_clock {
-        ("clocks", &b"#clock-cells"[..])
-    } else {
-        ("resets", &b"#reset-cells"[..])
-    };
-    let mut lookup =
-        |name: &[u8]| provider(phandle, name).map_err(|source| Error::Lookup { source });
-    if lookup(cells)? != Some(ONE_CELL) {
-        return Err(Error::ProviderNotOneCell { property, phandle });
+impl<D> Copy for Domain<D> {}
+
+impl<D> PartialEq for Domain<D> {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            self.reset_assert,
+            self.reset_status,
+            self.resets,
+            self.clocks,
+        ) == (
+            other.reset_assert,
+            other.reset_status,
+            other.resets,
+            other.clocks,
+        )
     }
-    let Some(compatible) = lookup(b"compatible")? else {
-        return Ok(Specifier::Foreign);
-    };
-    let known = [
-        COMPATIBLE_SYSTEM_CLOCK_AND_RESET_GENERATOR,
-        if is_clock {
-            COMPATIBLE_VENDOR_CLOCK_GENERATOR
-        } else {
-            COMPATIBLE_VENDOR_RESET_GENERATOR
-        },
-    ];
-    if !compatible.split(|&b| b == 0).any(|c| known.contains(&c)) {
-        return Ok(Specifier::Foreign);
-    }
-    let step = if is_clock {
-        SYSTEM.clock_offset(id).map(|_| Step::EnableClock(id))
-    } else {
-        SYSTEM.reset_bit(id).map(|_| Step::DeassertReset(id))
-    };
-    Ok(step.map_or(Specifier::Foreign, Specifier::Step))
 }
 
-impl Domain {
+impl<D> Eq for Domain<D> {}
+
+impl<D> core::fmt::Debug for Domain<D> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Domain")
+            .field("reset_assert", &self.reset_assert)
+            .field("reset_status", &self.reset_status)
+            .field("resets", &self.resets)
+            .field("clocks", &self.clocks)
+            .finish()
+    }
+}
+
+impl<D> Domain<D> {
     /// **A domain**, from the byte offsets of its first reset-assert word and its first
-    /// reset-status word, and how many resets and clocks it has.
+    /// reset-status word, and how many resets and clocks it has. `D` is the type that marks its
+    /// identifiers and plans; a caller describing a domain this crate does not declares a type of
+    /// its own for it.
     #[must_use]
     pub const fn new(reset_assert: u32, reset_status: u32, resets: u32, clocks: u32) -> Self {
         Domain {
@@ -1167,6 +1415,7 @@ impl Domain {
             reset_status,
             resets,
             clocks,
+            domain: PhantomData,
         }
     }
 
@@ -1195,31 +1444,32 @@ impl Domain {
         self.clocks
     }
 
-    /// The byte offset of `index`'s clock word, or `None` if this domain has no such clock.
+    /// The byte offset of `clock`'s word, or `None` if this domain has no such clock.
     ///
     /// One 32-bit word per clock, in index order: the manual's tables step by four from the
     /// window's base, clock index times four (\[trm-sys-crg\]: `0x14` is clock 5, `0x23c` clock
-    /// 143). The `Option` is the bound: a caller holding an identifier from the wrong domain
-    /// gets nothing rather than a plausible-looking offset into somebody else's register.
+    /// 143). A clock of another domain does not compile here, and the `Option` refuses a number
+    /// past this domain's clocks rather than answer an offset into another register.
     #[must_use]
-    pub const fn clock_offset(&self, index: u32) -> Option<u32> {
-        if index >= self.clocks {
+    pub const fn clock_offset(&self, clock: ClockId<D>) -> Option<u32> {
+        if clock.index >= self.clocks {
             return None;
         }
-        Some(4 * index)
+        Some(4 * clock.index)
     }
 
-    /// Where reset `id` is written and watched, or `None` if this domain has no such reset.
+    /// Where `reset` is written and watched, or `None` if this domain has no such reset.
     ///
-    /// 32 resets to a word: the manual's SYS selectors are four consecutive words, bit `id % 32`
-    /// of word `id / 32` (\[trm-sys-crg\]), and FreeBSD's `jh7110_reset_assert` and NetBSD's
+    /// 32 resets to a word: the manual's SYS selectors are four consecutive words, bit
+    /// `index % 32` of word `index / 32` (\[trm-sys-crg\]), and FreeBSD's `jh7110_reset_assert` and NetBSD's
     /// `jh7110_clkc_reset_set` compute the same (\[freebsd-jh7110-clk\],
     /// \[netbsd-jh7110-clkc\]). The
     /// STG domain has 23, so every one of them is in word zero; the arithmetic is written out
     /// anyway because the SYS domain has 126 and would otherwise be a second implementation of
     /// the same rule.
     #[must_use]
-    pub const fn reset_bit(&self, id: u32) -> Option<ResetBit> {
+    pub const fn reset_bit(&self, reset: ResetId<D>) -> Option<ResetBit> {
+        let id = reset.index;
         if id >= self.resets {
             return None;
         }
@@ -1473,6 +1723,9 @@ fn name_index(list: &[u8], want: &[u8]) -> Option<usize> {
     let list = list.strip_suffix(&[0]).unwrap_or(list);
     list.split(|&b| b == 0).position(|s| s == want)
 }
+
+mod specifiers;
+pub use specifiers::{DeviceProperties, DeviceSpecifier, DeviceSpecifiers};
 
 // The Kani proofs, compiled only by `cargo kani`.
 #[cfg(kani)]
