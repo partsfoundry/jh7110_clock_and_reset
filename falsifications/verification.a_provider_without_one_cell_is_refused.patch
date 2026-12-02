@@ -1,20 +1,20 @@
 Falsifies `jh7110_clock_and_reset::verification::a_provider_without_one_cell_is_refused`.
 
-The defect: a provider of other than one cell is passed over as a foreign specifier instead of
-refused, the behavior before the refusal. The walk then goes on reading eight-byte strides through
-a list whose stride it no longer knows, so the next specifier it reads may be half of one.
+The defect: a JH7110 provider is refused only when it declares no cells, so one declaring two or
+more is read with its own stride and refused, if at all, as a partial specifier instead.
 
-Expected to fail: the harness's `assert_eq!` that the plan is refused as `Error::ProviderNotOneCell`.
+Expected to fail: the harness's `assert_eq!` that the walk is refused as
+`Error::ProviderNotOneCell`.
 
-diff --git a/src/lib.rs b/src/lib.rs
---- a/src/lib.rs
-+++ b/src/lib.rs
-@@ -1133,7 +1133,7 @@ fn system_step<'t, E>(
-     let mut lookup =
-         |name: &[u8]| provider(phandle, name).map_err(|source| Error::Lookup { source });
-     if lookup(cells)? != Some(ONE_CELL) {
--        return Err(Error::ProviderNotOneCell { property, phandle });
-+        return Ok(Specifier::Foreign);
-     }
-     let Some(compatible) = lookup(b"compatible")? else {
-         return Ok(Specifier::Foreign);
+diff --git a/src/specifiers.rs b/src/specifiers.rs
+--- a/src/specifiers.rs
++++ b/src/specifiers.rs
+@@ -288,7 +288,7 @@ where
+             _ => return Err(Error::ProviderCellsUnreadable { property, phandle }),
+         };
+         let numbering = lookup(b"compatible")?.and_then(|c| numbering(c, is_clock));
+-        if numbering.is_some() && cell_count != 1 {
++        if numbering.is_some() && cell_count == 0 {
+             return Err(Error::ProviderNotOneCell { property, phandle });
+         }
+         let Some(cells_length) = usize::try_from(cell_count)

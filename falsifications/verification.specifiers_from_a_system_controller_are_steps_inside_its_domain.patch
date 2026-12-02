@@ -1,0 +1,24 @@
+Falsifies `jh7110_clock_and_reset::verification::specifiers_from_a_system_controller_are_steps_inside_its_domain`.
+
+The defect: the walk over a node's specifiers takes the resets list before the clocks list, so a
+caller acting on the steps as they come releases a reset ahead of the device's clocks.
+
+Expected to fail: the harness's `assert!(!released)` on a clock step.
+
+diff --git a/src/specifiers.rs b/src/specifiers.rs
+--- a/src/specifiers.rs
++++ b/src/specifiers.rs
+@@ -356,10 +356,10 @@ where
+         if self.failed {
+             return None;
+         }
+-        let is_clock = if !self.clocks.is_empty() {
+-            true
+-        } else if !self.resets.is_empty() {
++        let is_clock = if !self.resets.is_empty() {
+             false
++        } else if !self.clocks.is_empty() {
++            true
+         } else {
+             return None;
+         };

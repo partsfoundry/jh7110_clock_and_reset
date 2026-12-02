@@ -1,0 +1,28 @@
+Falsifies `jh7110_clock_and_reset::verification::gmac0_takes_its_system_clocks_first_and_ungates_before_releasing`.
+
+The defect: the ordered view of the `gmac0` plan gives the AHB reset release ahead of the transmit
+clock enable, so a caller walking `Gmac0BringUp::steps` releases the reset while a clock it
+guards is still gated.
+
+Expected to fail: the harness's first `assert!(is_gmac0_in_order(&plan))`.
+
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -748,13 +748,13 @@ impl Gmac0BringUp {
+             Some(Gmac0Step::AlwaysOn(
+                 self.enable_advanced_high_performance_bus,
+             )),
+-            Some(Gmac0Step::AlwaysOn(self.enable_transmit)),
+             Some(Gmac0Step::AlwaysOn(
+-                self.release_advanced_extensible_interface,
++                self.release_advanced_high_performance_bus,
+             )),
+             Some(Gmac0Step::AlwaysOn(
+-                self.release_advanced_high_performance_bus,
++                self.release_advanced_extensible_interface,
+             )),
++            Some(Gmac0Step::AlwaysOn(self.enable_transmit)),
+         ]
+     }
+ }

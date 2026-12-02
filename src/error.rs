@@ -12,7 +12,7 @@ use core::convert::Infallible;
 /// # Examples
 ///
 /// ```
-/// use jh7110_clock_and_reset::{ClockWord, DevicePlan, DeviceProperties, Error};
+/// use jh7110_clock_and_reset::{ClockWord, DeviceProperties, DeviceSpecifiers, Error};
 ///
 /// // A parent past the six-bit field is refused, not reduced to another parent.
 /// assert!(matches!(
@@ -20,10 +20,11 @@ use core::convert::Infallible;
 ///     Err(Error::ParentTooWide { parent: 65, .. })
 /// ));
 ///
-/// // Seven bytes are not a whole `<phandle id>` specifier.
-/// let properties = DeviceProperties { clocks: Some(&[0; 7]), resets: None };
-/// let refused = DevicePlan::from_specifiers(properties, |_, _| Ok::<_, ()>(None));
-/// assert!(matches!(refused, Err(Error::PartialSpecifier { length_bytes: 7, .. })));
+/// // Three bytes are not even a phandle.
+/// let properties = DeviceProperties { clocks: Some(&[0; 3]), resets: None };
+/// let provider = |_: u32, _: &[u8]| Ok::<Option<&'static [u8]>, ()>(None);
+/// let refused = DeviceSpecifiers::new(properties, provider).validate();
+/// assert!(matches!(refused, Err(Error::PartialSpecifier { length_bytes: 3, .. })));
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -34,8 +35,8 @@ pub enum Error<E = Infallible> {
         /// The lookup's own error.
         source: E,
     },
-    /// A property's length is not a whole number of eight-byte `<phandle id>` specifiers, so its
-    /// last specifier is cut short.
+    /// A property ends inside a specifier: what is left is shorter than a phandle and the cells
+    /// its provider declares, so its last specifier is cut short.
     #[non_exhaustive]
     PartialSpecifier {
         /// The property's name in the tree, such as `"clocks"`.
@@ -43,11 +44,20 @@ pub enum Error<E = Infallible> {
         /// The property's length.
         length_bytes: usize,
     },
-    /// A specifier's provider does not have exactly one cell (its `#clock-cells` or
-    /// `#reset-cells` is absent or another number), so the stride of the rest of the list is
-    /// unknown.
+    /// A specifier's provider does not have exactly one cell where this crate needs one: a JH7110
+    /// provider in `clocks` or `resets` declaring another number, or any provider in an
+    /// assigned-clocks list declaring another number or none.
     #[non_exhaustive]
     ProviderNotOneCell {
+        /// The property's name in the tree.
+        property: &'static str,
+        /// The provider's phandle.
+        phandle: u32,
+    },
+    /// A provider answered no one-word `#clock-cells` or `#reset-cells`, so how long its
+    /// specifier is, and where the next one starts, is unknown.
+    #[non_exhaustive]
+    ProviderCellsUnreadable {
         /// The property's name in the tree.
         property: &'static str,
         /// The provider's phandle.
@@ -115,6 +125,10 @@ impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
             Error::ProviderNotOneCell { property, phandle } => write!(
                 f,
                 "the provider {phandle:#x} of property {property} does not have exactly one cell"
+            ),
+            Error::ProviderCellsUnreadable { property, phandle } => write!(
+                f,
+                "the provider {phandle:#x} of property {property} gives no one-word cell count"
             ),
             Error::MoreParentsThanClocks { clocks, parents } => write!(
                 f,
