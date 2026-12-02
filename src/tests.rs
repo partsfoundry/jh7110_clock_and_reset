@@ -1584,6 +1584,11 @@ fn hashed(value: &impl core::hash::Hash) -> u64 {
     hasher.finish()
 }
 
+/// A clone through [`Clone`] rather than a copy.
+fn cloned<T: Clone>(value: &T) -> T {
+    value.clone()
+}
+
 #[test]
 fn identifiers_compare_hash_and_print_by_their_number() {
     let (low, high) = (ClockId::<System>::new(3), ClockId::<System>::new(4));
@@ -1593,7 +1598,7 @@ fn identifiers_compare_hash_and_print_by_their_number() {
     assert_ne!(hashed(&low), hashed(&high));
     assert_eq!(std::format!("{low:?}"), "ClockId(3)");
     let reset = ResetId::<AlwaysOn>::new(7);
-    assert!(reset > ResetId::new(6));
+    assert!(reset > ResetId::new(6) && reset == cloned(&reset));
     assert_ne!(hashed(&reset), hashed(&ResetId::<AlwaysOn>::new(6)));
     assert_eq!(std::format!("{reset:?}"), "ResetId(7)");
 }
@@ -1616,7 +1621,7 @@ const EVERY_KIND: [Step<System>; 4] = [
 fn steps_are_equal_and_hash_alike_only_when_kind_and_numbers_agree() {
     for (i, a) in EVERY_KIND.iter().enumerate() {
         for (j, b) in EVERY_KIND.iter().enumerate() {
-            assert_eq!(a == b, i == j, "{a:?} {b:?}");
+            assert_eq!(cloned(a) == *b, i == j, "{a:?} {b:?}");
             assert_eq!(hashed(a) == hashed(b), i == j, "{a:?} {b:?}");
         }
     }
@@ -1637,7 +1642,7 @@ fn steps_are_equal_and_hash_alike_only_when_kind_and_numbers_agree() {
 #[test]
 fn plans_are_equal_and_hash_alike_only_when_their_steps_agree() {
     let (short, long) = (Plan::new(&EVERY_KIND[..1]), Plan::new(&EVERY_KIND[..2]));
-    let copy = Clone::clone(&short);
+    let copy = cloned(&short);
     assert!(short == copy && short != long);
     assert_eq!(hashed(&short), hashed(&copy));
     assert_ne!(hashed(&short), hashed(&long));
@@ -1647,7 +1652,7 @@ fn plans_are_equal_and_hash_alike_only_when_their_steps_agree() {
 #[test]
 fn domains_are_equal_only_when_all_four_numbers_agree() {
     let domain = Domain::<System>::new(1, 2, 3, 4);
-    assert!(domain == Clone::clone(&domain));
+    assert!(domain == cloned(&domain));
     for other in [
         Domain::new(9, 2, 3, 4),
         Domain::new(1, 9, 3, 4),
