@@ -83,7 +83,7 @@ Thirteen Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsificat
   its loop over a symbolic length ran past the queue's time limit.
 - For a `clocks` property of a SYS controller, the walk refuses one that is not a whole number of
   specifiers, naming its length, and a SYS provider whose `#clock-cells` is absent or anything but
-  one cell, naming its phandle. The other providers and `resets` are covered by host tests.
+  one cell, naming its phandle. Host tests cover the other providers and `resets`.
 - `is_deasserted`, `ClockWord::is_enabled` and `ClockWord::divider` read exactly the bit or field
   their definition names, for every word.
 
