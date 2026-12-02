@@ -17,10 +17,9 @@ sentence beside it.
   `RegisterWindow::spellings` is a slice.
 - Fixed: the clock multiplexer field is six bits, 29:24, as the manual's `clk_mux_sel` gives it
   (`CLOCK_MULTIPLEXER_MASK` was `0x0f00_0000`, now `0x3f00_0000`). `with_parent` accepts parents
-  up to 63 and clears bits 29:28 when it selects a parent; before, the field was four bits: a
-  parent from 16 to 63 did not fit it, and bits 29:28 were left as found.
-- Citations: values are cited to the manual, the upstream device-tree bindings and the BSD
-  drivers.
+  up to 63 and clears bits 29:28 when it selects a parent. Before, the field was four bits: a
+  parent from 16 to 63 did not fit it, and a parent write kept bits 29:28 as it found them.
+- Citations: every value cites the manual, the upstream device-tree bindings or the BSD drivers.
 - Removed: `BringUpReport` and the board-specific reset items of the power management integrated
   circuit (PMIC): `PowerManagementChipBus`, the PMIC compatibles and reset register, `StandardMode`
   and `standard_mode_100_kilohertz`. They belong to the caller that drives the board.

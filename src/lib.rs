@@ -12,7 +12,7 @@
 //! drivers ([openbsd-stfclock], [freebsd-jh7110-clk], [netbsd-jh7110-clkc]) are the cross-checks.
 //! One word per clock at `base + 4 * idx` with enable bit 31; a set reset-status bit means out of
 //! reset ([`is_deasserted`]).
-//!
+
 //! # The two device trees
 //!
 //! The crate reads no device tree. The caller finds a node and hands this crate its property
@@ -24,7 +24,7 @@
 //! [`DevicePlan::from_specifiers`] turns a node's `clocks` and `resets` into steps, asking the
 //! caller to look each phandle up. Each refusal is an [`Error`] that names its cause.
 //!
-//! The manual is the `StarFive` JH-7110 Technical Reference Manual, Preliminary V2, 2023/4/24,
+//! The manual is the `StarFive` JH7110 Technical Reference Manual, Preliminary V2, 2023/4/24,
 //! `JH7110-TRMEN-001`. FreeBSD links are pinned to `freebsd/freebsd-src` commit `f5f924ebd309`,
 //! OpenBSD links to `openbsd/src` commit `67bfa48e18f3` and NetBSD links to `NetBSD/src` commit
 //! `9a62250b4c30`; vendor links to `starfive-tech/u-boot` tag `VF2_v2.10.4`, commit `1ae835c25e3d`, the release a VisionFive 2
