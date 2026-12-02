@@ -9,12 +9,17 @@ Expected to fail: the harness's check that an assigned step selects mux input 0 
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -403,7 +403,7 @@
+@@ -502,12 +502,7 @@
              (AssignedClockProvider::System, SYSCLK_GMAC0_GTXCLK) => {
                  ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_GIGABIT_TRANSMIT
              }
--            _ => return Ok(TransmitParent::Refused),
+-            _ => {
+-                return Err(Error::TransmitParentNotAnInput {
+-                    phandle: parent.phandle,
+-                    id: parent.id,
+-                });
+-            }
 +            (_, id) => id,
          };
          if found.is_some() {
-             return Ok(TransmitParent::Refused);
+             return Err(Error::TransmitClockAssignedTwice);

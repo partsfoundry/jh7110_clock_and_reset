@@ -8,7 +8,7 @@ Expected to fail: the harness's check of `ENTROPY_BRING_UP`, the first assertion
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -131,9 +131,9 @@
+@@ -221,9 +221,9 @@
  /// assert!(!is_deasserted(0b0111, r.mask));
  /// ```
  pub const ENTROPY_BRING_UP: &[Step] = &[

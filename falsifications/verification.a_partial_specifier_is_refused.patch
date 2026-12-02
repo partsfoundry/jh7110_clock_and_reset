@@ -1,0 +1,21 @@
+Falsifies `jh7110_clock_and_reset::verification::a_partial_specifier_is_refused`.
+
+The defect: a property's short tail is dropped unseen instead of refused, so a cut-short
+property reads as the whole specifiers before the tail. A tree whose `clocks` lost a byte would
+bring up a device with fewer clocks than it named, and nothing would say so.
+
+Expected to fail: the harness's `assert_eq!` that a length not a multiple of eight is refused as
+`Error::PartialSpecifier`.
+
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -527,7 +527,7 @@
+     bytes: &'b [u8],
+ ) -> Result<&'b [[u8; 8]], Error<E>> {
+     match bytes.as_chunks::<8>() {
+-        (specifiers, []) => Ok(specifiers),
++        (specifiers, _) => Ok(specifiers),
+         _ => Err(Error::PartialSpecifier {
+             property,
+             length_bytes: bytes.len(),
