@@ -195,6 +195,11 @@ fn enabling_a_clock_changes_only_its_top_bit() {
     let word = ClockWord::from_bits(0x0300_0008);
     assert_eq!(word.with_enable(true).to_bits(), CLOCK_ENABLE | 0x0300_0008);
     assert_eq!(word.with_enable(true).with_enable(false), word);
+    // Enabling a clock already running leaves it running rather than toggling it off.
+    assert_eq!(
+        ClockWord::from_bits(u32::MAX).with_enable(true).to_bits(),
+        u32::MAX
+    );
     assert_eq!(
         ClockWord::from_bits(u32::MAX).with_enable(false).to_bits(),
         !CLOCK_ENABLE
