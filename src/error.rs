@@ -14,10 +14,10 @@ use core::convert::Infallible;
 /// ```
 /// use jh7110_clock_and_reset::{ClockWord, DevicePlan, DeviceProperties, Error};
 ///
-/// // A parent past the four-bit field is refused, not reduced to another parent.
+/// // A parent past the six-bit field is refused, not reduced to another parent.
 /// assert!(matches!(
-///     ClockWord::from_bits(0).with_parent(17),
-///     Err(Error::ParentTooWide { parent: 17, .. })
+///     ClockWord::from_bits(0).with_parent(65),
+///     Err(Error::ParentTooWide { parent: 65, .. })
 /// ));
 ///
 /// // Seven bytes are not a whole `<phandle id>` specifier.
@@ -87,7 +87,7 @@ pub enum Error<E = Infallible> {
         /// How many `reg` entries the node has.
         entries: usize,
     },
-    /// A clock parent wider than the four-bit multiplexer field.
+    /// A clock parent wider than the six-bit multiplexer field.
     #[non_exhaustive]
     ParentTooWide {
         /// The parent asked for.
@@ -139,7 +139,7 @@ impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
             Error::ParentTooWide { parent } => {
                 write!(
                     f,
-                    "parent {parent} does not fit the four-bit multiplexer field"
+                    "parent {parent} does not fit the six-bit multiplexer field"
                 )
             }
             Error::DividerTooWide { divider } => {

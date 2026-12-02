@@ -9,7 +9,7 @@ Expected to fail: the harness's check that an assigned step selects mux input 0 
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -502,12 +502,7 @@
+@@ -534,12 +534,7 @@ pub fn gmac0_transmit_parent<'t, E>(
              (AssignedClockProvider::System, SYSCLK_GMAC0_GTXCLK) => {
                  ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_GIGABIT_TRANSMIT
              }

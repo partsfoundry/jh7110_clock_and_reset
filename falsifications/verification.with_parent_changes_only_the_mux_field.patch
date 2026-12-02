@@ -1,17 +1,17 @@
 Falsifies `jh7110_clock_and_reset::verification::with_parent_changes_only_the_mux_field`.
 
-The defect: the bound admits eight bits where the field holds four, so a parent from 16 to 255
+The defect: the bound admits eight bits where the field holds six, so a parent from 64 to 255
 spills past the multiplexer field into the bits above it, up to the enable bit. A clock that was
 gated could come up running mid-switch, which the function exists to prevent.
 
-Expected to fail: the harness's `assert!(parent <= 0xf)` on an accepted parent.
+Expected to fail: the harness's `assert!(parent <= 0x3f)` on an accepted parent.
 
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -170,7 +170,7 @@
+@@ -194,7 +194,7 @@ impl ClockWord {
      ///
-     /// [`Error::ParentTooWide`] when `parent` does not fit the four-bit field.
+     /// [`Error::ParentTooWide`] when `parent` does not fit the six-bit field.
      pub const fn with_parent(self, parent: u32) -> Result<Self, Error> {
 -        if parent > CLOCK_MULTIPLEXER_MASK >> CLOCK_MUX_SHIFT {
 +        if parent > 0xff {

@@ -77,12 +77,12 @@ Not proved: that a plan's order is the one the silicon needs, which only a board
 also leave out the specifier decoders when the lookup names another provider or fails, and plans
 of more than three specifiers, so the truncation flag, and the rate chain and the SD divider
 arithmetic. The host tests cover those cases by example. They also pin every offset against both
-the mainline Linux and vendor U-Boot numbering, the order of each plan, the rate chain and each
+the upstream device-tree bindings' and the vendor U-Boot's numbering, the order of each plan, the rate chain and each
 refusal.
 
 ## The two device trees
 
-Mainline Linux names one controller node per domain (`starfive,jh7110-stgcrg`, `-aoncrg`,
+The upstream device tree names one controller node per domain (`starfive,jh7110-stgcrg`, `-aoncrg`,
 `-syscrg`). The vendor U-Boot tree a VisionFive 2 boots with names one clock node
 (`starfive,jh7110-clkgen`) and one reset node (`starfive,jh7110-reset`), each carrying several
 windows told apart by `reg-names`. `SYSTEM_TOP_GROUP_WINDOW`, `ALWAYS_ON_WINDOW` and `SYSTEM_WINDOW`

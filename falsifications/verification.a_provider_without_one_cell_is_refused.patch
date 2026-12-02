@@ -9,7 +9,7 @@ Expected to fail: the harness's `assert_eq!` that the plan is refused as `Error:
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1099,7 +1099,7 @@
+@@ -1133,7 +1133,7 @@ fn system_step<'t, E>(
      let mut lookup =
          |name: &[u8]| provider(phandle, name).map_err(|source| Error::Lookup { source });
      if lookup(cells)? != Some(ONE_CELL) {

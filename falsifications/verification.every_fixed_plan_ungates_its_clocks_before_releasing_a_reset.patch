@@ -8,7 +8,7 @@ Expected to fail: the harness's check of `ENTROPY_BRING_UP`, the first assertion
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -221,9 +221,9 @@
+@@ -246,9 +246,9 @@ impl ClockWord {
  /// assert!(!is_deasserted(0b0111, r.mask));
  /// ```
  pub const ENTROPY_BRING_UP: &[Step] = &[
@@ -18,4 +18,4 @@ diff --git a/src/lib.rs b/src/lib.rs
 -    Step::DeassertReset(SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
  ];
  
- /// `JH7110_STGCLK_SEC_AHB` \[mainline-ids\]; the vendor tree's `JH7110_SEC_HCLK` (205) rebased on
+ /// `JH7110_STGCLK_SEC_AHB` \[clock-ids\]; the vendor tree's `JH7110_SEC_HCLK` (205) rebased on
