@@ -1,0 +1,25 @@
+Falsifies `jh7110_clock_and_reset::verification::with_divider_changes_only_the_divider_field`.
+
+The defect: the refusal is gone and the divider is cut to its low 24 bits, the behavior before the
+refusal. A divider too wide for the field becomes a different, smaller divider without a word,
+and the clock runs faster than the caller asked.
+
+Expected to fail: the harness's `assert!(divider <= 0x00ff_ffff)` on an accepted divider.
+
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -184,10 +184,9 @@
+     ///
+     /// [`Error::DividerTooWide`] when `divider` does not fit the 24-bit field.
+     pub const fn with_divider(self, divider: u32) -> Result<Self, Error> {
+-        if divider > CLOCK_DIVIDER_MASK {
+-            return Err(Error::DividerTooWide { divider });
+-        }
+-        Ok(ClockWord((self.0 & !CLOCK_DIVIDER_MASK) | divider))
++        Ok(ClockWord(
++            (self.0 & !CLOCK_DIVIDER_MASK) | (divider & CLOCK_DIVIDER_MASK),
++        ))
+     }
+ }
+ 

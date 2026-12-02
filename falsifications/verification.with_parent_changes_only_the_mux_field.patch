@@ -1,20 +1,20 @@
 Falsifies `jh7110_clock_and_reset::verification::with_parent_changes_only_the_mux_field`.
 
-The defect: the parent is shifted into place but no longer cut to the four-bit field, so a parent
-wider than four bits spills into the divider and the enable bit. A clock that was gated comes up
-running mid-switch, which the function exists to prevent.
+The defect: the bound admits eight bits where the field holds four, so a parent from 16 to 255
+spills past the multiplexer field into the bits above it, up to the enable bit. A clock that was
+gated could come up running mid-switch, which the function exists to prevent.
 
-Expected to fail: the harness's assertion that every bit outside `CLOCK_MULTIPLEXER_MASK` is unchanged.
+Expected to fail: the harness's `assert!(parent <= 0xf)` on an accepted parent.
 
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -98,7 +98,7 @@
- /// the enable bit.
- #[must_use]
- pub const fn with_parent(word: u32, parent: u32) -> u32 {
--    (word & !CLOCK_MULTIPLEXER_MASK) | ((parent << CLOCK_MUX_SHIFT) & CLOCK_MULTIPLEXER_MASK)
-+    (word & !CLOCK_MULTIPLEXER_MASK) | (parent << CLOCK_MUX_SHIFT)
- }
- 
- /// **What the JH7110's TRNG needs before its registers answer**, transcribed from
+@@ -170,7 +170,7 @@
+     ///
+     /// [`Error::ParentTooWide`] when `parent` does not fit the four-bit field.
+     pub const fn with_parent(self, parent: u32) -> Result<Self, Error> {
+-        if parent > CLOCK_MULTIPLEXER_MASK >> CLOCK_MUX_SHIFT {
++        if parent > 0xff {
+             return Err(Error::ParentTooWide { parent });
+         }
+         Ok(ClockWord(

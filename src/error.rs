@@ -1,0 +1,159 @@
+//! **Why the crate refused**: its one error type, shared by the tree readers and the clock word.
+
+use core::convert::Infallible;
+
+/// Why a tree reader, [`WindowLocation::from_regions`](crate::WindowLocation::from_regions) or a
+/// [`ClockWord`](crate::ClockWord) setter refused.
+///
+/// One enum for the whole crate. `E` is the error of the caller's phandle lookup, which
+/// [`Error::Lookup`] carries as its `source`; a function that calls no lookup answers
+/// `Error<Infallible>`, the default, so it is written `Error`.
+///
+/// # Examples
+///
+/// ```
+/// use jh7110_clock_and_reset::{ClockWord, DevicePlan, DeviceProperties, Error};
+///
+/// // A parent past the four-bit field is refused, not reduced to another parent.
+/// assert!(matches!(
+///     ClockWord::from_bits(0).with_parent(17),
+///     Err(Error::ParentTooWide { parent: 17, .. })
+/// ));
+///
+/// // Seven bytes are not a whole `<phandle id>` specifier.
+/// let properties = DeviceProperties { clocks: Some(&[0; 7]), resets: None };
+/// let refused = DevicePlan::from_specifiers(properties, |_, _| Ok::<_, ()>(None));
+/// assert!(matches!(refused, Err(Error::PartialSpecifier { length_bytes: 7, .. })));
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Error<E = Infallible> {
+    /// The caller's phandle lookup failed. The walk stops at the first failure.
+    #[non_exhaustive]
+    Lookup {
+        /// The lookup's own error.
+        source: E,
+    },
+    /// A property's length is not a whole number of eight-byte `<phandle id>` specifiers, so its
+    /// last specifier is cut short.
+    #[non_exhaustive]
+    PartialSpecifier {
+        /// The property's name in the tree, such as `"clocks"`.
+        property: &'static str,
+        /// The property's length.
+        length_bytes: usize,
+    },
+    /// A specifier's provider does not have exactly one cell (its `#clock-cells` or
+    /// `#reset-cells` is absent or another number), so the stride of the rest of the list is
+    /// unknown.
+    #[non_exhaustive]
+    ProviderNotOneCell {
+        /// The property's name in the tree.
+        property: &'static str,
+        /// The provider's phandle.
+        phandle: u32,
+    },
+    /// `assigned-clock-parents` has more entries than `assigned-clocks`, so a parent pairs with no
+    /// clock.
+    #[non_exhaustive]
+    MoreParentsThanClocks {
+        /// How many specifiers `assigned-clocks` holds.
+        clocks: usize,
+        /// How many specifiers `assigned-clock-parents` holds.
+        parents: usize,
+    },
+    /// `assigned-clocks` names `gmac0_tx` twice.
+    TransmitClockAssignedTwice,
+    /// The parent assigned to `gmac0_tx` is neither of its multiplexer's two inputs.
+    #[non_exhaustive]
+    TransmitParentNotAnInput {
+        /// The parent specifier's phandle.
+        phandle: u32,
+        /// The parent specifier's clock identifier.
+        id: u32,
+    },
+    /// The matched node has no `reg` entry.
+    NoRegisterEntries,
+    /// The matched node carries several windows and no `reg-names`, so no window can be picked by
+    /// name.
+    RegisterNamesAbsent,
+    /// The node's `reg-names` does not name the window asked for.
+    RegisterNameNotFound,
+    /// The node's `reg-names` names the window at a position past the end of its `reg`.
+    #[non_exhaustive]
+    RegisterNamePastEntries {
+        /// The window's position in `reg-names`.
+        index: usize,
+        /// How many `reg` entries the node has.
+        entries: usize,
+    },
+    /// A clock parent wider than the four-bit multiplexer field.
+    #[non_exhaustive]
+    ParentTooWide {
+        /// The parent asked for.
+        parent: u32,
+    },
+    /// A clock divider wider than the 24-bit divider field.
+    #[non_exhaustive]
+    DividerTooWide {
+        /// The divider asked for.
+        divider: u32,
+    },
+}
+
+impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Error::Lookup { source } => write!(f, "the phandle lookup failed: {source}"),
+            Error::PartialSpecifier {
+                property,
+                length_bytes,
+            } => write!(
+                f,
+                "property {property} is {length_bytes} bytes, not a whole number of specifiers"
+            ),
+            Error::ProviderNotOneCell { property, phandle } => write!(
+                f,
+                "the provider {phandle:#x} of property {property} does not have exactly one cell"
+            ),
+            Error::MoreParentsThanClocks { clocks, parents } => write!(
+                f,
+                "assigned-clock-parents has {parents} entries for {clocks} assigned clocks"
+            ),
+            Error::TransmitClockAssignedTwice => {
+                f.write_str("the transmit clock of gmac0 is assigned twice")
+            }
+            Error::TransmitParentNotAnInput { phandle, id } => write!(
+                f,
+                "clock {id} of provider {phandle:#x} is not an input of the transmit clock of gmac0"
+            ),
+            Error::NoRegisterEntries => f.write_str("the node has no reg entry"),
+            Error::RegisterNamesAbsent => {
+                f.write_str("the node carries several windows and no reg-names")
+            }
+            Error::RegisterNameNotFound => f.write_str("reg-names does not name the window"),
+            Error::RegisterNamePastEntries { index, entries } => write!(
+                f,
+                "reg-names puts the window at position {index}, past the {entries} reg entries"
+            ),
+            Error::ParentTooWide { parent } => {
+                write!(
+                    f,
+                    "parent {parent} does not fit the four-bit multiplexer field"
+                )
+            }
+            Error::DividerTooWide { divider } => {
+                write!(f, "divider {divider} does not fit the 24-bit divider field")
+            }
+        }
+    }
+}
+
+impl<E: core::error::Error + 'static> core::error::Error for Error<E> {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Error::Lookup { source } => Some(source),
+            _ => None,
+        }
+    }
+}

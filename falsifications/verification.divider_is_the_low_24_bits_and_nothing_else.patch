@@ -1,0 +1,19 @@
+Falsifies `jh7110_clock_and_reset::verification::divider_is_the_low_24_bits_and_nothing_else`.
+
+The defect: the divider mask is one bit too wide, so bit 24, the lowest bit of the mux field,
+reads as part of the divider.
+
+Expected to fail: the harness's first assertion, equality with the word's low 24 bits.
+
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -150,7 +150,7 @@
+     /// `assigned-clock-rates`.
+     #[must_use]
+     pub const fn divider(self) -> u32 {
+-        self.0 & CLOCK_DIVIDER_MASK
++        self.0 & 0x01ff_ffff
+     }
+ 
+     /// The word with [`CLOCK_ENABLE`] set or cleared, every other bit as found.

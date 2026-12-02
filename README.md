@@ -19,12 +19,13 @@ It is `no_std`, depends on nothing, and its tests run on the host.
 
 ```rust
 use jh7110_clock_and_reset::{
-    is_deasserted, Step, WindowLocation, ENTROPY_BRING_UP, SYSTEM_TOP_GROUP,
+    is_deasserted, PhysicalRegion, Step, WindowLocation, ENTROPY_BRING_UP, SYSTEM_TOP_GROUP,
     SYSTEM_TOP_GROUP_WINDOW,
 };
 
 // The vendor clkgen node: three windows, found by name.
-let regions = [(0x1302_0000, 0x1_0000), (0x1023_0000, 0x1_0000), (0x1700_0000, 0x1_0000)];
+let region = |base_physical_address, size_bytes| PhysicalRegion { base_physical_address, size_bytes };
+let regions = [region(0x1302_0000, 0x1_0000), region(0x1023_0000, 0x1_0000), region(0x1700_0000, 0x1_0000)];
 let names = Some(&b"sys\0stg\0aon\0"[..]);
 let system_top_group = WindowLocation::from_regions(&SYSTEM_TOP_GROUP_WINDOW.spellings[1], &regions, names)
     .unwrap_or(SYSTEM_TOP_GROUP_WINDOW.fallback());
@@ -37,45 +38,47 @@ let reset = SYSTEM_TOP_GROUP.reset_bit(3).unwrap();
 assert!(is_deasserted(0b1000, reset.mask));
 ```
 
-Walk a plan in order: for `EnableClock(i)` set `CLOCK_ENABLE` in the word at
-`domain.clock_offset(i)`, for `SelectParent` write `with_parent`, and for `DeassertReset(id)` clear
-the bit at `reset_bit(id).assert_offset`, then poll `status_offset` until `is_deasserted`. Keep the
-words before and after in a `BringUpReport`, which tells "already up" apart from "this run started
-it".
+Walk a plan in order: for `EnableClock(i)` read the word at `domain.clock_offset(i)` as a
+`ClockWord` and write back `with_enable(true)`, for `SelectParent` write back `with_parent`, and for
+`DeassertReset(id)` clear the bit at `reset_bit(id).assert_offset`, then poll `status_offset` until
+`is_deasserted`. Each refusal is an `Error` that names its cause.
 
 ## What is proven
 
-Ten Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch under
+Twelve Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch under
 `falsifications/` that makes it fail at its own assertion:
 
-- `with_parent` changes only the clock parent field: every other bit of the word keeps its value,
-  and an over-wide parent never reaches the enable bit.
+- `ClockWord::with_parent` changes only the clock parent field and `ClockWord::with_divider` only
+  the divider field, so every other bit of the word keeps its value. Each setter refuses a value
+  too wide for its field rather than cut it to its low bits.
 - For every domain and every index, `clock_offset` and `reset_bit` answer `None` past the domain's
   counts. Otherwise they answer a word-aligned offset inside the domain, a reset mask of exactly one
   bit, and assert and status words the same distance from their first words.
-- Every fixed plan (the TRNG, both halves of the Ethernet controller, the PMIC bus, both SD/MMC
-  slots) holds only ids in its domain, enables every clock before it releases any reset, and picks a
-  clock's parent before enabling that clock.
+- Every fixed plan holds only ids in its domain, enables every clock before it releases any reset,
+  and picks a clock's parent before enabling that clock. The fixed plans are the TRNG's, both
+  halves of the Ethernet controller's, the PMIC bus's, both SD/MMC slots' and both PCI (Peripheral
+  Component Interconnect) Express ports'.
 - A transmit parent read from a tree's `assigned-clocks` and `assigned-clock-parents` selects one of
-  the Ethernet transmit clock's two inputs and no other clock, and walked before the controller's
-  always-on plan, picks the parent while the clock is still off.
-- A `DevicePlan` or `PowerManagementChipBus` built from device-tree bytes holds only in-bounds ids,
-  never more steps than its bound, and every clock step ahead of every reset release. The bus plan
-  is never empty.
-- `is_deasserted`, `is_clock_enabled` and `clock_divider` read exactly the bit or field their
-  definition names, for every word.
+  the Ethernet transmit clock's two inputs and no other clock. Walked before the controller's
+  always-on plan, it picks the parent while the clock is still off.
+- A `DevicePlan` built from device-tree bytes holds only in-bounds ids, never more steps than its
+  bound, and every clock step ahead of every reset release.
+- `DevicePlan::from_specifiers` refuses a `clocks` property that is not a whole number of
+  specifiers, naming its length, and a provider whose `#clock-cells` is anything but one cell,
+  naming its phandle.
+- `is_deasserted`, `ClockWord::is_enabled` and `ClockWord::divider` read exactly the bit or field
+  their definition names, for every word.
 
 Each harness has a falsification record at
 `falsifications/<module.path>.<harness>.patch`, and "Running one falsification patch" below shows
 how to apply one and watch its harness fail.
 
 Not proved: that a plan's order is the one the silicon needs, which only a board shows. The proofs
-also leave out the specifier decoders when the lookup answers differently (another provider,
-another cell count, an error) or for property lengths that are not a whole number of specifiers.
-They leave out plans of more than three specifiers, so the truncation flag, and the I2C timing and
-SD divider arithmetic. The host tests
-cover those cases by example. Its host tests also pin every offset against both the mainline Linux
-and vendor U-Boot numbering, the order of each plan, the rate chain and the I2C timing formula.
+also leave out the specifier decoders when the lookup names another provider or fails, and plans
+of more than three specifiers, so the truncation flag, and the rate chain and the SD divider
+arithmetic. The host tests cover those cases by example. They also pin every offset against both
+the mainline Linux and vendor U-Boot numbering, the order of each plan, the rate chain and each
+refusal.
 
 ## The two device trees
 
@@ -84,17 +87,17 @@ Mainline Linux names one controller node per domain (`starfive,jh7110-stgcrg`, `
 (`starfive,jh7110-clkgen`) and one reset node (`starfive,jh7110-reset`), each carrying several
 windows told apart by `reg-names`. `SYSTEM_TOP_GROUP_WINDOW`, `ALWAYS_ON_WINDOW` and `SYSTEM_WINDOW`
 list those spellings in the order to try them. Find the first node carrying one, and hand its `reg`
-entries and `reg-names` to `WindowLocation::from_regions`, which picks the window by name, never by
-position. A tree that names none gets `RegisterWindow::fallback`, the address both trees agree on,
-with `from_tree: false`. Do not store through a fallback on a machine your tree does not name as a
+entries (as `PhysicalRegion`s) and `reg-names` to `WindowLocation::from_regions`, which picks the
+window by name, never by position, and refuses a node it cannot pick from. A tree that names none,
+or a refused node, gets `RegisterWindow::fallback`, the address both trees agree on, with
+`from_tree: false`. Do not store through a fallback on a machine your tree does not name as a
 JH7110.
 
-The PMIC is `x-powers,axp15060` in mainline and `stf,axp15060-regulator` in the vendor tree
-(`POWER_MANAGEMENT_CHIP_COMPATIBLES`). `PowerManagementChipBus::from_nodes` and
-`DevicePlan::from_specifiers` turn a node's `clocks` and `resets` into steps, calling back for each
-phandle's `#clock-cells`, `#reset-cells` and `compatible`. A specifier for another provider, or an
-id past the domain's bounds (the vendor tree's virtual clock 298), counts in `skipped` and never
-becomes a store.
+`DevicePlan::from_specifiers` turns a node's `clocks` and `resets` (a `DeviceProperties`) into
+steps, calling back for each phandle's `#clock-cells`, `#reset-cells` and `compatible`. A specifier
+for another provider, or an id past the domain's bounds (the vendor tree's virtual clock 298),
+counts in `skipped` and never becomes a store. It refuses a property that is not whole specifiers,
+and a provider of other than one cell, since nobody could read the rest of that list.
 
 ## Build, test and prove
 
@@ -129,7 +132,7 @@ From empty Cargo and rustup directories the install took 4 seconds and setup 22.
 cargo kani
 ```
 
-The ten harnesses take 3 to 5 minutes and peak near 900 megabytes of memory, as
+The twelve harnesses take 3 to 5 minutes and peak near 900 megabytes of memory, as
 `/usr/bin/time -v cargo kani` (Linux only; macOS has no `-v`) measured on two x86_64 hosts. Three
 harnesses take almost all of that time, the two that build plans from device-tree specifiers and
 the transmit parent harness; each other harness takes under a second. To run one harness, give its
@@ -143,8 +146,8 @@ A passing run prints lines that look alarming and mean nothing. Two are warnings
 unstable feature` for `register_tool`, and `Found the following unsupported constructs`. Some
 checks read `Status: UNREACHABLE`, and some read `internal error: entered unreachable code` with
 `Status: SUCCESS`. Many `aborting path on assume(false)` lines are paths Kani discards on
-purpose. The answer is the last line, `Complete - 10 successfully verified harnesses, 0
-failures, 10 total.`, and `cargo kani` exits 0.
+purpose. The answer is the last line, `Complete - 12 successfully verified harnesses, 0
+failures, 12 total.`, and `cargo kani` exits 0.
 
 ### Running one falsification patch
 
@@ -189,19 +192,16 @@ Once a pre-release tag exists, use `tag = "<that tag>"` in place of `rev`.
 
 ## BUGS
 
-- One board, a VisionFive 2, has reset itself through the PMIC reset path. It ran the timing
-  `standard_mode_100_kilohertz` computes at the input clock
-  `inter_integrated_circuit_5_clock_frequency` gives, 198 high counts and 297 low counts at 49.5
-  megahertz (MHz), and then wrote `POWER_MANAGEMENT_CHIP_RESET_REGISTER` with its reset bit. The
-  crate makes no claim about any other board.
-- `Step`, `BringUpReport`, `PowerManagementChipBus`, `DevicePlan` and `WindowLocation` are
-  `#[non_exhaustive]`, so a later release can add a step kind or a field without a breaking change.
-  Build a `BringUpReport` with `BringUpReport::default()` and assign its fields, and match a `Step`
-  with a wildcard arm.
+- One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
+  `inter_integrated_circuit_5_clock_frequency` gives there. The crate makes no claim about any
+  other board.
+- `Step`, `Error`, `ResetBit`, `DevicePlan`, `WindowLocation`, `WindowSpelling` and
+  `RegisterWindow` are `#[non_exhaustive]`, so a later release can add a step kind, an error or a
+  field without a breaking change. Match a `Step` or an `Error` with a wildcard arm.
 - The reset `SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS` also resets the direct
   memory access (DMA) engine, so the crate offers no assert.
-- Some items describe one board and not the chip: the PMIC reset register and bit, the PMIC bus
-  plan and the I2C5 clock chain follow the VisionFive 2's `AXP15060` wiring.
+- Some items describe one board and not the chip: the PMIC bus plan and the I2C5 clock chain follow
+  the VisionFive 2's `AXP15060` wiring.
 - `GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX` is the VisionFive 2
   v1.3B board's choice of Ethernet transmit clock parent. The chip's own plan holds no parent
   step, and `gmac0_transmit_parent` reads the parent from a tree's assignment instead.

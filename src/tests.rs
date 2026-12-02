@@ -1,5 +1,5 @@
-//! The crate's host tests: the arithmetic, the plans, the report, and the device-tree decoders
-//! on hand-built property values. The SD/MMC test is at the end.
+//! The crate's host tests: the arithmetic, the plans, the clock word, the device-tree decoders on
+//! hand-built property values, and each refusal.
 
 use super::*;
 
@@ -22,10 +22,10 @@ fn inter_integrated_circuit_5s_clock_and_reset_land_where_linux_puts_them() {
 
 #[test]
 fn the_system_domains_last_clock_word_does_not_reach_its_reset_words() {
-    let last = SYSTEM.clock_offset(SYSTEM.clocks - 1).unwrap();
+    let last = SYSTEM.clock_offset(SYSTEM.clocks() - 1).unwrap();
     assert_eq!(last, 0x2f4);
-    assert!(last + 4 <= SYSTEM.reset_assert);
-    assert_eq!(SYSTEM.clock_offset(SYSTEM.clocks), None);
+    assert!(last + 4 <= SYSTEM.reset_assert());
+    assert_eq!(SYSTEM.clock_offset(SYSTEM.clocks()), None);
     assert_eq!(
         SYSTEM.clock_offset(298),
         None,
@@ -48,146 +48,25 @@ fn the_power_management_chip_plan_ungates_before_it_releases() {
 }
 
 #[test]
-fn a_report_of_zeros_is_not_a_report_of_success() {
-    // This is the shape of a first bring-up on a VisionFive 2, one level up: a window with nothing behind it accepts
-    // every store and reads back zero, so `has_clocks_running` must be false on the *after*
-    // words rather than on the fact that the writes returned.
-    let dead = BringUpReport {
-        clocks: 2,
-        had_reset: true,
-        ..BringUpReport::default()
-    };
-    assert!(!dead.has_clocks_running());
-    assert!(!dead.was_already_up());
-    assert!(!dead.released);
-}
-
-#[test]
-fn a_report_with_no_clock_steps_claims_nothing() {
-    // `clocks: 0` must not read as "all zero of my clocks are running", which is what a bare
-    // `.iter().all()` would say. A plan that enabled nothing has proven nothing.
-    assert!(!BringUpReport::default().has_clocks_running());
-    assert!(!BringUpReport::default().was_already_up());
-}
-
-#[test]
-fn clocks_running_does_not_imply_already_up_while_the_reset_is_still_asserted() {
-    // Every existing "clocks true" fixture also has the reset already released, so the
-    // `!self.had_reset || ...` clause in `was_already_up` never gets to matter: had_reset is
-    // true and the release check is true, and deleting the `!` leaves that OR true either
-    // way. Force the reset bit still SET in `reset_assert_before` (not yet deasserted) so the
-    // real answer is false and only the reset half of the OR can produce it.
-    let clocked_but_held = BringUpReport {
-        clock_before: [CLOCK_ENABLE, CLOCK_ENABLE, 0, 0],
-        clock_after: [CLOCK_ENABLE, CLOCK_ENABLE, 0, 0],
-        clocks: 2,
-        had_reset: true,
-        reset_assert_before: 1 << SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS,
-        reset_assert_after: 0,
-        ..BringUpReport::default()
-    };
-    assert!(clocked_but_held.has_clocks_running());
-    assert!(
-        !clocked_but_held.was_already_up(),
-        "the reset bit was still asserted before this ran"
-    );
-}
-
-#[test]
-fn an_unrelated_bit_in_the_before_word_does_not_defeat_the_release_check() {
-    // Complements the test above: here the target reset bit IS already clear (so the real
-    // answer is true), but `reset_assert_before` carries an unrelated bit the mask does not
-    // cover. `&` ignores it; `|` does not, which is what this catches.
-    let released_with_noise = BringUpReport {
-        clock_before: [CLOCK_ENABLE, CLOCK_ENABLE, 0, 0],
-        clock_after: [CLOCK_ENABLE, CLOCK_ENABLE, 0, 0],
-        clocks: 2,
-        had_reset: true,
-        reset_assert_before: 0x8000,
-        reset_assert_after: 0x8000
-            ^ (1 << SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
-        ..BringUpReport::default()
-    };
-    assert_eq!(
-        released_with_noise.reset_mask(),
-        1 << SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS
-    );
-    assert!(
-        released_with_noise.was_already_up(),
-        "the target bit was already clear; the noise bit must not matter"
-    );
-}
-
-#[test]
-fn reset_mask_recovers_the_bit_that_changed_between_the_two_assert_words() {
-    let r = BringUpReport {
-        reset_assert_before: 0b1010,
-        reset_assert_after: 0b0010,
-        ..BringUpReport::default()
-    };
-    assert_eq!(
-        r.reset_mask(),
-        0b1000,
-        "the bit that differs, not 0 or 1 or their union"
-    );
-}
-
-#[test]
 fn a_reset_word_past_the_first_multiplies_the_word_index_by_four() {
     // STG has only 23 resets, so every id this crate ever asks for lands in word 0 and
     // `* 4`/`/ 4` are indistinguishable there. A larger domain (SYS has 126, per this
     // module's own doc comment) is the shape `reset_bit`'s arithmetic is written for, so
     // construct one and ask for id 35, which is word 1.
-    let big = Domain {
-        reset_assert: 0x10,
-        reset_status: 0x20,
-        resets: 128,
-        clocks: 0,
-    };
+    let big = Domain::new(0x10, 0x20, 128, 0);
+    assert_eq!(
+        (
+            big.reset_assert(),
+            big.reset_status(),
+            big.resets(),
+            big.clocks()
+        ),
+        (0x10, 0x20, 128, 0)
+    );
     let r = big.reset_bit(35).unwrap();
     assert_eq!(r.assert_offset, 0x10 + 4, "word 1: (35 / 32) * 4 == 4");
     assert_eq!(r.status_offset, 0x20 + 4);
     assert_eq!(r.mask, 1 << 3, "35 % 32 == 3");
-}
-
-#[test]
-fn the_firmware_having_already_done_it_is_a_distinguishable_outcome() {
-    // The one result that would refute the premise that the clocks were gated: the clocks were
-    // already on and the reset already released before anything here ran, so the TRNG's zeros have
-    // some other cause. A log of a bring-up has to be able to say this, which is why the report
-    // keeps `before` words at all.
-    let up = BringUpReport {
-        clock_before: [CLOCK_ENABLE | 4, CLOCK_ENABLE | 4, 0, 0],
-        clock_after: [CLOCK_ENABLE | 4, CLOCK_ENABLE | 4, 0, 0],
-        clocks: 2,
-        had_reset: true,
-        reset_assert_before: 0,
-        reset_assert_after: 0,
-        reset_status_after: 1 << SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS,
-        released: true,
-        polls: 1,
-        ..BringUpReport::default()
-    };
-    assert!(up.has_clocks_running());
-    assert!(up.was_already_up());
-}
-
-#[test]
-fn a_device_this_run_actually_started_is_not_reported_as_already_up() {
-    let started = BringUpReport {
-        clock_before: [0, 0, 0, 0],
-        clock_after: [CLOCK_ENABLE, CLOCK_ENABLE, 0, 0],
-        clocks: 2,
-        had_reset: true,
-        reset_assert_before: 1 << SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS,
-        reset_assert_after: 0,
-        reset_status_after: 1 << SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS,
-        released: true,
-        polls: 3,
-        ..BringUpReport::default()
-    };
-    assert!(started.has_clocks_running());
-    assert!(!started.was_already_up(), "this run is what turned it on");
 }
 
 #[test]
@@ -256,9 +135,9 @@ fn the_last_clock_word_does_not_reach_the_reset_words() {
     // off-by-one in `clocks` would write an enable bit into a reset word: a stuck-on clock
     // would be the *good* outcome, and resetting the STG matrix mid-boot the bad one.
     let last = SYSTEM_TOP_GROUP
-        .clock_offset(SYSTEM_TOP_GROUP.clocks - 1)
+        .clock_offset(SYSTEM_TOP_GROUP.clocks() - 1)
         .unwrap();
-    assert!(last + 4 <= SYSTEM_TOP_GROUP.reset_assert);
+    assert!(last + 4 <= SYSTEM_TOP_GROUP.reset_assert());
 }
 
 #[test]
@@ -290,12 +169,41 @@ fn a_set_status_bit_means_out_of_reset() {
 
 #[test]
 fn an_enabled_clock_reads_its_top_bit_back() {
-    assert!(is_clock_enabled(CLOCK_ENABLE));
-    assert!(is_clock_enabled(CLOCK_ENABLE | 0x1234));
-    assert!(!is_clock_enabled(0x7fff_ffff));
+    assert!(ClockWord::from_bits(CLOCK_ENABLE).is_enabled());
+    assert!(ClockWord::from_bits(CLOCK_ENABLE | 0x1234).is_enabled());
+    assert!(!ClockWord::from_bits(0x7fff_ffff).is_enabled());
     // Zero is what a gated clock reads: the same value a window with nothing behind it reads,
-    // which is why a caller reports `from_tree` and the before/after words rather than a verdict.
-    assert!(!is_clock_enabled(0));
+    // which is why a caller reports `from_tree` and the before and after words, not a verdict.
+    assert!(!ClockWord::from_bits(0).is_enabled());
+    assert!(!ClockWord::default().is_enabled());
+}
+
+#[test]
+fn a_clock_word_round_trips_its_bits_and_reads_its_divider() {
+    for bits in [0, CLOCK_ENABLE | 0x0300_0008, u32::MAX] {
+        assert_eq!(ClockWord::from_bits(bits).to_bits(), bits);
+    }
+    assert_eq!(
+        ClockWord::from_bits(CLOCK_ENABLE | 1 << 24 | 8).divider(),
+        8
+    );
+    assert_eq!(ClockWord::from_bits(u32::MAX).divider(), 0x00ff_ffff);
+}
+
+#[test]
+fn enabling_a_clock_changes_only_its_top_bit() {
+    let word = ClockWord::from_bits(0x0300_0008);
+    assert_eq!(word.with_enable(true).to_bits(), CLOCK_ENABLE | 0x0300_0008);
+    assert_eq!(word.with_enable(true).with_enable(false), word);
+    // Enabling a clock already running leaves it running rather than toggling it off.
+    assert_eq!(
+        ClockWord::from_bits(u32::MAX).with_enable(true).to_bits(),
+        u32::MAX
+    );
+    assert_eq!(
+        ClockWord::from_bits(u32::MAX).with_enable(false).to_bits(),
+        !CLOCK_ENABLE
+    );
 }
 
 #[test]
@@ -381,14 +289,52 @@ fn the_word_offsets_match_the_vendor_u_boots_own_constants() {
 
 #[test]
 fn selecting_a_parent_keeps_the_enable_bit_and_the_divider() {
-    let running = CLOCK_ENABLE | 0x0000_0008;
-    assert_eq!(with_parent(running, 1), CLOCK_ENABLE | 1 << 24 | 8);
-    assert_eq!(with_parent(running | 1 << 24, 0), running);
-    // A parent too wide for the four-bit field cannot reach the enable bit.
-    assert_eq!(with_parent(0, 0xff) & CLOCK_ENABLE, 0);
+    let running = ClockWord::from_bits(CLOCK_ENABLE | 0x0000_0008);
+    assert_eq!(
+        running.with_parent(1).map(ClockWord::to_bits),
+        Ok(CLOCK_ENABLE | 1 << 24 | 8)
+    );
+    assert_eq!(
+        ClockWord::from_bits(CLOCK_ENABLE | 1 << 24 | 8).with_parent(0),
+        Ok(running)
+    );
+    assert_eq!(
+        running.with_parent(0xf).map(ClockWord::to_bits),
+        Ok(CLOCK_ENABLE | 0xf << 24 | 8)
+    );
 }
 
-// ===== The direct reset write: the rate chain and the timing formula =====
+#[test]
+fn a_parent_too_wide_for_the_field_is_refused_not_reduced() {
+    // Before the refusal, 0x11 was masked to parent 1: a different parent, selected silently.
+    for parent in [0x10, 0x11, 0xff, u32::MAX] {
+        assert_eq!(
+            ClockWord::from_bits(CLOCK_ENABLE).with_parent(parent),
+            Err(Error::ParentTooWide { parent })
+        );
+    }
+}
+
+#[test]
+fn a_divider_changes_only_the_divider_field_and_a_wider_one_is_refused() {
+    let word = ClockWord::from_bits(CLOCK_ENABLE | 1 << 24 | 2);
+    assert_eq!(
+        word.with_divider(8).map(ClockWord::to_bits),
+        Ok(CLOCK_ENABLE | 1 << 24 | 8)
+    );
+    assert_eq!(
+        word.with_divider(0x00ff_ffff).map(ClockWord::divider),
+        Ok(0x00ff_ffff)
+    );
+    for divider in [0x0100_0000, 0x0100_0008, u32::MAX] {
+        assert_eq!(
+            word.with_divider(divider),
+            Err(Error::DividerTooWide { divider })
+        );
+    }
+}
+
+// ===== The rate chain =====
 
 #[test]
 fn a_one_based_divider_field_reading_zero_divides_by_one() {
@@ -500,118 +446,6 @@ fn the_oscillator_root_chain_divides_and_the_phase_locked_loop_2_chain_multiplie
     );
 }
 
-/// Whether `count` input-clock periods at `clock_frequency` last at least `minimum_nanoseconds`.
-fn covers(clock_frequency: u64, count: u32, minimum_nanoseconds: u128) -> bool {
-    u128::from(count) * 1_000_000_000 >= u128::from(clock_frequency) * minimum_nanoseconds
-}
-
-#[test]
-fn the_standard_mode_timing_meets_the_specification_minimums_at_every_clock() {
-    // The board's 49.5 MHz, 24 MHz (the oscillator), 48 MHz, 50 MHz, 100 MHz, 198 MHz and a
-    // clock that is not a whole number of kilohertz.
-    for clock in [
-        49_500_000u64,
-        24_000_000,
-        48_000_000,
-        50_000_000,
-        100_000_000,
-        198_000_000,
-        1_000_000_000,
-        33_333_333,
-        1_000_001,
-        1_000_000,
-    ] {
-        let t = standard_mode_100_kilohertz(clock);
-        assert!(covers(clock, t.high_count, 4_000), "high time at {clock}");
-        assert!(covers(clock, t.low_count, 4_700), "low time at {clock}");
-        assert!(covers(clock, t.data_hold, 300), "SDA hold at {clock}");
-        // Never faster than 100 kHz: the two counts alone span at least 10 microseconds.
-        assert!(
-            (u128::from(t.high_count) + u128::from(t.low_count)) * 100_000 >= u128::from(clock),
-            "period at {clock}"
-        );
-        assert_eq!(t.control, 0b0110_0011);
-    }
-}
-
-#[test]
-fn the_standard_mode_fill_is_one_stretched_low_count() {
-    // 24 MHz: high ceil(96) = 96, low ceil(112.8) = 113, hold ceil(7.2) = 8, period 240, so the
-    // low count takes the shortfall 240 - 96 = 144.
-    let t = standard_mode_100_kilohertz(24_000_000);
-    assert_eq!((t.high_count, t.low_count, t.data_hold), (96, 144, 8));
-    // 49.5 MHz, the board: high 198, low minimum 233 (232.65), hold 15 (14.85), period 495, so
-    // the low count is 495 - 198 = 297.
-    let t = standard_mode_100_kilohertz(49_500_000);
-    assert_eq!((t.high_count, t.low_count, t.data_hold), (198, 297, 15));
-    // 48 MHz: high 192, low minimum 226 (225.6), period 480, so low 480 - 192 = 288; hold 15 (14.4).
-    let t = standard_mode_100_kilohertz(48_000_000);
-    assert_eq!((t.high_count, t.low_count, t.data_hold), (192, 288, 15));
-}
-
-#[test]
-fn a_slow_input_clock_gets_the_controllers_smallest_counts() {
-    // 1 MHz: the specification asks for high 4 and low 5 in a period of 10, both under the
-    // controller's floors, so the counts are the floors 7 and 9; the hold stays 1.
-    let t = standard_mode_100_kilohertz(1_000_000);
-    assert_eq!((t.high_count, t.low_count, t.data_hold), (7, 9, 1));
-    // 2 MHz is above both floors: high 8, low minimum 10 (9.4), period 20, so low 20 - 8 = 12.
-    let t = standard_mode_100_kilohertz(2_000_000);
-    assert_eq!((t.high_count, t.low_count, t.data_hold), (8, 12, 1));
-    // Below 100 kHz of input every count is a floor; nothing divides by zero or wraps.
-    for clock in [0u64, 1, 1_000, 99_999] {
-        let t = standard_mode_100_kilohertz(clock);
-        assert_eq!(
-            (t.high_count, t.low_count, t.data_hold),
-            (7, 9, 1),
-            "at {clock}"
-        );
-    }
-    // The widest input saturates instead of wrapping.
-    let t = standard_mode_100_kilohertz(u64::MAX);
-    assert_eq!(t.high_count, u32::MAX);
-}
-
-#[test]
-fn register_property_cells_parse_in_both_spellings() {
-    // The vendor and mainline bus nodes: <0x0 0x12050000 0x0 0x10000>.
-    let four = 0x0000_0000u32
-        .to_be_bytes()
-        .iter()
-        .chain(0x1205_0000u32.to_be_bytes().iter())
-        .chain(0x0000_0000u32.to_be_bytes().iter())
-        .chain(0x0001_0000u32.to_be_bytes().iter())
-        .copied()
-        .collect::<Vec<u8>>();
-    assert_eq!(
-        parse_register_property(&four),
-        Some((0x1205_0000, 0x1_0000))
-    );
-    // A one-address-cell spelling: <0x12050000 0x10000>.
-    let two = 0x1205_0000u32
-        .to_be_bytes()
-        .iter()
-        .chain(0x0001_0000u32.to_be_bytes().iter())
-        .copied()
-        .collect::<Vec<u8>>();
-    assert_eq!(parse_register_property(&two), Some((0x1205_0000, 0x1_0000)));
-    // A truncated property is not a window.
-    assert_eq!(parse_register_property(&[0, 0, 0]), None);
-    // Only exactly two or four cells are a window: twelve bytes and twenty bytes are refused.
-    assert_eq!(parse_register_property(&[0; 12]), None);
-    assert_eq!(parse_register_property(&[0; 20]), None);
-    // Four cells carry a high word in both the address and the size, and it lands above bit 31
-    // rather than being dropped: <0x1 0x12050000 0x2 0x10000>.
-    let high = [1u32, 0x1205_0000, 2, 0x1_0000]
-        .iter()
-        .flat_map(|c| c.to_be_bytes())
-        .collect::<Vec<u8>>();
-    assert_eq!(
-        parse_register_property(&high),
-        Some((0x1_1205_0000, 0x2_0001_0000))
-    );
-}
-
 /// **The PLL2 chain's guards and its post-divider**, each on its own. The vendor table's rows all
 /// have `post_divider_1` at 0 (divide by one), so the field is exercised here with a 1 (divide by two);
 /// and integer mode needs both of dacpd and dsmpd and a nonzero `feedback_divider`, not any one of them.
@@ -652,25 +486,6 @@ fn the_phase_locked_loop_2_chain_needs_both_mode_bits_and_honors_its_post_divide
     );
 }
 
-/// `all_resets_are_released` compares the two counts, so a plan with one reset that read back still
-/// asserted is not released, and a plan with no reset step is (vacuously) released.
-#[test]
-fn all_resets_are_released_counts_the_released_against_the_planned() {
-    assert!(BringUpReport::default().all_resets_are_released());
-    let one_of_two = BringUpReport {
-        resets: 2,
-        resets_released: 1,
-        ..BringUpReport::default()
-    };
-    assert!(!one_of_two.all_resets_are_released());
-    let both = BringUpReport {
-        resets: 2,
-        resets_released: 2,
-        ..BringUpReport::default()
-    };
-    assert!(both.all_resets_are_released());
-}
-
 // The SD/MMC bring-up plans.
 
 #[test]
@@ -697,7 +512,7 @@ fn each_sd_input_output_plan_ungates_both_clocks_before_its_reset_and_stays_in_t
         (r.assert_offset, r.status_offset, r.mask),
         (0x300, 0x310, 1 << 1)
     );
-    assert_eq!(clock_divider(CLOCK_ENABLE | 8), 8);
+    assert_eq!(ClockWord::from_bits(CLOCK_ENABLE | 8).divider(), 8);
 }
 
 /// Words read from a VisionFive 2 (PLL2 `feedback_divider 99 pre_divider 2 post_divider_1 1`, `axi_cfg0` divider 3): 396 MHz
@@ -729,7 +544,12 @@ fn the_card_clock_of_a_visionfive_2_comes_to_the_trees_rate_from_below() {
     assert_eq!(sd_card_divider_for(parent, 1_000_000_000), 1);
     // A parent read as zero (a gated or unreadable chain) still gives a divider the field allows.
     assert_eq!(sd_card_divider_for(0, 50_000_000), 1);
-    assert_eq!(with_divider(0x8000_0002, 8), 0x8000_0008);
+    assert_eq!(
+        ClockWord::from_bits(0x8000_0002)
+            .with_divider(div)
+            .map(ClockWord::to_bits),
+        Ok(0x8000_0008)
+    );
 }
 
 // ===== The device-tree decoders, on hand-built property values =====
@@ -763,194 +583,95 @@ fn provider(phandle: u32, name: &[u8]) -> Result<Option<&'static [u8]>, ()> {
     })
 }
 
-/// `<0x0 0x12050000 0x0 0x10000>`, the PMIC bus's `reg` in both trees.
-const BUS_REGISTER_PROPERTY: [u8; 16] = [0, 0, 0, 0, 0x12, 0x05, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0];
+/// A node's `clocks` and `resets`, as [`DevicePlan::from_specifiers`] takes them.
+fn properties<'a>(clocks: Option<&'a [u8]>, resets: Option<&'a [u8]>) -> DeviceProperties<'a> {
+    DeviceProperties { clocks, resets }
+}
 
 #[test]
-fn a_vendor_shaped_bus_skips_the_virtual_clock_and_keeps_its_one_gate_and_one_reset() {
+fn a_vendor_shaped_node_skips_the_virtual_clock_and_keeps_its_one_gate_and_one_reset() {
     // The vendor tree names clock 298 first, a divide-by-one child of 143 with no register:
     // writing "word 298" would be a store past every clock and reset word.
     let clocks = specifiers(&[(2, 298), (2, 143)]);
     let resets = specifiers(&[(3, 81)]);
-    let bus = PowerManagementChipBus::from_nodes(
-        COMPATIBLE_POWER_MANAGEMENT_CHIP_VENDOR,
-        Some(&[0, 0, 0, 0x36]),
-        Some(&BUS_REGISTER_PROPERTY),
-        Some(&clocks),
-        Some(&resets),
-        provider,
-    )
-    .unwrap();
-    assert_eq!(bus.plan(), POWER_MANAGEMENT_CHIP_BUS_BRING_UP);
-    assert!(bus.from_tree);
-    assert_eq!(
-        bus.power_management_chip,
-        Some(COMPATIBLE_POWER_MANAGEMENT_CHIP_VENDOR)
-    );
-    assert_eq!(bus.skipped, 1);
-    assert!(!bus.truncated);
-    assert_eq!(
-        bus.controller_physical_window,
-        Some((0x1205_0000, 0x1_0000))
-    );
-    assert_eq!(bus.power_management_chip_bus_address, Some(0x36));
+    let plan =
+        DevicePlan::from_specifiers(properties(Some(&clocks), Some(&resets)), provider).unwrap();
+    assert_eq!(plan.plan(), POWER_MANAGEMENT_CHIP_BUS_BRING_UP);
+    assert_eq!((plan.skipped, plan.truncated), (1, false));
 }
 
 #[test]
-fn a_mainline_shaped_bus_gives_the_same_plan_through_the_system_clock_and_reset_generator() {
-    let bus = PowerManagementChipBus::from_nodes(
-        COMPATIBLE_POWER_MANAGEMENT_CHIP_MAINLINE,
-        None,
-        None,
-        Some(&specifiers(&[(1, 143)])),
-        Some(&specifiers(&[(1, 81)])),
-        provider,
-    )
-    .unwrap();
-    assert_eq!(bus.plan(), POWER_MANAGEMENT_CHIP_BUS_BRING_UP);
-    assert!(bus.from_tree);
-    assert_eq!(bus.skipped, 0);
-    assert_eq!(
-        (
-            bus.controller_physical_window,
-            bus.power_management_chip_bus_address
-        ),
-        (None, None)
-    );
+fn a_mainline_shaped_node_gives_the_same_plan_through_the_system_clock_and_reset_generator() {
+    let clocks = specifiers(&[(1, 143)]);
+    let resets = specifiers(&[(1, 81)]);
+    let plan =
+        DevicePlan::from_specifiers(properties(Some(&clocks), Some(&resets)), provider).unwrap();
+    assert_eq!(plan.plan(), POWER_MANAGEMENT_CHIP_BUS_BRING_UP);
+    assert_eq!((plan.skipped, plan.truncated), (0, false));
 }
 
 #[test]
-fn a_bus_naming_only_foreign_specifiers_falls_back_and_keeps_the_stated_locations() {
-    // Another domain, an id past SYS's bounds, then a two-cell provider that makes the rest of
-    // its list unreadable (the trailing `<&syscrg 143>` included). In `resets`, an id past the
-    // bounds, a provider naming no `compatible`, and a clock provider asked for a reset.
-    let clocks = specifiers(&[(4, 3), (1, 190), (5, 143), (1, 143)]);
-    let resets = specifiers(&[(1, 126), (6, 81), (2, 81)]);
-    let bus = PowerManagementChipBus::from_nodes(
-        COMPATIBLE_POWER_MANAGEMENT_CHIP_MAINLINE,
-        Some(&[0, 0, 0, 0x36]),
-        Some(&BUS_REGISTER_PROPERTY),
-        Some(&clocks),
-        Some(&resets),
-        provider,
-    )
-    .unwrap();
-    assert_eq!(bus.plan(), POWER_MANAGEMENT_CHIP_BUS_BRING_UP);
-    assert!(!bus.from_tree);
-    assert_eq!(
-        bus.power_management_chip,
-        Some(COMPATIBLE_POWER_MANAGEMENT_CHIP_MAINLINE)
-    );
-    // aoncrg 3, syscrg 190, then the two strides from the two-cell provider on; syscrg 126,
-    // the provider without `compatible`, then the clkgen node asked for `#reset-cells`.
-    assert_eq!(bus.skipped, 2 + 2 + 3);
-    assert_eq!(
-        (
-            bus.controller_physical_window,
-            bus.power_management_chip_bus_address
-        ),
-        (Some((0x1205_0000, 0x1_0000)), Some(0x36))
-    );
+fn foreign_specifiers_are_counted_and_not_planned() {
+    // Another domain and an id past SYS's bounds; in `resets`, an id past the bounds and a
+    // one-cell reset provider naming no generator.
+    let clocks = specifiers(&[(4, 3), (1, 190)]);
+    let resets = specifiers(&[(1, 126), (4, 81)]);
+    let plan =
+        DevicePlan::from_specifiers(properties(Some(&clocks), Some(&resets)), provider).unwrap();
+    assert!(plan.plan().is_empty());
+    assert_eq!((plan.skipped, plan.truncated), (4, false));
 }
 
 #[test]
-fn a_short_tail_is_unreadable_and_the_specifiers_before_it_still_count() {
-    let mut clocks = specifiers(&[(1, 143)]);
-    clocks.extend_from_slice(&[0, 0, 0, 1]);
-    let bus = PowerManagementChipBus::from_nodes(
-        COMPATIBLE_POWER_MANAGEMENT_CHIP_MAINLINE,
-        None,
-        None,
-        Some(&clocks),
-        None,
-        provider,
-    )
-    .unwrap();
-    assert_eq!(bus.plan(), &[Step::EnableClock(143)]);
-    assert_eq!(bus.skipped, 1);
-    assert!(bus.from_tree);
+fn a_partial_specifier_is_refused_before_any_lookup() {
+    // A short tail, in either property. Before the refusal the walk kept the specifiers before
+    // the tail and counted the tail as skipped.
+    let mut short = specifiers(&[(1, 143)]);
+    short.extend_from_slice(&[0, 0, 0, 1]);
+    let whole = specifiers(&[(1, 81)]);
+    let mut lookups = 0;
+    let counting = |phandle: u32, name: &[u8]| {
+        lookups += 1;
+        provider(phandle, name)
+    };
+    assert_eq!(
+        DevicePlan::from_specifiers(properties(Some(&whole), Some(&short)), counting),
+        Err(Error::PartialSpecifier {
+            property: "resets",
+            length_bytes: 12,
+        })
+    );
+    assert_eq!(lookups, 0, "the refusal comes before the first lookup");
+    assert_eq!(
+        DevicePlan::from_specifiers(properties(Some(&short[..7]), None), provider),
+        Err(Error::PartialSpecifier {
+            property: "clocks",
+            length_bytes: 7,
+        })
+    );
+    // Whole specifiers, however many, are not refused.
+    assert!(DevicePlan::from_specifiers(properties(Some(&[]), Some(&[])), provider).is_ok());
 }
 
 #[test]
-fn a_bus_with_more_gates_than_the_plan_holds_keeps_the_first_four_and_says_so() {
-    let clocks = specifiers(&[(1, 140), (1, 141), (1, 142), (1, 143), (1, 144)]);
-    let bus = PowerManagementChipBus::from_nodes(
-        COMPATIBLE_POWER_MANAGEMENT_CHIP_MAINLINE,
-        None,
-        None,
-        Some(&clocks),
-        None,
-        provider,
-    )
-    .unwrap();
-    assert_eq!(
-        bus.plan(),
-        &[
-            Step::EnableClock(140),
-            Step::EnableClock(141),
-            Step::EnableClock(142),
-            Step::EnableClock(143)
-        ]
-    );
-    assert!(bus.truncated);
-    assert_eq!(bus.skipped, 0);
-}
-
-#[test]
-fn a_bus_naming_no_clocks_or_resets_keeps_the_constant_plan_and_the_stated_locations() {
-    let bus = PowerManagementChipBus::from_nodes(
-        COMPATIBLE_POWER_MANAGEMENT_CHIP_VENDOR,
-        Some(&[0, 0, 0, 0x36]),
-        Some(&BUS_REGISTER_PROPERTY),
-        None,
-        None,
-        provider,
-    )
-    .unwrap();
-    assert_eq!(bus.plan(), POWER_MANAGEMENT_CHIP_BUS_BRING_UP);
-    assert!(!bus.from_tree);
-    assert_eq!(
-        bus.power_management_chip,
-        Some(COMPATIBLE_POWER_MANAGEMENT_CHIP_VENDOR)
-    );
-    assert_eq!(
-        bus.controller_physical_window,
-        Some((0x1205_0000, 0x1_0000))
-    );
-    assert_eq!(bus.power_management_chip_bus_address, Some(0x36));
-    // A `reg` too short to hold its value is not stated.
-    let short = PowerManagementChipBus::from_nodes(
-        COMPATIBLE_POWER_MANAGEMENT_CHIP_VENDOR,
-        Some(&[0, 0, 0x36]),
-        Some(&BUS_REGISTER_PROPERTY[..7]),
-        None,
-        None,
-        provider,
-    )
-    .unwrap();
-    assert_eq!(
-        (
-            short.controller_physical_window,
-            short.power_management_chip_bus_address
-        ),
-        (None, None)
-    );
-}
-
-#[test]
-fn a_tree_without_a_power_management_chip_gets_the_constant_plan_unclaimed() {
-    let bus = PowerManagementChipBus::without_power_management_chip();
-    assert_eq!(bus.plan(), POWER_MANAGEMENT_CHIP_BUS_BRING_UP);
-    assert!(!bus.from_tree);
-    assert_eq!(bus.power_management_chip, None);
-    assert_eq!(bus.skipped, 0);
-    assert_eq!(
-        POWER_MANAGEMENT_CHIP_COMPATIBLES,
-        [
-            COMPATIBLE_POWER_MANAGEMENT_CHIP_MAINLINE,
-            COMPATIBLE_POWER_MANAGEMENT_CHIP_VENDOR
-        ]
-    );
+fn a_provider_without_one_cell_is_refused() {
+    // A two-cell provider makes the stride of the rest of the list unknown; so do a provider
+    // without the property (the clock generator asked for `#reset-cells`) and one the lookup does
+    // not know. Before the refusal, the rest of the list was counted as skipped.
+    for (clocks, resets, property, phandle) in [
+        (vec![(1, 143), (5, 143), (1, 144)], vec![], "clocks", 5),
+        (vec![], vec![(1, 81), (2, 81)], "resets", 2),
+        (vec![], vec![(6, 81)], "resets", 6),
+        (vec![(0x99, 1)], vec![], "clocks", 0x99),
+    ] {
+        let clocks = specifiers(&clocks);
+        let resets = specifiers(&resets);
+        assert_eq!(
+            DevicePlan::from_specifiers(properties(Some(&clocks), Some(&resets)), provider),
+            Err(Error::ProviderNotOneCell { property, phandle }),
+            "{property} through provider {phandle}"
+        );
+    }
 }
 
 #[test]
@@ -958,30 +679,17 @@ fn a_provider_error_stops_the_walk_and_reaches_the_caller() {
     let failing = |_: u32, _: &[u8]| -> Result<Option<&'static [u8]>, u8> { Err(7) };
     let clocks = specifiers(&[(1, 143)]);
     assert_eq!(
-        PowerManagementChipBus::from_nodes(
-            COMPATIBLE_POWER_MANAGEMENT_CHIP_MAINLINE,
-            None,
-            None,
-            Some(&clocks),
-            None,
-            failing
-        ),
-        Err(7)
-    );
-    assert_eq!(
-        DevicePlan::from_specifiers(Some(&clocks), None, failing),
-        Err(7)
+        DevicePlan::from_specifiers(properties(Some(&clocks), None), failing),
+        Err(Error::Lookup { source: 7 })
     );
 }
 
 #[test]
 fn a_device_plan_takes_its_clocks_before_its_resets_and_has_no_fallback() {
-    let plan = DevicePlan::from_specifiers(
-        Some(&specifiers(&[(2, 123), (1, 122)])),
-        Some(&specifiers(&[(3, 110), (1, 109)])),
-        provider,
-    )
-    .unwrap();
+    let clocks = specifiers(&[(2, 123), (1, 122)]);
+    let resets = specifiers(&[(3, 110), (1, 109)]);
+    let plan =
+        DevicePlan::from_specifiers(properties(Some(&clocks), Some(&resets)), provider).unwrap();
     assert_eq!(
         plan.plan(),
         &[
@@ -992,24 +700,30 @@ fn a_device_plan_takes_its_clocks_before_its_resets_and_has_no_fallback() {
         ]
     );
     assert_eq!((plan.skipped, plan.truncated), (0, false));
-    let empty = DevicePlan::from_specifiers(None, None, provider).unwrap();
+    let empty = DevicePlan::from_specifiers(DeviceProperties::default(), provider).unwrap();
     assert!(empty.plan().is_empty());
     assert_eq!((empty.skipped, empty.truncated), (0, false));
-    let over = DevicePlan::from_specifiers(
-        Some(&specifiers(&[(1, 1), (1, 2), (1, 3), (1, 4), (4, 5)])),
-        Some(&specifiers(&[(1, 6)])),
-        provider,
-    )
-    .unwrap();
+    let clocks = specifiers(&[(1, 1), (1, 2), (1, 3), (1, 4), (4, 5)]);
+    let resets = specifiers(&[(1, 6)]);
+    let over =
+        DevicePlan::from_specifiers(properties(Some(&clocks), Some(&resets)), provider).unwrap();
     assert_eq!(over.plan().len(), MAXIMUM_DEVICE_STEPS);
     assert_eq!((over.skipped, over.truncated), (1, true));
+}
+
+/// A `reg` entry.
+const fn region(base_physical_address: u64, size_bytes: u64) -> PhysicalRegion {
+    PhysicalRegion {
+        base_physical_address,
+        size_bytes,
+    }
 }
 
 #[test]
 fn a_single_window_node_answers_with_its_one_register_property() {
     let found = WindowLocation::from_regions(
         &SYSTEM_TOP_GROUP_WINDOW.spellings[0],
-        &[(0x1023_0000, 0x1_0000)],
+        &[region(0x1023_0000, 0x1_0000)],
         None,
     )
     .unwrap();
@@ -1024,7 +738,7 @@ fn a_single_window_node_answers_with_its_one_register_property() {
     );
     assert_eq!(
         WindowLocation::from_regions(&SYSTEM_TOP_GROUP_WINDOW.spellings[0], &[], None),
-        None
+        Err(Error::NoRegisterEntries)
     );
 }
 
@@ -1033,12 +747,12 @@ fn a_vendor_node_window_is_found_by_name_not_position() {
     // `reg[0]` is the SYS window: a driver that took it would enable clock 15 of the wrong
     // controller.
     let regions = [
-        (SYSTEM_BASE_PHYSICAL_ADDRESS, SYSTEM_SIZE_BYTES),
-        (
+        region(SYSTEM_BASE_PHYSICAL_ADDRESS, SYSTEM_SIZE_BYTES),
+        region(
             SYSTEM_TOP_GROUP_BASE_PHYSICAL_ADDRESS,
             SYSTEM_TOP_GROUP_SIZE_BYTES,
         ),
-        (ALWAYS_ON_BASE_PHYSICAL_ADDRESS, ALWAYS_ON_SIZE_BYTES),
+        region(ALWAYS_ON_BASE_PHYSICAL_ADDRESS, ALWAYS_ON_SIZE_BYTES),
     ];
     let names: &[u8] = b"sys\0stg\0aon\0";
     let system_top_group =
@@ -1082,23 +796,34 @@ fn a_vendor_node_window_is_found_by_name_not_position() {
 #[test]
 fn a_multi_window_node_refuses_rather_than_guesses() {
     let regions = [
-        (SYSTEM_BASE_PHYSICAL_ADDRESS, SYSTEM_SIZE_BYTES),
-        (
+        region(SYSTEM_BASE_PHYSICAL_ADDRESS, SYSTEM_SIZE_BYTES),
+        region(
             SYSTEM_TOP_GROUP_BASE_PHYSICAL_ADDRESS,
             SYSTEM_TOP_GROUP_SIZE_BYTES,
         ),
     ];
     let vendor = &SYSTEM_TOP_GROUP_WINDOW.spellings[1];
     // No `reg-names`, and `reg-names` without the entry.
-    assert_eq!(WindowLocation::from_regions(vendor, &regions, None), None);
+    assert_eq!(
+        WindowLocation::from_regions(vendor, &regions, None),
+        Err(Error::RegisterNamesAbsent)
+    );
     assert_eq!(
         WindowLocation::from_regions(vendor, &regions, Some(b"sys\0aon\0")),
-        None
+        Err(Error::RegisterNameNotFound)
     );
     // "stg" names index 2 of a two-entry `reg`: one past the end, never read.
     assert_eq!(
         WindowLocation::from_regions(vendor, &regions, Some(b"sys\0aon\0stg\0")),
-        None
+        Err(Error::RegisterNamePastEntries {
+            index: 2,
+            entries: 2,
+        })
+    );
+    // No `reg` at all is refused whatever `reg-names` says.
+    assert_eq!(
+        WindowLocation::from_regions(vendor, &[], Some(b"stg\0")),
+        Err(Error::NoRegisterEntries)
     );
 }
 
@@ -1154,7 +879,7 @@ fn a_v1_3b_tree_assigns_gmac0_transmit_the_rmii_clock() {
     let parents = specifiers(&[(ALWAYS_ON_PHANDLE, 4)]);
     assert_eq!(
         gmac0_transmit_parent(Some(&clocks), Some(&parents), provider),
-        Ok(TransmitParent::Assigned(
+        Ok(Some(
             GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX
         ))
     );
@@ -1173,11 +898,11 @@ fn a_tree_may_feed_gmac0_transmit_from_the_system_gigabit_clock_among_other_assi
     let other = specifiers(&[(6, 5)]);
     assert_eq!(
         gmac0_transmit_parent(Some(&other), Some(&specifiers(&[(6, 4)])), provider),
-        Ok(TransmitParent::Unassigned)
+        Ok(None)
     );
     assert_eq!(
         gmac0_transmit_parent(Some(&clocks), Some(&parents), provider),
-        Ok(TransmitParent::Assigned(Step::SelectParent {
+        Ok(Some(Step::SelectParent {
             clock: ALWAYS_ON_CLOCK_GMAC0_TRANSMIT,
             parent: 0,
         }))
@@ -1189,56 +914,95 @@ fn a_tree_without_assigned_clock_parents_gives_no_parent_step() {
     let clocks = specifiers(&[(ALWAYS_ON_PHANDLE, 5)]);
     assert_eq!(
         gmac0_transmit_parent(Some(&clocks), None, provider),
-        Ok(TransmitParent::Unassigned)
+        Ok(None)
     );
-    assert_eq!(
-        gmac0_transmit_parent(None, None, provider),
-        Ok(TransmitParent::Unassigned)
-    );
+    assert_eq!(gmac0_transmit_parent(None, None, provider), Ok(None));
     // Parents for other clocks only, and gmac0_transmit's entry past the end of the parents list
     // (a rate-only assignment), say nothing about gmac0_transmit either.
     let clocks = specifiers(&[(SYSTEM_PHANDLE, 60), (ALWAYS_ON_PHANDLE, 5)]);
     let parents = specifiers(&[(SYSTEM_PHANDLE, 61)]);
     assert_eq!(
         gmac0_transmit_parent(Some(&clocks), Some(&parents), provider),
-        Ok(TransmitParent::Unassigned)
+        Ok(None)
     );
 }
 
 #[test]
 fn a_malformed_assignment_is_refused() {
-    let refused = |clocks: &[u8], parents: &[u8]| {
+    let refused = |clocks: &[u8], parents: &[u8], error: Error<()>| {
         assert_eq!(
             gmac0_transmit_parent(Some(clocks), Some(parents), provider),
-            Ok(TransmitParent::Refused)
+            Err(error)
         );
     };
     let gmac0_transmit = specifiers(&[(ALWAYS_ON_PHANDLE, 5)]);
     let rmii = specifiers(&[(ALWAYS_ON_PHANDLE, 4)]);
     // A length that is not whole specifiers.
-    refused(&gmac0_transmit[..7], &rmii);
-    refused(&gmac0_transmit, &rmii[..4]);
+    refused(
+        &gmac0_transmit[..7],
+        &rmii,
+        Error::PartialSpecifier {
+            property: "assigned-clocks",
+            length_bytes: 7,
+        },
+    );
+    refused(
+        &gmac0_transmit,
+        &rmii[..4],
+        Error::PartialSpecifier {
+            property: "assigned-clock-parents",
+            length_bytes: 4,
+        },
+    );
     // More parents than clocks.
     refused(
         &gmac0_transmit,
         &specifiers(&[(ALWAYS_ON_PHANDLE, 4), (ALWAYS_ON_PHANDLE, 4)]),
+        Error::MoreParentsThanClocks {
+            clocks: 1,
+            parents: 2,
+        },
     );
-    // A provider the lookup does not know, the binding's "leave this one" phandle 0, a two-cell
-    // provider, and a one-cell provider that is neither generator.
-    refused(&gmac0_transmit, &specifiers(&[(0x99, 4)]));
-    refused(&gmac0_transmit, &specifiers(&[(0, 0)]));
-    refused(&gmac0_transmit, &specifiers(&[(5, 4)]));
-    refused(&gmac0_transmit, &specifiers(&[(6, 4)]));
-    // A one-cell provider whose compatible names neither generator, giving the system
-    // generator's gigabit clock id: the id is no parent unless syscrg answers it.
-    refused(&gmac0_transmit, &specifiers(&[(2, SYSCLK_GMAC0_GTXCLK)]));
-    // A parent that is neither of the mux's inputs.
-    refused(&gmac0_transmit, &specifiers(&[(ALWAYS_ON_PHANDLE, 3)]));
-    refused(&gmac0_transmit, &specifiers(&[(SYSTEM_PHANDLE, 4)]));
+    // A provider the lookup does not know, the binding's "leave this one" phandle 0 and a
+    // two-cell provider.
+    for phandle in [0x99, 0, 5] {
+        refused(
+            &gmac0_transmit,
+            &specifiers(&[(phandle, 4)]),
+            Error::ProviderNotOneCell {
+                property: "assigned-clock-parents",
+                phandle,
+            },
+        );
+    }
+    refused(
+        &specifiers(&[(5, 5)]),
+        &rmii,
+        Error::ProviderNotOneCell {
+            property: "assigned-clocks",
+            phandle: 5,
+        },
+    );
+    // A parent that is neither of the mux's inputs: a one-cell provider that is neither
+    // generator (giving the system generator's gigabit clock id, which is no parent unless
+    // syscrg answers it), the always-on generator's clock 3 and the system generator's clock 4.
+    for (phandle, id) in [
+        (6, 4),
+        (2, SYSCLK_GMAC0_GTXCLK),
+        (ALWAYS_ON_PHANDLE, 3),
+        (SYSTEM_PHANDLE, 4),
+    ] {
+        refused(
+            &gmac0_transmit,
+            &specifiers(&[(phandle, id)]),
+            Error::TransmitParentNotAnInput { phandle, id },
+        );
+    }
     // gmac0_transmit assigned twice.
     refused(
         &specifiers(&[(ALWAYS_ON_PHANDLE, 5), (ALWAYS_ON_PHANDLE, 5)]),
         &specifiers(&[(ALWAYS_ON_PHANDLE, 4), (ALWAYS_ON_PHANDLE, 4)]),
+        Error::TransmitClockAssignedTwice,
     );
 }
 
@@ -1252,8 +1016,87 @@ fn a_provider_error_reaches_the_caller() {
             Some(&parents),
             |_, _| Err::<Option<&[u8]>, _>(7)
         ),
-        Err(7)
+        Err(Error::Lookup { source: 7 })
     );
+}
+
+/// A lookup error that is a [`core::error::Error`], so [`Error`]'s `source` can be checked.
+#[derive(Debug, PartialEq)]
+struct LookupFailed;
+
+impl core::fmt::Display for LookupFailed {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("lookup failed")
+    }
+}
+
+impl core::error::Error for LookupFailed {}
+
+#[test]
+fn each_error_displays_in_lower_case_without_a_closing_period() {
+    let errors: [Error<LookupFailed>; 12] = [
+        Error::Lookup {
+            source: LookupFailed,
+        },
+        Error::PartialSpecifier {
+            property: "clocks",
+            length_bytes: 7,
+        },
+        Error::ProviderNotOneCell {
+            property: "resets",
+            phandle: 5,
+        },
+        Error::MoreParentsThanClocks {
+            clocks: 1,
+            parents: 2,
+        },
+        Error::TransmitClockAssignedTwice,
+        Error::TransmitParentNotAnInput { phandle: 4, id: 3 },
+        Error::NoRegisterEntries,
+        Error::RegisterNamesAbsent,
+        Error::RegisterNameNotFound,
+        Error::RegisterNamePastEntries {
+            index: 2,
+            entries: 2,
+        },
+        Error::ParentTooWide { parent: 16 },
+        Error::DividerTooWide {
+            divider: 0x0100_0000,
+        },
+    ];
+    let mut seen = std::collections::HashSet::new();
+    for error in errors {
+        let text = error.to_string();
+        assert!(text.starts_with(char::is_lowercase), "{text}");
+        assert!(!text.ends_with('.'), "{text}");
+        assert!(seen.insert(text.clone()), "{text} repeats");
+    }
+    assert_eq!(
+        Error::<u8>::PartialSpecifier {
+            property: "clocks",
+            length_bytes: 7,
+        }
+        .to_string(),
+        "property clocks is 7 bytes, not a whole number of specifiers"
+    );
+    assert_eq!(
+        Error::Lookup { source: 7u8 }.to_string(),
+        "the phandle lookup failed: 7"
+    );
+}
+
+#[test]
+fn only_a_lookup_error_has_a_source() {
+    use core::error::Error as _;
+    let lookup: Error<LookupFailed> = Error::Lookup {
+        source: LookupFailed,
+    };
+    assert_eq!(
+        lookup.source().map(ToString::to_string).as_deref(),
+        Some("lookup failed")
+    );
+    let refused: Error<LookupFailed> = Error::NoRegisterEntries;
+    assert!(refused.source().is_none());
 }
 
 // The PCI Express bring-up plans.

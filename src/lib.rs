@@ -18,8 +18,8 @@
 //! (`starfive,jh7110-reset`), each carrying several windows told apart by `reg-names`. Each
 //! [`RegisterWindow`] lists its spellings in the order to try them, and
 //! [`WindowLocation::from_regions`] picks the window out of a matched node's `reg`.
-//! [`PowerManagementChipBus::from_nodes`] and [`DevicePlan::from_specifiers`] turn a node's
-//! `clocks` and `resets` into steps, asking the caller to look each phandle up.
+//! [`DevicePlan::from_specifiers`] turns a node's `clocks` and `resets` into steps, asking the
+//! caller to look each phandle up. Each refusal is an [`Error`] that names its cause.
 //!
 //! Mainline links are pinned to `torvalds/linux` commit `cbbddb6b08cc`; vendor links to
 //! `starfive-tech/u-boot` tag `VF2_v2.10.4`, commit `1ae835c25e3d`, the release a VisionFive 2
@@ -41,6 +41,10 @@
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
+
+mod error;
+
+pub use error::Error;
 
 /// The bit that turns a clock on, in every one of this controller's per-clock words
 /// (\[mainline-clk-header\], `#define JH71X0_CLK_ENABLE BIT(31)`).
@@ -93,12 +97,98 @@ pub const CLOCK_MULTIPLEXER_MASK: u32 = 0xf << CLOCK_MUX_SHIFT;
 /// Where [`CLOCK_MULTIPLEXER_MASK`]'s field starts (`JH71X0_CLK_MUX_SHIFT`).
 pub(crate) const CLOCK_MUX_SHIFT: u32 = 24;
 
-/// **A clock word with its parent replaced**, leaving the enable bit, the divider and every other
-/// field as they were. A parent too wide for the field is reduced to it rather than spilling into
-/// the enable bit.
-#[must_use]
-pub const fn with_parent(word: u32, parent: u32) -> u32 {
-    (word & !CLOCK_MULTIPLEXER_MASK) | ((parent << CLOCK_MUX_SHIFT) & CLOCK_MULTIPLEXER_MASK)
+/// The divider field of a clock word, bits 23:0 (\[mainline-clk-header\]'s `JH71X0_CLK_DIV_MASK`).
+pub(crate) const CLOCK_DIVIDER_MASK: u32 = 0x00ff_ffff;
+
+/// **One clock's word**, the 32 bits at `base + 4 * index` of its domain's window: the enable bit
+/// 31 ([`CLOCK_ENABLE`]), the parent field bits 27:24 ([`CLOCK_MULTIPLEXER_MASK`]) of a
+/// multiplexed clock, and the divider field bits 23:0 of a divided one (\[mainline-clk-header\]).
+///
+/// A type of its own rather than a bare `u32`, so a reset status word cannot be asked whether it is
+/// enabled. Its setters refuse a value too wide for its field, where a mask would select another
+/// parent or divider.
+///
+/// # Examples
+///
+/// ```
+/// use jh7110_clock_and_reset::{ClockWord, Error};
+///
+/// let word = ClockWord::from_bits(2).with_enable(true).with_parent(1)?;
+/// assert_eq!(word.to_bits(), 0x8100_0002);
+/// assert!(word.is_enabled());
+/// assert_eq!(word.divider(), 2);
+/// assert!(matches!(
+///     word.with_divider(1 << 24),
+///     Err(Error::DividerTooWide { divider: 0x0100_0000, .. })
+/// ));
+/// # Ok::<(), Error>(())
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct ClockWord(u32);
+
+impl ClockWord {
+    /// The word as read from the register.
+    #[must_use]
+    pub const fn from_bits(bits: u32) -> Self {
+        ClockWord(bits)
+    }
+
+    /// The word to write to the register.
+    #[must_use]
+    pub const fn to_bits(self) -> u32 {
+        self.0
+    }
+
+    /// **Is this clock running?** True when [`CLOCK_ENABLE`] is set.
+    #[must_use]
+    pub const fn is_enabled(self) -> bool {
+        self.0 & CLOCK_ENABLE != 0
+    }
+
+    /// The divider field, bits 23:0. A caller can print it beside the enable bit, so the card
+    /// clock's source rate is read off the silicon rather than assumed from
+    /// `assigned-clock-rates`.
+    #[must_use]
+    pub const fn divider(self) -> u32 {
+        self.0 & CLOCK_DIVIDER_MASK
+    }
+
+    /// The word with [`CLOCK_ENABLE`] set or cleared, every other bit as found.
+    #[must_use]
+    pub const fn with_enable(self, enabled: bool) -> Self {
+        if enabled {
+            ClockWord(self.0 | CLOCK_ENABLE)
+        } else {
+            ClockWord(self.0 & !CLOCK_ENABLE)
+        }
+    }
+
+    /// **The word with its parent replaced**, leaving the enable bit, the divider and every other
+    /// field as they were.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::ParentTooWide`] when `parent` does not fit the four-bit field.
+    pub const fn with_parent(self, parent: u32) -> Result<Self, Error> {
+        if parent > CLOCK_MULTIPLEXER_MASK >> CLOCK_MUX_SHIFT {
+            return Err(Error::ParentTooWide { parent });
+        }
+        Ok(ClockWord(
+            (self.0 & !CLOCK_MULTIPLEXER_MASK) | (parent << CLOCK_MUX_SHIFT),
+        ))
+    }
+
+    /// **The word with its divider replaced**, every other bit (the enable, the parent) as found.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::DividerTooWide`] when `divider` does not fit the 24-bit field.
+    pub const fn with_divider(self, divider: u32) -> Result<Self, Error> {
+        if divider > CLOCK_DIVIDER_MASK {
+            return Err(Error::DividerTooWide { divider });
+        }
+        Ok(ClockWord((self.0 & !CLOCK_DIVIDER_MASK) | divider))
+    }
 }
 
 /// **What the JH7110's TRNG needs before its registers answer**, transcribed from
@@ -165,12 +255,7 @@ pub const SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS: u32 = 3
 /// `JH7110_AONCLK_END` (14). The chip's own abbreviation is `AON`, kept in the copied `AONCLK_*`
 /// and `AONRST_*` names.
 #[doc(alias = "aon")]
-pub const ALWAYS_ON: Domain = Domain {
-    reset_assert: 0x38,
-    reset_status: 0x3c,
-    resets: 8,
-    clocks: 14,
-};
+pub const ALWAYS_ON: Domain = Domain::new(0x38, 0x3c, 8, 14);
 
 /// **The always-on domain's register window**, `0x1700_0000`, size `0x1_0000`: mainline's `aoncrg`
 /// node and `reg-names` entry `"aon"`/`"aoncrg"` of both vendor nodes. The fallback when a tree
@@ -291,22 +376,6 @@ pub const GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX: Step =
         parent: ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX,
     };
 
-/// **What a `gmac0` node's `assigned-clocks` and `assigned-clock-parents` say about `gmac0_tx`.**
-#[doc(alias = "tx")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum TransmitParent {
-    /// The node assigns `gmac0_tx` no parent: no step, and the mux keeps what is in it.
-    Unassigned,
-    /// The step that selects the parent the node assigns, always a [`Step::SelectParent`] of
-    /// `gmac0_tx` with one of its two inputs.
-    Assigned(Step),
-    /// The properties do not read as one-cell specifiers in two lists the parents cannot outrun,
-    /// `gmac0_tx` is assigned twice, or its parent is neither of the mux's two inputs. Nothing is
-    /// stored, and a caller logs the refusal.
-    Refused,
-}
-
 /// Which provider a specifier in `assigned-clocks` or `assigned-clock-parents` names.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum AssignedClockProvider {
@@ -315,20 +384,41 @@ enum AssignedClockProvider {
     Other,
 }
 
-/// **Read one `<phandle id>` specifier of an assigned-clocks list**, or `None` when its provider
-/// has other than one cell, which leaves the rest of the list unreadable.
+/// One `<phandle id>` specifier, as its provider and its identifier.
+#[derive(Clone, Copy)]
+struct AssignedClock {
+    provider: AssignedClockProvider,
+    phandle: u32,
+    id: u32,
+}
+
+/// The phandle and the identifier of one eight-byte `<phandle id>` specifier, both big-endian.
+fn split_specifier(specifier: &[u8; 8]) -> (u32, u32) {
+    let [p0, p1, p2, p3, i0, i1, i2, i3] = *specifier;
+    (
+        u32::from_be_bytes([p0, p1, p2, p3]),
+        u32::from_be_bytes([i0, i1, i2, i3]),
+    )
+}
+
+/// The one-cell answer a provider's `#clock-cells` or `#reset-cells` must give.
+const ONE_CELL: &[u8] = &[0, 0, 0, 1];
+
+/// **Read one `<phandle id>` specifier of the property `property`**, an assigned-clocks list,
+/// refusing a provider of other than one cell, which leaves the rest of the list unreadable.
 fn assigned_clock<'t, E>(
+    property: &'static str,
     specifier: &[u8; 8],
     provider: &mut impl FnMut(u32, &[u8]) -> Result<Option<&'t [u8]>, E>,
-) -> Result<Option<(AssignedClockProvider, u32)>, E> {
-    let [p0, p1, p2, p3, i0, i1, i2, i3] = *specifier;
-    let phandle = u32::from_be_bytes([p0, p1, p2, p3]);
-    let id = u32::from_be_bytes([i0, i1, i2, i3]);
-    if provider(phandle, b"#clock-cells")? != Some(&[0, 0, 0, 1][..]) {
-        return Ok(None);
+) -> Result<AssignedClock, Error<E>> {
+    let (phandle, id) = split_specifier(specifier);
+    let mut lookup =
+        |name: &[u8]| provider(phandle, name).map_err(|source| Error::Lookup { source });
+    if lookup(b"#clock-cells")? != Some(ONE_CELL) {
+        return Err(Error::ProviderNotOneCell { property, phandle });
     }
     let names = |compatible: &[u8], want: &[u8]| compatible.split(|&b| b == 0).any(|c| c == want);
-    let kind = match provider(phandle, b"compatible")? {
+    let kind = match lookup(b"compatible")? {
         Some(c) if names(c, COMPATIBLE_ALWAYS_ON_CLOCK_AND_RESET_GENERATOR) => {
             AssignedClockProvider::AlwaysOn
         }
@@ -337,7 +427,11 @@ fn assigned_clock<'t, E>(
         }
         _ => AssignedClockProvider::Other,
     };
-    Ok(Some((kind, id)))
+    Ok(AssignedClock {
+        provider: kind,
+        phandle,
+        id,
+    })
 }
 
 /// **`gmac0_tx`'s parent as the device tree assigns it, read from the tree and not the hardware.**
@@ -351,8 +445,9 @@ fn assigned_clock<'t, E>(
 /// one of the mux's two inputs: `aoncrg` clock `JH7110_AONCLK_GMAC0_RMII_RTX` (4) or `syscrg`
 /// clock `JH7110_SYSCLK_GMAC0_GTXCLK` (108). Every other entry is another clock's business and is
 /// passed over. A clocks list longer than the parents list is the binding's way of assigning
-/// rates alone, so the extra clocks are not read. Either property `None` gives
-/// [`TransmitParent::Unassigned`].
+/// rates alone, so the extra clocks are not read. Either property `None`, or lists that assign
+/// `gmac0_tx` no parent, give `Ok(None)`: no step, and the mux keeps what is in it. `Ok(Some(step))`
+/// is always a [`Step::SelectParent`] of `gmac0_tx` with one of its two inputs.
 ///
 /// Linux's `of_clk_set_defaults` applies the same lists before the driver probes, and also takes
 /// an entry of a bare phandle `0` to mean "leave this one". This reader refuses that and any
@@ -363,31 +458,35 @@ fn assigned_clock<'t, E>(
 ///
 /// # Errors
 ///
-/// Propagates the first error `provider` returns.
+/// - [`Error::PartialSpecifier`] when either property is not a whole number of eight-byte
+///   specifiers.
+/// - [`Error::MoreParentsThanClocks`] when the parents outnumber the clocks.
+/// - [`Error::ProviderNotOneCell`] when a specifier's provider does not have exactly one cell.
+/// - [`Error::TransmitClockAssignedTwice`] when two entries assign `gmac0_tx`.
+/// - [`Error::TransmitParentNotAnInput`] when the parent is neither of the mux's two inputs.
+/// - [`Error::Lookup`] with the first error `provider` returns.
 #[doc(alias = "gmac0_tx")]
 pub fn gmac0_transmit_parent<'t, E>(
     assigned_clocks: Option<&[u8]>,
     assigned_clock_parents: Option<&[u8]>,
     mut provider: impl FnMut(u32, &[u8]) -> Result<Option<&'t [u8]>, E>,
-) -> Result<TransmitParent, E> {
+) -> Result<Option<Step>, Error<E>> {
     let (Some(clocks), Some(parents)) = (assigned_clocks, assigned_clock_parents) else {
-        return Ok(TransmitParent::Unassigned);
+        return Ok(None);
     };
-    let ((clocks, []), (parents, [])) = (clocks.as_chunks::<8>(), parents.as_chunks::<8>()) else {
-        return Ok(TransmitParent::Refused);
-    };
+    let clocks = whole_specifiers("assigned-clocks", clocks)?;
+    let parents = whole_specifiers("assigned-clock-parents", parents)?;
     if parents.len() > clocks.len() {
-        return Ok(TransmitParent::Refused);
+        return Err(Error::MoreParentsThanClocks {
+            clocks: clocks.len(),
+            parents: parents.len(),
+        });
     }
     let mut found = None;
     for (clock, parent) in clocks.iter().zip(parents) {
-        let (Some(clock), Some(parent)) = (
-            assigned_clock(clock, &mut provider)?,
-            assigned_clock(parent, &mut provider)?,
-        ) else {
-            return Ok(TransmitParent::Refused);
-        };
-        if clock
+        let clock = assigned_clock("assigned-clocks", clock, &mut provider)?;
+        let parent = assigned_clock("assigned-clock-parents", parent, &mut provider)?;
+        if (clock.provider, clock.id)
             != (
                 AssignedClockProvider::AlwaysOn,
                 ALWAYS_ON_CLOCK_GMAC0_TRANSMIT,
@@ -395,7 +494,7 @@ pub fn gmac0_transmit_parent<'t, E>(
         {
             continue;
         }
-        let input = match parent {
+        let input = match (parent.provider, parent.id) {
             (
                 AssignedClockProvider::AlwaysOn,
                 ALWAYS_ON_CLOCK_GMAC0_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX,
@@ -403,26 +502,47 @@ pub fn gmac0_transmit_parent<'t, E>(
             (AssignedClockProvider::System, SYSCLK_GMAC0_GTXCLK) => {
                 ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_GIGABIT_TRANSMIT
             }
-            _ => return Ok(TransmitParent::Refused),
+            _ => {
+                return Err(Error::TransmitParentNotAnInput {
+                    phandle: parent.phandle,
+                    id: parent.id,
+                });
+            }
         };
         if found.is_some() {
-            return Ok(TransmitParent::Refused);
+            return Err(Error::TransmitClockAssignedTwice);
         }
         found = Some(Step::SelectParent {
             clock: ALWAYS_ON_CLOCK_GMAC0_TRANSMIT,
             parent: input,
         });
     }
-    Ok(found.map_or(TransmitParent::Unassigned, TransmitParent::Assigned))
+    Ok(found)
+}
+
+/// **A property's eight-byte `<phandle id>` specifiers**, refusing a property whose length is not
+/// a whole number of them.
+fn whole_specifiers<'b, E>(
+    property: &'static str,
+    bytes: &'b [u8],
+) -> Result<&'b [[u8; 8]], Error<E>> {
+    match bytes.as_chunks::<8>() {
+        (specifiers, []) => Ok(specifiers),
+        _ => Err(Error::PartialSpecifier {
+            property,
+            length_bytes: bytes.len(),
+        }),
+    }
 }
 
 /// Where one reset lives: which word to write, which word to watch, and which bit in both.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ResetBit {
     /// Byte offset from the domain's base of the word whose bit is written to assert or deassert.
-    pub assert_offset: u64,
+    pub assert_offset: u32,
     /// Byte offset from the domain's base of the word whose bit reports what the hardware did.
-    pub status_offset: u64,
+    pub status_offset: u32,
     /// The bit, in both words.
     pub mask: u32,
 }
@@ -432,20 +552,15 @@ pub struct ResetBit {
 /// The JH7110 has five ([vendor-dts]'s `reg-names = "syscrg", "stgcrg", "aoncrg", "ispcrg",
 /// "voutcrg"`); [`SYSTEM_TOP_GROUP`], [`ALWAYS_ON`] and [`SYSTEM`] are described here, each only
 /// as far as the devices this crate plans for need it. The arithmetic is general, so another domain is a
-/// table entry rather than a rewrite.
+/// table entry rather than a rewrite: [`Domain::new`] describes it.
 ///
 /// [vendor-dts]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/arch/riscv/dts/jh7110.dtsi
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Domain {
-    /// Byte offset from the base of the first reset-assert word.
-    pub reset_assert: u64,
-    /// Byte offset from the base of the first reset-status word.
-    pub reset_status: u64,
-    /// How many resets this domain has. Bounds [`Domain::reset_bit`], so an out-of-range id
-    /// cannot become a write to whatever word the arithmetic lands on.
-    pub resets: u32,
-    /// How many clocks this domain has, bounding [`Domain::clock_offset`] for the same reason.
-    pub clocks: u32,
+    reset_assert: u32,
+    reset_status: u32,
+    resets: u32,
+    clocks: u32,
 }
 
 /// **The STG (System-Top-Group) domain**, which is where the TRNG's clocks and reset live. The
@@ -455,12 +570,7 @@ pub struct Domain {
 /// Offsets from \[mainline-rst\]'s `jh7110_stg_info`; the counts from \[mainline-ids\]'s
 /// `JH7110_STGRST_END` (23) and `JH7110_STGCLK_END` (29).
 #[doc(alias = "stg")]
-pub const SYSTEM_TOP_GROUP: Domain = Domain {
-    reset_assert: 0x74,
-    reset_status: 0x78,
-    resets: 23,
-    clocks: 29,
-};
+pub const SYSTEM_TOP_GROUP: Domain = Domain::new(0x74, 0x78, 23, 29);
 
 /// **The STG domain's register window, as both published trees give it.**
 ///
@@ -484,12 +594,7 @@ pub(crate) const SYSTEM_TOP_GROUP_SIZE_BYTES: u64 = 0x1_0000;
 /// register and the vendor's virtual ones numbered above it. The chip's own abbreviation is SYS,
 /// kept in the copied `SYSCLK_*` and `SYSRST_*` names.
 #[doc(alias = "sys")]
-pub const SYSTEM: Domain = Domain {
-    reset_assert: 0x2f8,
-    reset_status: 0x308,
-    resets: 126,
-    clocks: 190,
-};
+pub const SYSTEM: Domain = Domain::new(0x2f8, 0x308, 126, 190);
 
 /// **The SYS domain's register window**, `0x1302_0000`, size `0x1_0000`, in mainline's `syscrg`
 /// node and as `reg-names` entry `"sys"`/`"syscrg"` of both vendor nodes. The fallback when a tree
@@ -676,189 +781,17 @@ const fn port_steps(port: usize) -> [Step; 9] {
     ]
 }
 
-/// The divider field of a JH7110 clock word, bits 23:0 (\[mainline-clk-header\]'s
-/// `JH71X0_CLK_DIV_MASK`).
-/// A caller can print it beside the enable bit, so the card clock's source rate is read off the
-/// silicon rather than assumed from `assigned-clock-rates`.
-#[must_use]
-pub const fn clock_divider(word: u32) -> u32 {
-    word & 0x00ff_ffff
-}
-
-/// The PMIC (power management integrated circuit) as the vendor tree spells it: the
-/// `axp15060_reg@36` node under `&i2c5` in \[vendor-board-dts\] (`starfive-tech/u-boot` at tag
-/// `VF2_v2.10.4`, commit `1ae835c25e3d`; the branch head `c4c67bb66ae6` agrees). Its `compatible`
-/// is this string and its `reg` is `0x36`. A VisionFive 2's OpenSBI matches the same string to find
-/// its reset device.
+/// **A device node's `clocks` and `resets`**, the two properties [`DevicePlan::from_specifiers`]
+/// reads. A field is `None` when the node does not state that property.
 ///
-/// [vendor-board-dts]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/arch/riscv/dts/starfive_visionfive2.dts
-#[doc(alias = "pmic")]
-pub const COMPATIBLE_POWER_MANAGEMENT_CHIP_VENDOR: &[u8] = b"stf,axp15060-regulator";
-
-/// The same PMIC in mainline: the `pmic@36` node under `&i2c5` in \[mainline-common-dts\]
-/// (`torvalds/linux` at commit `cbbddb6b08cc`), whose `compatible` is this string.
-///
-/// [mainline-common-dts]: https://github.com/torvalds/linux/blob/cbbddb6b08cc9900a87cccaa9b22bbe06aa4f50a/arch/riscv/boot/dts/starfive/jh7110-common.dtsi
-#[doc(alias = "pmic")]
-pub const COMPATIBLE_POWER_MANAGEMENT_CHIP_MAINLINE: &[u8] = b"x-powers,axp15060";
-
-/// Both PMIC (power management integrated circuit) spellings, in the order to try them: mainline's
-/// first.
-#[doc(alias = "pmic")]
-pub const POWER_MANAGEMENT_CHIP_COMPATIBLES: [&[u8]; 2] = [
-    COMPATIBLE_POWER_MANAGEMENT_CHIP_MAINLINE,
-    COMPATIBLE_POWER_MANAGEMENT_CHIP_VENDOR,
-];
-
-/// How many steps a tree-derived plan can hold. The vendor tree names two clocks and one reset,
-/// one of those clocks virtual; four is slack, and a bus naming more is recorded as truncated.
-pub const MAXIMUM_POWER_MANAGEMENT_CHIP_BUS_STEPS: usize = 4;
-
-/// **The plan for the PMIC's bus, and where it came from.** The PMIC (power management integrated
-/// circuit) is the `AXP15060` of the VisionFive 2, on I2C5.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-#[doc(alias = "pmic")]
-pub struct PowerManagementChipBus {
-    steps: [Step; MAXIMUM_POWER_MANAGEMENT_CHIP_BUS_STEPS],
-    step_entries: usize,
-    /// **True when the plan is the tree's own `clocks` and `resets` of the PMIC's parent bus**,
-    /// false when it is the constant I2C5 plan (its clock 143, then its reset 81). The field a
-    /// caller's log must carry, for [`WindowLocation::from_tree`]'s reason.
-    pub from_tree: bool,
-    /// Which PMIC `compatible` was found, or `None` when the tree names no known PMIC.
-    pub power_management_chip: Option<&'static [u8]>,
-    /// Clock or reset specifiers the bus named that are **not** a SYS-domain gate or line, and
-    /// were skipped rather than written: the vendor tree's virtual clock 298 is the expected one. A provider
-    /// this crate does not recognize, or an id past [`SYSTEM`]'s bounds, lands here, never in a
-    /// store.
-    pub skipped: usize,
-    /// True when the bus named more usable steps than [`MAXIMUM_POWER_MANAGEMENT_CHIP_BUS_STEPS`].
-    pub truncated: bool,
-    /// **The I2C controller's register window**, the `reg` of the PMIC's parent bus node, when the
-    /// tree states it. The direct reset write needs it. Both fallback paths (a bus naming no
-    /// `clocks` or `resets`, and a bus naming only foreign ones) keep it, since it describes the
-    /// bus and not the plan; a tree that names no `reg` leaves it `None` and the caller does not
-    /// attempt the write.
-    pub controller_physical_window: Option<(u64, u64)>,
-    /// **The PMIC's 7-bit I2C address**, the PMIC node's own `reg`: `0x36` in both
-    /// trees. `None` when the tree names no known PMIC at all.
-    pub power_management_chip_bus_address: Option<u32>,
-}
-
-impl PowerManagementChipBus {
-    /// The steps to walk, clocks before resets.
-    #[must_use]
-    pub fn plan(&self) -> &[Step] {
-        &self.steps[..self.step_entries]
-    }
-
-    fn fallback(power_management_chip: Option<&'static [u8]>, skipped: usize) -> Self {
-        let mut bus = PowerManagementChipBus {
-            steps: [Step::EnableClock(0); MAXIMUM_POWER_MANAGEMENT_CHIP_BUS_STEPS],
-            step_entries: POWER_MANAGEMENT_CHIP_BUS_BRING_UP.len(),
-            from_tree: false,
-            power_management_chip,
-            skipped,
-            truncated: false,
-            controller_physical_window: None,
-            power_management_chip_bus_address: None,
-        };
-        bus.steps[..POWER_MANAGEMENT_CHIP_BUS_BRING_UP.len()]
-            .copy_from_slice(POWER_MANAGEMENT_CHIP_BUS_BRING_UP);
-        bus
-    }
-}
-
-/// One `reg` property's first address and size, from the cells either tree spelling uses: four
-/// cells (`<hi lo size-hi size-lo>`, the root's `#address-cells 2` and `#size-cells 2`) or two
-/// (`<addr size>`). Big-endian, as every device tree cell is. `None` for a shorter or partial
-/// property, which the caller treats as "not stated".
-fn parse_register_property(cells: &[u8]) -> Option<(u64, u64)> {
-    let big_endian_word = |at: usize| -> u64 {
-        u64::from(u32::from_be_bytes([
-            cells[at],
-            cells[at + 1],
-            cells[at + 2],
-            cells[at + 3],
-        ]))
-    };
-    if cells.len() == 16 {
-        Some((
-            (big_endian_word(0) << 32) | big_endian_word(4),
-            (big_endian_word(8) << 32) | big_endian_word(12),
-        ))
-    } else if cells.len() == 8 {
-        Some((big_endian_word(0), big_endian_word(4)))
-    } else {
-        None
-    }
-}
-
-impl PowerManagementChipBus {
-    /// **The plan when the tree names no known PMIC**: the constant I2C5 plan, with `from_tree`
-    /// false and `power_management_chip` `None`.
-    #[must_use]
-    pub fn without_power_management_chip() -> Self {
-        PowerManagementChipBus::fallback(None, 0)
-    }
-
-    /// **The plan for the PMIC `power_management_chip`, from what its node and its parent bus node
-    /// say.**
-    ///
-    /// `power_management_chip` is the [`POWER_MANAGEMENT_CHIP_COMPATIBLES`] entry the caller
-    /// matched. `power_management_chip_register_property` is the PMIC node's own `reg` (its I2C
-    /// address, one cell), and `bus_register_property`, `clocks` and `resets` are its parent bus
-    /// node's properties; each is `None` when the tree does not state it. A `<phandle id>` pair becomes a step only for a
-    /// known one-cell SYS provider and an id inside [`SYSTEM`]'s bounds (the vendor numbers SYS
-    /// first, so one bound serves both trees); the rest are counted in
-    /// [`PowerManagementChipBus::skipped`]. `provider(phandle, name)` returns the property `name`
-    /// of the node carrying `phandle`, as the caller's device-tree reader finds it. With no usable
-    /// step the answer is the constant plan with `from_tree` false. An answer is not evidence of a
-    /// JH7110.
-    ///
-    /// # Errors
-    ///
-    /// Propagates the first error `provider` returns.
-    pub fn from_nodes<'t, E>(
-        power_management_chip: &'static [u8],
-        power_management_chip_register_property: Option<&[u8]>,
-        bus_register_property: Option<&[u8]>,
-        clocks: Option<&[u8]>,
-        resets: Option<&[u8]>,
-        mut provider: impl FnMut(u32, &[u8]) -> Result<Option<&'t [u8]>, E>,
-    ) -> Result<Self, E> {
-        let mut bus = PowerManagementChipBus::fallback(Some(power_management_chip), 0);
-        // The PMIC's own `reg` is an I2C child address: one cell, size zero by `#size-cells 0`.
-        // Both trees spell it `<0x36>`.
-        if let Some(cells) = power_management_chip_register_property
-            && cells.len() >= 4
-        {
-            bus.power_management_chip_bus_address =
-                Some(u32::from_be_bytes([cells[0], cells[1], cells[2], cells[3]]));
-        }
-        if let Some(cells) = bus_register_property {
-            bus.controller_physical_window = parse_register_property(cells);
-        }
-        if clocks.is_none() && resets.is_none() {
-            // A bus that names nothing keeps the constant plan, and the addresses it does state.
-            return Ok(bus);
-        }
-        let collected = collect_system_steps(clocks, resets, &mut bus.steps, &mut provider)?;
-        bus.step_entries = collected.step_entries;
-        bus.skipped = collected.skipped;
-        bus.truncated = collected.truncated;
-        if bus.step_entries == 0 {
-            // Only foreign specifiers: the constant plan, and the locations the tree did state.
-            let mut fallback =
-                PowerManagementChipBus::fallback(Some(power_management_chip), bus.skipped);
-            fallback.controller_physical_window = bus.controller_physical_window;
-            fallback.power_management_chip_bus_address = bus.power_management_chip_bus_address;
-            return Ok(fallback);
-        }
-        bus.from_tree = true;
-        Ok(bus)
-    }
+/// One argument of named fields rather than two adjacent ones of the same type, so the two cannot
+/// be swapped without the swap showing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct DeviceProperties<'a> {
+    /// The node's `clocks`, a list of eight-byte `<phandle id>` specifiers.
+    pub clocks: Option<&'a [u8]>,
+    /// The node's `resets`, a list of eight-byte `<phandle id>` specifiers.
+    pub resets: Option<&'a [u8]>,
 }
 
 /// What [`collect_system_steps`] filled in and what it left out.
@@ -868,26 +801,29 @@ struct Collected {
     truncated: bool,
 }
 
-/// **Turn a node's `clocks` and `resets` into SYS-domain steps**, clocks first, into `steps`. The
-/// one walk [`PowerManagementChipBus::from_nodes`] and [`DevicePlan::from_specifiers`] share, so a
-/// specifier is classified the same way whichever device named it: see [`Specifier`] for what is kept,
-/// counted or abandoned.
+/// **Turn a node's `clocks` and `resets` into SYS-domain steps**, clocks first, into `steps`. A
+/// specifier is classified as [`Specifier`] says: kept or counted. A property that is not a whole
+/// number of specifiers is refused before any lookup, so a refusal never follows a partial walk.
 fn collect_system_steps<'t, E>(
-    clocks: Option<&[u8]>,
-    resets: Option<&[u8]>,
+    properties: DeviceProperties<'_>,
     steps: &mut [Step],
     provider: &mut impl FnMut(u32, &[u8]) -> Result<Option<&'t [u8]>, E>,
-) -> Result<Collected, E> {
+) -> Result<Collected, Error<E>> {
+    let clocks = match properties.clocks {
+        Some(list) => whole_specifiers("clocks", list)?,
+        None => &[],
+    };
+    let resets = match properties.resets {
+        Some(list) => whole_specifiers("resets", list)?,
+        None => &[],
+    };
     let mut out = Collected {
         step_entries: 0,
         skipped: 0,
         truncated: false,
     };
     for (list, is_clock) in [(clocks, true), (resets, false)] {
-        let Some(list) = list else { continue };
-        let specifiers = list.chunks(8);
-        let total = specifiers.len();
-        for (i, specifier) in specifiers.enumerate() {
+        for specifier in list {
             match system_step(specifier, is_clock, provider)? {
                 Specifier::Step(step) if out.step_entries < steps.len() => {
                     steps[out.step_entries] = step;
@@ -895,11 +831,6 @@ fn collect_system_steps<'t, E>(
                 }
                 Specifier::Step(_) => out.truncated = true,
                 Specifier::Foreign => out.skipped += 1,
-                // The stride is wrong from here on, so nothing after this is a specifier.
-                Specifier::Unreadable => {
-                    out.skipped += total - i;
-                    break;
-                }
             }
         }
     }
@@ -909,9 +840,9 @@ fn collect_system_steps<'t, E>(
 /// How many steps a [`DevicePlan`] holds. The watchdog names two clocks and two resets.
 pub const MAXIMUM_DEVICE_STEPS: usize = 4;
 
-/// **A device's own SYS-domain clocks and resets, as its node names them.** Unlike
-/// [`PowerManagementChipBus`] there is no constant fallback: an empty plan means the tree named
-/// nothing usable, and the caller decides what that costs.
+/// **A device's own SYS-domain clocks and resets, as its node names them.** There is no constant
+/// fallback: an empty plan means the tree named nothing usable, and the caller decides what that
+/// costs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct DevicePlan {
@@ -931,25 +862,31 @@ impl DevicePlan {
     }
 
     /// **A device node's `clocks` and `resets`, as SYS-domain steps.** Either property may be
-    /// `None`, and a node naming neither gives an empty plan. Specifiers are classified exactly as
-    /// [`PowerManagementChipBus::from_nodes`] classifies its bus's, so a vendor `clkgen`/`rstgen`
-    /// pair and mainline's `syscrg` both answer; `provider` is the same phandle lookup.
+    /// `None`, and a node naming neither gives an empty plan. A `<phandle id>` pair becomes a step
+    /// only for a known SYS provider (a vendor `clkgen`/`rstgen` pair or mainline's `syscrg`) and an
+    /// id inside [`SYSTEM`]'s bounds (the vendor numbers SYS first, so one bound serves both
+    /// trees); the rest are counted in [`DevicePlan::skipped`]. `provider(phandle, name)` returns
+    /// the property `name` of the node carrying `phandle`, as the caller's device-tree reader finds
+    /// it. An answer is not evidence of a JH7110.
     ///
     /// # Errors
     ///
-    /// Propagates the first error `provider` returns.
+    /// - [`Error::PartialSpecifier`] when a property is not a whole number of eight-byte
+    ///   specifiers.
+    /// - [`Error::ProviderNotOneCell`] when a specifier's provider does not have exactly one
+    ///   `#clock-cells` or `#reset-cells`, which leaves the stride of the rest unknown.
+    /// - [`Error::Lookup`] with the first error `provider` returns.
     pub fn from_specifiers<'t, E>(
-        clocks: Option<&[u8]>,
-        resets: Option<&[u8]>,
+        properties: DeviceProperties<'_>,
         mut provider: impl FnMut(u32, &[u8]) -> Result<Option<&'t [u8]>, E>,
-    ) -> Result<Self, E> {
+    ) -> Result<Self, Error<E>> {
         let mut plan = DevicePlan {
             steps: [Step::EnableClock(0); MAXIMUM_DEVICE_STEPS],
             step_entries: 0,
             skipped: 0,
             truncated: false,
         };
-        let collected = collect_system_steps(clocks, resets, &mut plan.steps, &mut provider)?;
+        let collected = collect_system_steps(properties, &mut plan.steps, &mut provider)?;
         plan.step_entries = collected.step_entries;
         plan.skipped = collected.skipped;
         plan.truncated = collected.truncated;
@@ -957,14 +894,12 @@ impl DevicePlan {
     }
 }
 
-// ===== The direct reset write, and the numbers it needs =====
+// ===== The rate chain of the SYS domain =====
 //
-// On a VisionFive 2 whose firmware cannot reset the board, the bus can be provably up (clocks
-// running, reset released) while OpenSBI's read of the PMIC still fails. The remedy is for the caller
-// to write the AXP15060 itself over a DesignWare I2C master, which needs three numbers the tree and
-// the CRG hold: the controller's base, the PMIC's address, and the I2C input clock that scales
-// every timing count. Everything here is host-testable arithmetic over words the caller reads; the
-// sources are the vendor trees cited in the crate's header.
+// The rate of a clock is its parent's rate over its own divider, back to the 24 MHz oscillator or a
+// phase-locked loop. The functions below follow the chain from `bus_root` to I2C5's input clock
+// and to the SD/MMC card clocks. Everything here is host-testable arithmetic over words the
+// caller reads; the sources are the vendor trees cited in the crate's header.
 
 /// The SYS **syscon** window, `0x1303_0000`: where the phase-locked loop (PLL) control words live, distinct from
 /// [`SYSTEM_BASE_PHYSICAL_ADDRESS`]'s CRG window the clock words live in. Vendor `jh7110-regs.h` at `VF2_v2.10.4`
@@ -1139,139 +1074,6 @@ pub const fn sd_card_divider_for(parent_hertz: u64, want_hertz: u64) -> u32 {
     }
 }
 
-/// `word` with its divider field ([`clock_divider`]'s bits) replaced by `divider`, every other bit
-/// (the enable, the mux) as found.
-#[must_use]
-pub const fn with_divider(word: u32, divider: u32) -> u32 {
-    (word & !0x00ff_ffff) | (divider & 0x00ff_ffff)
-}
-
-/// **The 100 kHz standard-mode programming for a `DesignWare` I2C controller**: counts of the
-/// controller's input clock for the I2C standard mode's minimum serial clock line (SCL) high time (4000 ns) and
-/// minimum SCL low time (4700 ns), stretched so one SCL period is at least 10 microseconds, and a
-/// 300 ns hold on the `SDA` (serial data) line, in input-clock counts. The control word is master mode, restart enable, slave
-/// disable, standard speed.
-///
-/// The limits are the I2C-bus specification's standard-mode figures (the `NXP` specification and
-/// user manual `UM10204`, table of timing characteristics: `tHIGH` 4.0 us, `tLOW` 4.7 us, and the
-/// 300 ns internal `SDA` hold a device must provide to bridge the undefined falling edge of SCL).
-/// The counts treat a phase as lasting at least its count of input-clock periods, which is how the
-/// `DesignWare` databook's `IC_SS_SCL_HCNT` and `IC_SS_SCL_LCNT` registers are described. No
-/// permissively licensed driver that this crate could cite states the equations (OpenBSD's
-/// `dwiic.c` takes the counts from firmware and FreeBSD has no `DesignWare` I2C driver), so they
-/// are derived here from those two sources and from nothing else. The smallest counts the
-/// controller accepts come from Zephyr's driver (\[zephyr-dw-header\]).
-///
-/// [zephyr-dw-header]: https://github.com/zephyrproject-rtos/zephyr/blob/1b3f4f14ad2002beb743dba17b455a1f0c688639/drivers/i2c/i2c_dw.h
-///
-/// 100 kHz rather than a faster mode, because the `AXP15060`'s datasheet timing is met by every
-/// standard-mode controller and the failure this answers was OpenSBI trusting a controller at
-/// reset defaults; slower than the specification floor is safe, faster is not.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct StandardMode {
-    /// The `IC_CON` word: master mode, restart enable, slave disable and standard speed set.
-    #[doc(alias = "IC_CON")]
-    pub control: u32,
-    /// `IC_SS_SCL_HCNT`.
-    #[doc(alias = "IC_SS_SCL_HCNT")]
-    pub high_count: u32,
-    /// `IC_SS_SCL_LCNT`.
-    #[doc(alias = "IC_SS_SCL_LCNT")]
-    pub low_count: u32,
-    /// `IC_SDA_HOLD`, the 300 ns hold in input-clock counts.
-    #[doc(alias = "IC_SDA_HOLD")]
-    pub data_hold: u32,
-}
-
-/// The `IC_CON` word for a standard-speed master, written as one literal so no operator is left
-/// to mutate (the fields do not overlap, so `|` and `^` would give the same word). Bit 0 is
-/// master mode (`IC_CON_MM`), the speed field in bits 2:1 holds `0b01` for standard speed
-/// (`IC_CON_SPD_SS`, bit 1 set), bit 5 is restart enable (`IC_CON_RE`) and bit 6 is slave disable
-/// (`IC_CON_SD`).
-const STANDARD_MODE_CONTROL: u32 = 0b0110_0011;
-/// Standard mode's minimum SCL high time, in nanoseconds.
-const STANDARD_HIGH_NANOSECONDS: u128 = 4_000;
-/// Standard mode's minimum SCL low time, in nanoseconds.
-const STANDARD_LOW_NANOSECONDS: u128 = 4_700;
-/// The smallest `IC_SS_SCL_HCNT` the controller accepts. \[zephyr-dw-header\]'s
-/// `I2C_MIN_SCL_HCNT(spk)` gives the spike suppression length plus 6 (section 2.14.1 of the
-/// databook it cites, for a controller built without `IC_CLK_FREQ_OPTIMIZATION`; one built with it
-/// accepts less). This crate does not program `IC_FS_SPKLEN`, so it takes the length 1, the
-/// shortest that suppresses a spike.
-const MINIMUM_STANDARD_HIGH_COUNT: u32 = 1 + 6;
-/// The smallest `IC_SS_SCL_LCNT` the controller accepts: \[zephyr-dw-header\]'s
-/// `I2C_MIN_SCL_LCNT(spk)`, the spike suppression length plus 8, at the length 1 as
-/// [`MINIMUM_STANDARD_HIGH_COUNT`] takes it.
-const MINIMUM_STANDARD_LOW_COUNT: u32 = 1 + 8;
-/// The `SDA` hold a device provides to bridge SCL's undefined falling edge, in nanoseconds.
-const STANDARD_SDA_HOLD_NANOSECONDS: u128 = 300;
-/// The bus rate this module programs, in hertz.
-const STANDARD_BUS_HERTZ: u128 = 100_000;
-
-/// The smallest count of input-clock periods lasting at least `period_nanoseconds`, never below 1 (zero is
-/// not a count a controller can be programmed with) and never above `u32::MAX`.
-const fn counts(clock_frequency: u64, period_nanoseconds: u128) -> u32 {
-    let ticks = (clock_frequency as u128 * period_nanoseconds).div_ceil(1_000_000_000);
-    // The saturation subtracts the excess instead of comparing, so no boundary is left to
-    // mutate: `ticks` minus whatever lies above `u32::MAX` is `min(ticks, u32::MAX)`.
-    let ticks = ticks - ticks.saturating_sub(u32::MAX as u128);
-    if ticks == 0 { 1 } else { ticks as u32 }
-}
-
-/// The counts for a 100 kHz standard-mode bus. `clock_frequency` is the controller's input clock
-/// in hertz, the databook's `ic_clk`.
-///
-/// The controller spends a few cycles more than the programmed count in each phase (Linux's
-/// `i2c_dw_scl_hcnt` and `i2c_dw_scl_lcnt` account for `HCNT + 3` and `LCNT + 1`), so the bus runs
-/// slightly under 100 kHz, which is the safe direction. The high count is never below 7 and the low
-/// count never below 9, the smallest counts the controller accepts; only an input clock under
-/// 2 MHz reaches either floor, and there the bus runs slower still.
-///
-/// Each phase is rounded up to a whole count, so it never falls short of its specification
-/// minimum: the high count covers 4000 ns and the low count covers 4700 ns. Those two alone make a
-/// bus faster than 100 kHz, so the fill is this crate's choice and as simple as it can be: when the two
-/// minimums add to fewer counts than one 10 microsecond period, the whole shortfall goes to the
-/// low count. A longer low time is always legal (standard mode has no maximum, and a slave may
-/// hold SCL low for longer anyway), and the high count stays at the specification minimum. The
-/// result guarantees that `high_count + low_count` counts never span less than 10 microseconds, so the bus
-/// never runs faster than 100 kHz, and that each phase meets its minimum. Rise and fall times on
-/// the wire only add to the period. An input clock below 100 kHz still yields the floor counts
-/// and cannot reach 100 kHz; a caller that logs the computed input clock makes that case visible
-/// as one.
-#[must_use]
-pub const fn standard_mode_100_kilohertz(clock_frequency: u64) -> StandardMode {
-    // Each count is the larger of the specification's and the controller's minimum, written as the
-    // controller's floor plus whatever the specification's count exceeds it by.
-    let high_count = MINIMUM_STANDARD_HIGH_COUNT
-        + counts(clock_frequency, STANDARD_HIGH_NANOSECONDS)
-            .saturating_sub(MINIMUM_STANDARD_HIGH_COUNT);
-    let minimum_low_count = MINIMUM_STANDARD_LOW_COUNT
-        + counts(clock_frequency, STANDARD_LOW_NANOSECONDS)
-            .saturating_sub(MINIMUM_STANDARD_LOW_COUNT);
-    let period = counts(clock_frequency, 1_000_000_000 / STANDARD_BUS_HERTZ);
-    let shortfall = period.saturating_sub(high_count);
-    // The larger of the two, written as the minimum plus whatever the shortfall exceeds it by.
-    let low_count = minimum_low_count + shortfall.saturating_sub(minimum_low_count);
-    StandardMode {
-        control: STANDARD_MODE_CONTROL,
-        high_count,
-        low_count,
-        data_hold: counts(clock_frequency, STANDARD_SDA_HOLD_NANOSECONDS),
-    }
-}
-
-/// The `AXP15060` PMIC (power management integrated circuit) register OpenSBI's reset and shutdown
-/// both go through, `0x32`, and the bit that resets: bit 6 (bit 7 powers off), as read from a
-/// VisionFive 2 board; the same register and bit are in the OpenSBI source for the board
-/// (`platform/generic/starfive/jh7110.c`, BSD-2-Clause). The caller writes the reset bit alone,
-/// read-modify-write, so the register's other bits keep whatever the PMIC already holds.
-#[doc(alias = "pmic")]
-pub const POWER_MANAGEMENT_CHIP_RESET_REGISTER: u8 = 0x32;
-
-/// The reset bit of [`POWER_MANAGEMENT_CHIP_RESET_REGISTER`].
-#[doc(alias = "pmic")]
-pub const POWER_MANAGEMENT_CHIP_RESET_BIT: u8 = 6;
-
 /// What one `<phandle id>` specifier turned out to be.
 enum Specifier {
     /// A SYS-domain gate or line, in bounds.
@@ -1279,33 +1081,27 @@ enum Specifier {
     /// A well-formed specifier for something else: another provider, or an id past [`SYSTEM`]'s
     /// bounds (the vendor tree's virtual clock 298).
     Foreign,
-    /// A provider without exactly one cell per specifier, or a short tail. The walk takes
-    /// eight-byte strides, so everything from here on in the list is unreadable and skipped: the
-    /// safe direction, since a skipped specifier costs a fallback and a misread one would be a
-    /// store.
-    Unreadable,
 }
 
-/// Classify one specifier; see [`Specifier`].
+/// Classify one specifier; see [`Specifier`]. A provider without exactly one cell is refused: the
+/// walk takes eight-byte strides, so the rest of the list would be misread.
 fn system_step<'t, E>(
-    specifier: &[u8],
+    specifier: &[u8; 8],
     is_clock: bool,
     provider: &mut impl FnMut(u32, &[u8]) -> Result<Option<&'t [u8]>, E>,
-) -> Result<Specifier, E> {
-    let [p0, p1, p2, p3, i0, i1, i2, i3] = *specifier else {
-        return Ok(Specifier::Unreadable);
-    };
-    let phandle = u32::from_be_bytes([p0, p1, p2, p3]);
-    let id = u32::from_be_bytes([i0, i1, i2, i3]);
-    let cells = if is_clock {
-        &b"#clock-cells"[..]
+) -> Result<Specifier, Error<E>> {
+    let (phandle, id) = split_specifier(specifier);
+    let (property, cells) = if is_clock {
+        ("clocks", &b"#clock-cells"[..])
     } else {
-        &b"#reset-cells"[..]
+        ("resets", &b"#reset-cells"[..])
     };
-    if provider(phandle, cells)? != Some(&[0, 0, 0, 1][..]) {
-        return Ok(Specifier::Unreadable);
+    let mut lookup =
+        |name: &[u8]| provider(phandle, name).map_err(|source| Error::Lookup { source });
+    if lookup(cells)? != Some(ONE_CELL) {
+        return Err(Error::ProviderNotOneCell { property, phandle });
     }
-    let Some(compatible) = provider(phandle, b"compatible")? else {
+    let Some(compatible) = lookup(b"compatible")? else {
         return Ok(Specifier::Foreign);
     };
     let known = [
@@ -1328,17 +1124,54 @@ fn system_step<'t, E>(
 }
 
 impl Domain {
+    /// **A domain**, from the byte offsets of its first reset-assert word and its first
+    /// reset-status word, and how many resets and clocks it has.
+    #[must_use]
+    pub const fn new(reset_assert: u32, reset_status: u32, resets: u32, clocks: u32) -> Self {
+        Domain {
+            reset_assert,
+            reset_status,
+            resets,
+            clocks,
+        }
+    }
+
+    /// Byte offset from the base of the first reset-assert word.
+    #[must_use]
+    pub const fn reset_assert(&self) -> u32 {
+        self.reset_assert
+    }
+
+    /// Byte offset from the base of the first reset-status word.
+    #[must_use]
+    pub const fn reset_status(&self) -> u32 {
+        self.reset_status
+    }
+
+    /// How many resets this domain has. Bounds [`Domain::reset_bit`], so an out-of-range id
+    /// cannot become a write to whatever word the arithmetic lands on.
+    #[must_use]
+    pub const fn resets(&self) -> u32 {
+        self.resets
+    }
+
+    /// How many clocks this domain has, bounding [`Domain::clock_offset`] for the same reason.
+    #[must_use]
+    pub const fn clocks(&self) -> u32 {
+        self.clocks
+    }
+
     /// The byte offset of `index`'s clock word, or `None` if this domain has no such clock.
     ///
     /// One 32-bit word per clock, in index order, from \[mainline-clk\]: `priv->base + 4 *
     /// clk->idx`. The `Option` is the bound: a caller holding an identifier from the wrong domain
     /// gets nothing rather than a plausible-looking offset into somebody else's register.
     #[must_use]
-    pub const fn clock_offset(&self, index: u32) -> Option<u64> {
+    pub const fn clock_offset(&self, index: u32) -> Option<u32> {
         if index >= self.clocks {
             return None;
         }
-        Some(4 * index as u64)
+        Some(4 * index)
     }
 
     /// Where reset `id` is written and watched, or `None` if this domain has no such reset.
@@ -1352,7 +1185,7 @@ impl Domain {
         if id >= self.resets {
             return None;
         }
-        let word = (id / 32) as u64 * 4;
+        let word = (id / 32) * 4;
         Some(ResetBit {
             assert_offset: self.reset_assert + word,
             status_offset: self.reset_status + word,
@@ -1372,110 +1205,6 @@ impl Domain {
 #[must_use]
 pub const fn is_deasserted(status_word: u32, mask: u32) -> bool {
     status_word & mask != 0
-}
-
-/// **Is this clock running?** Given the clock's own word.
-#[must_use]
-pub const fn is_clock_enabled(clock_word: u32) -> bool {
-    clock_word & CLOCK_ENABLE != 0
-}
-
-/// How many `EnableClock` steps a report keeps words for. Two is what the TRNG needs; four is
-/// slack for the next device, and a plan with more simply stops recording rather than growing the
-/// report, which is what [`BringUpReport::truncated`] says out loud.
-pub const MAXIMUM_RECORDED_CLOCKS: usize = 4;
-
-/// What the hardware said, in enough detail that a log of it is diagnosable without a second trip
-/// to the machine.
-///
-/// **The `before` words are the load-bearing ones.** If the clocks read back already enabled and
-/// the reset already released, then a gated clock or a held reset was not the cause, and an
-/// all-zero TRNG register window has some other one. That is the outcome a first
-/// bring-up most needs to be able to tell apart, and only a before-and-after can tell it.
-#[derive(Clone, Copy, Debug, Default)]
-#[non_exhaustive]
-pub struct BringUpReport {
-    /// Each `EnableClock` step's word as it read *before* anything was written, in plan order.
-    pub clock_before: [u32; MAXIMUM_RECORDED_CLOCKS],
-    /// The same words read back *after* the enable bit was stored.
-    pub clock_after: [u32; MAXIMUM_RECORDED_CLOCKS],
-    /// How many entries of the two arrays above are meaningful.
-    pub clocks: usize,
-    /// True when the plan had more clock steps than [`MAXIMUM_RECORDED_CLOCKS`]. They were still
-    /// performed; only the recording stopped.
-    pub truncated: bool,
-    /// The reset-assert word as it read *before* the plan's last `DeassertReset` step wrote it.
-    /// Zero when the plan had none, which [`BringUpReport::had_reset`] distinguishes from a real zero.
-    pub reset_assert_before: u32,
-    /// The same word read back after the step's bit was cleared.
-    pub reset_assert_after: u32,
-    /// The status word as the poll last saw it. A set bit means out of reset; see
-    /// [`is_deasserted`], whose doc records why that sense is the opposite of what the name
-    /// suggests.
-    pub reset_status_after: u32,
-    /// True when the plan contained a `DeassertReset` at all, so a reader can tell "no reset in
-    /// this plan" from "a reset whose registers all read zero".
-    pub had_reset: bool,
-    /// True when the status word said the line was out of reset before the poll gave up.
-    pub released: bool,
-    /// How many status reads the deassert took. A count equal to the caller's poll limit means the
-    /// line never came out.
-    pub polls: u32,
-    /// Steps whose identifier this domain rejected, which would mean the plan and the domain
-    /// disagree: a programming error, not a hardware condition. Nonzero here invalidates the rest.
-    pub rejected: usize,
-    /// How many `DeassertReset` steps the plan took. The fields above describe the last of them;
-    /// this and [`BringUpReport::resets_released`] cover a plan with more than one (`gmac0`'s
-    /// has two).
-    pub resets: u32,
-    /// How many of those read as released before the poll gave up.
-    pub resets_released: u32,
-    /// The last `SelectParent` step's clock word before it was written, and
-    /// [`BringUpReport::select_parent_after`] the word read back. Both zero when the plan had none, which
-    /// [`BringUpReport::had_select_parent`] distinguishes.
-    pub select_parent_before: u32,
-    /// See [`BringUpReport::select_parent_before`].
-    pub select_parent_after: u32,
-    /// True when the plan contained a `SelectParent`.
-    pub had_select_parent: bool,
-}
-
-impl BringUpReport {
-    /// **Did every reset step read as released?** True for a plan with none.
-    #[must_use]
-    pub fn all_resets_are_released(&self) -> bool {
-        self.resets_released == self.resets
-    }
-
-    /// **Did every clock this plan named read its enable bit back?** A clock that does not is a
-    /// window with nothing behind it, or a base address that is not this controller.
-    #[must_use]
-    pub fn has_clocks_running(&self) -> bool {
-        self.clocks > 0
-            && self.clock_after[..self.clocks]
-                .iter()
-                .all(|&w| is_clock_enabled(w))
-    }
-
-    /// **Was the device already up before this ran?** True when every recorded clock was enabled
-    /// and, if the plan had a reset, the plan's last reset was already released. A plan with two
-    /// resets is judged by the last alone; [`BringUpReport::all_resets_are_released`] counts them
-    /// all. See the type's own doc for why this is the question a first bring-up asks first.
-    #[must_use]
-    pub fn was_already_up(&self) -> bool {
-        let clocks = self.clocks > 0
-            && self.clock_before[..self.clocks]
-                .iter()
-                .all(|&w| is_clock_enabled(w));
-        clocks && (!self.had_reset || self.reset_assert_before & self.reset_mask() == 0)
-    }
-
-    /// The bit the reset step used, recoverable from the two assert words. Zero when there was no
-    /// reset step or when the bit was already clear, which is why `was_already_up` reads the
-    /// before-word rather than trusting this alone.
-    const fn reset_mask(&self) -> u32 {
-        self.reset_assert_before ^ self.reset_assert_after
-    }
 }
 
 /// Where a domain's registers are, as a caller concluded from a tree or from [`RegisterWindow::fallback`].
@@ -1534,6 +1263,7 @@ const VENDOR_RESET_GENERATOR_SYSTEM_NAME: &[u8] = b"syscrg";
 /// One way a device tree names a domain's window: a node's `compatible`, and the `reg-names`
 /// entry that selects the window when the node carries several.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct WindowSpelling {
     /// The node's `compatible` string.
     pub compatible: &'static [u8],
@@ -1553,9 +1283,10 @@ pub const MAXIMUM_REGISTER_ENTRIES: usize = 5;
 /// two vendor nodes carry several windows and are indexed by `reg-names`, not position. An answer
 /// is not evidence that the machine is a JH7110.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct RegisterWindow {
     /// The spellings to try, in order.
-    pub spellings: [WindowSpelling; 3],
+    pub spellings: &'static [WindowSpelling],
     /// The window's base in both published trees.
     pub base_physical_address: u64,
     /// The window's size in both published trees.
@@ -1578,7 +1309,7 @@ impl RegisterWindow {
 /// **The STG window**, where the TRNG's clocks and reset live.
 #[doc(alias = "stg", alias = "STG_WINDOW")]
 pub const SYSTEM_TOP_GROUP_WINDOW: RegisterWindow = RegisterWindow {
-    spellings: [
+    spellings: &[
         WindowSpelling {
             compatible: COMPATIBLE_SYSTEM_TOP_GROUP_CLOCK_AND_RESET_GENERATOR,
             window: None,
@@ -1599,7 +1330,7 @@ pub const SYSTEM_TOP_GROUP_WINDOW: RegisterWindow = RegisterWindow {
 /// **The always-on window**, where `gmac0`'s bus clocks, transmit clock and resets live.
 #[doc(alias = "aon", alias = "AON_WINDOW")]
 pub const ALWAYS_ON_WINDOW: RegisterWindow = RegisterWindow {
-    spellings: [
+    spellings: &[
         WindowSpelling {
             compatible: COMPATIBLE_ALWAYS_ON_CLOCK_AND_RESET_GENERATOR,
             window: None,
@@ -1620,7 +1351,7 @@ pub const ALWAYS_ON_WINDOW: RegisterWindow = RegisterWindow {
 /// **The SYS window**, where I2C5's clock and reset live.
 #[doc(alias = "sys", alias = "SYS_WINDOW")]
 pub const SYSTEM_WINDOW: RegisterWindow = RegisterWindow {
-    spellings: [
+    spellings: &[
         WindowSpelling {
             compatible: COMPATIBLE_SYSTEM_CLOCK_AND_RESET_GENERATOR,
             window: None,
@@ -1638,33 +1369,55 @@ pub const SYSTEM_WINDOW: RegisterWindow = RegisterWindow {
     size_bytes: SYSTEM_SIZE_BYTES,
 };
 
+/// **One entry of a node's `reg`**: where a register window starts and how long it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PhysicalRegion {
+    /// Physical base of the window.
+    pub base_physical_address: u64,
+    /// Its size in bytes.
+    pub size_bytes: u64,
+}
+
 impl WindowLocation {
-    /// **One spelling's answer**, from the matched node's `reg` entries as `(base, size)` pairs
-    /// and, for a spelling with a [`WindowSpelling::window`], its `reg-names`. `None` when the node
-    /// has no `reg`, or when a multi-window node's `reg-names` is absent, lacks the entry, or
-    /// names one past the end of `reg`: picking a window by position because one tree happened
-    /// to put it there is a fact nobody wrote down, and [`RegisterWindow::fallback`] is the honest answer
-    /// instead.
-    #[must_use]
+    /// **One spelling's answer**, from the matched node's `reg` entries and, for a spelling with a
+    /// [`WindowSpelling::window`], its `reg-names`.
+    ///
+    /// # Errors
+    ///
+    /// Picking a window by position because one tree happened to put it there is a fact nobody
+    /// wrote down, so each of these is refused, and [`RegisterWindow::fallback`] is the honest
+    /// answer instead:
+    ///
+    /// - [`Error::NoRegisterEntries`] when the node has no `reg` entry.
+    /// - [`Error::RegisterNamesAbsent`] when a multi-window spelling's node has no `reg-names`.
+    /// - [`Error::RegisterNameNotFound`] when its `reg-names` lacks the entry.
+    /// - [`Error::RegisterNamePastEntries`] when its `reg-names` names one past the end of `reg`.
     pub fn from_regions(
         spelling: &WindowSpelling,
-        regions: &[(u64, u64)],
+        regions: &[PhysicalRegion],
         register_names: Option<&[u8]>,
-    ) -> Option<WindowLocation> {
+    ) -> Result<WindowLocation, Error> {
         if regions.is_empty() {
-            return None;
+            return Err(Error::NoRegisterEntries);
         }
         let index = match spelling.window {
             None => 0,
-            Some(want) => match register_names.and_then(|bytes| name_index(bytes, want)) {
-                Some(i) if i < regions.len() => i,
-                _ => return None,
-            },
+            Some(want) => {
+                let names = register_names.ok_or(Error::RegisterNamesAbsent)?;
+                let index = name_index(names, want).ok_or(Error::RegisterNameNotFound)?;
+                if index >= regions.len() {
+                    return Err(Error::RegisterNamePastEntries {
+                        index,
+                        entries: regions.len(),
+                    });
+                }
+                index
+            }
         };
-        let (base_physical_address, size_bytes) = regions[index];
-        Some(WindowLocation {
-            base_physical_address,
-            size_bytes,
+        let region = regions[index];
+        Ok(WindowLocation {
+            base_physical_address: region.base_physical_address,
+            size_bytes: region.size_bytes,
             from_tree: true,
             compatible: Some(spelling.compatible),
         })

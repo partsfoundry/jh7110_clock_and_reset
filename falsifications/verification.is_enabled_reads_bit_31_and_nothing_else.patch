@@ -1,0 +1,18 @@
+Falsifies `jh7110_clock_and_reset::verification::is_enabled_reads_bit_31_and_nothing_else`.
+
+The defect: the test reads bit 30, a multiplexer bit, instead of the enable bit.
+
+Expected to fail: the harness's first assertion, equality with the top bit of the word.
+
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -142,7 +142,7 @@
+     /// **Is this clock running?** True when [`CLOCK_ENABLE`] is set.
+     #[must_use]
+     pub const fn is_enabled(self) -> bool {
+-        self.0 & CLOCK_ENABLE != 0
++        self.0 & (CLOCK_ENABLE >> 1) != 0
+     }
+ 
+     /// The divider field, bits 23:0. A caller can print it beside the enable bit, so the card

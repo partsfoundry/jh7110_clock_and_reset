@@ -8,12 +8,12 @@ Expected to fail: the harness's `assert!(ungates_before_releasing(device.plan(),
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -883,7 +883,7 @@
+@@ -822,7 +822,7 @@
          skipped: 0,
          truncated: false,
      };
 -    for (list, is_clock) in [(clocks, true), (resets, false)] {
 +    for (list, is_clock) in [(resets, false), (clocks, true)] {
-         let Some(list) = list else { continue };
-         let specifiers = list.chunks(8);
-         let total = specifiers.len();
+         for specifier in list {
+             match system_step(specifier, is_clock, provider)? {
+                 Specifier::Step(step) if out.step_entries < steps.len() => {
