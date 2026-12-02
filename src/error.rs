@@ -35,8 +35,8 @@ pub enum Error<E = Infallible> {
         /// The lookup's own error.
         source: E,
     },
-    /// A property's length is not a whole number of eight-byte `<phandle id>` specifiers, so its
-    /// last specifier is cut short.
+    /// A property ends inside a specifier: what is left is shorter than a phandle and the cells
+    /// its provider declares, so its last specifier is cut short.
     #[non_exhaustive]
     PartialSpecifier {
         /// The property's name in the tree, such as `"clocks"`.
@@ -44,9 +44,9 @@ pub enum Error<E = Infallible> {
         /// The property's length.
         length_bytes: usize,
     },
-    /// A specifier's provider does not have exactly one cell (its `#clock-cells` or
-    /// `#reset-cells` is absent or another number), so the stride of the rest of the list is
-    /// unknown.
+    /// A specifier's provider does not have exactly one cell where this crate needs one: a JH7110
+    /// provider in `clocks` or `resets` declaring another number, or any provider in an
+    /// assigned-clocks list declaring another number or none.
     #[non_exhaustive]
     ProviderNotOneCell {
         /// The property's name in the tree.

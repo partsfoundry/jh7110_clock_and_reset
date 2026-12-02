@@ -57,7 +57,7 @@ domain as a type parameter instead.
 
 ## What is proven
 
-Twelve Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch under
+Thirteen Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch under
 `falsifications/` that makes it fail at its own assertion:
 
 - `ClockWord::with_parent` changes only the clock parent field and `ClockWord::with_divider` only
@@ -67,15 +67,19 @@ Twelve Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsificatio
   counts. Otherwise they answer a word-aligned offset inside the domain, a reset mask of exactly one
   bit, and assert and status words the same distance from their first words.
 - Every fixed plan holds only ids in its domain, enables every clock before it releases any reset,
-  and picks a clock's parent before enabling that clock. The fixed plans are the TRNG's, the
-  Ethernet controller's (with and without its transmit parent step), the PMIC bus's, both SD/MMC
-  slots' and the PCI (Peripheral Component Interconnect) Express ports'.
+  and picks a clock's parent before enabling that clock. The fixed plans are the TRNG's, the PMIC
+  bus's, both SD/MMC slots' and the PCI (Peripheral Component Interconnect) Express ports'.
+- The Ethernet controller's plan, in the order `Gmac0BringUp::steps` exports, takes its three SYS
+  clocks first and its always-on steps after. It holds to the same rules in each domain, with no
+  transmit parent and with either of the two.
 - A transmit parent read from a tree's `assigned-clocks` and `assigned-clock-parents` selects one of
-  the Ethernet transmit clock's two inputs and no other clock. Placed in `Gmac0BringUp`, it picks
-  the parent while the clock is still off.
-- `DeviceSpecifiers` over a SYS controller's specifiers yields only steps with in-bounds ids or
-  specifiers it makes no step of, every clock ahead of every reset, nothing after an error, and
-  `validate` answers the first error the walk yields.
+  the Ethernet transmit clock's two inputs and no other clock. Placed in `Gmac0BringUp`, it keeps
+  that plan's order and picks the parent while the clock is still off.
+- `DeviceSpecifiers` over a SYS controller's specifiers, of any length up to three, yields only
+  steps with in-bounds ids or specifiers it makes no step of, and every clock ahead of every reset.
+  Whole properties yield one item per specifier. A property cut short yields its whole specifiers,
+  then one error, then nothing. The host tests, not Kani, check that `validate` answers that
+  same error: its loop over a symbolic length ran past the queue's time limit.
 - The walk refuses a `clocks` property that is not a whole number of specifiers, naming its
   length, and a JH7110 provider whose `#clock-cells` is unreadable or anything but one cell,
   naming its phandle.
@@ -115,11 +119,21 @@ three domains in one list, and the walk splits them. It refuses a property that 
 specifiers, and a JH7110 provider of other than one cell. Nobody could read the rest of that list,
 so after an error it yields nothing.
 
+A step read from a tree is what the node names, not a known gate. Every number inside a domain's
+counts becomes an enable or a release, whether or not its word has a gate. The upstream `gmac0`
+node names `JH7110_AONCLK_GMAC0_TX_INV` (6), whose word has no gate. It names neither the transmit
+gate (5) nor the parent of `gtxc` (108). OpenBSD's `stfclock_enable_jh7110_aon` turns 6 into 5 and
+passes over every number that is not a gate it knows ([`stfclock.c`][openbsd-stfclock]). For
+`gmac0`, walk `Gmac0BringUp` instead of the node.
+
 Validate first, then walk and act: `validate()` walks a clone to the end and answers the first
 error, so a malformed fifth specifier is refused before the first four have touched a register.
-The walk copies nothing and has no capacity, so a node with nine steps (a PCI Express port) is
-read whole. OpenBSD acts during its walk, in `clock_enable_idx` and `reset_assert_idx` of
-[`ofw_clock.c`][openbsd-ofw-clock]. Here the crate only reads. The driver touches the registers.
+The pattern assumes the lookup answers the same on both walks. The walk copies nothing and has no
+capacity, so a node with nine steps (a PCI Express port) is read whole. OpenBSD acts during its
+walk: `clock_enable_all` and `reset_deassert_all` pass index -1 to `clock_enable_idx` and
+`reset_deassert_idx` of [`ofw_clock.c`][openbsd-ofw-clock], which act on each entry as they read
+it. OpenBSD also reads an absent `#clock-cells` as zero cells, where this walk refuses it. Here
+the crate only reads. The driver touches the registers.
 
 ## Build, test and prove
 

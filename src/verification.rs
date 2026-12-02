@@ -40,43 +40,33 @@ fn ungates_before_releasing<D>(plan: &[Step<D>], domain: &Domain<D>) -> bool {
     true
 }
 
-/// `gmac0`'s plan split by domain, each half in field order: the three SYS clocks, then the
-/// always-on steps with the transmit parent first when there is one. The second value is how many
-/// always-on steps there are.
-fn gmac0_halves(plan: &Gmac0BringUp) -> ([Step<System>; 3], [Step<AlwaysOn>; 6], usize) {
-    let system = [
-        plan.enable_gigabit_transmit_source,
-        plan.enable_gigabit_transmit,
-        plan.enable_precision_time_protocol,
-    ];
-    let rest = [
-        plan.enable_advanced_extensible_interface,
-        plan.enable_advanced_high_performance_bus,
-        plan.enable_transmit,
-        plan.release_advanced_extensible_interface,
-        plan.release_advanced_high_performance_bus,
-    ];
-    let mut always_on = [rest[0]; 6];
-    let mut length = 0;
-    if let Some(parent) = plan.select_transmit_parent {
-        always_on[0] = parent;
-        length = 1;
-    }
-    let mut i = 0;
-    while i < rest.len() {
-        always_on[length] = rest[i];
-        length += 1;
-        i += 1;
-    }
-    (system, always_on, length)
-}
-
-/// True when `gmac0`'s plan, with whatever transmit parent it holds, keeps each domain's half in
-/// bounds and in order.
-fn ungates_gmac0_before_releasing(plan: &Gmac0BringUp) -> bool {
-    let (system, always_on, length) = gmac0_halves(plan);
-    ungates_before_releasing(&system, &SYSTEM)
-        && ungates_before_releasing(&always_on[..length], &ALWAYS_ON)
+/// True when `gmac0`'s plan, as [`Gmac0BringUp::steps`] orders it, takes its three SYS steps
+/// first and its always-on steps after, with the transmit parent first among them when there is
+/// one, and each domain's half holds only its own ids, ungates before it releases, and picks a
+/// parent before it enables that clock. The halves are fixed arrays matched by position: a half
+/// built with a running length cost the solver minutes where these cost seconds.
+fn is_gmac0_in_order(plan: &Gmac0BringUp) -> bool {
+    use Gmac0Step::{AlwaysOn as On, System as Sys};
+    let [
+        Some(Sys(a)),
+        Some(Sys(b)),
+        Some(Sys(c)),
+        parent,
+        Some(On(d)),
+        Some(On(e)),
+        Some(On(f)),
+        Some(On(g)),
+        Some(On(h)),
+    ] = plan.steps()
+    else {
+        return false;
+    };
+    let always_on = match parent {
+        None => ungates_before_releasing(&[d, e, f, g, h], &ALWAYS_ON),
+        Some(On(p)) => ungates_before_releasing(&[p, d, e, f, g, h], &ALWAYS_ON),
+        Some(Sys(_)) => false,
+    };
+    always_on && ungates_before_releasing(&[a, b, c], &SYSTEM)
 }
 
 /// The phandle lookup a caller supplies, modeled as a SYS controller with one cell. Every
@@ -219,11 +209,10 @@ fn reset_line_is_an_own_bit<D>(domain: &Domain<D>) {
 }
 
 /// Falsification: replayable `falsifications/verification.every_fixed_plan_ungates_its_clocks_before_releasing_a_reset.patch`
-/// **Every fixed plan ungates its clocks before it releases a reset**: the TRNG's, the Ethernet
-/// controller's (both domains' steps, with and without the v1.3B transmit parent), the PMIC
+/// **Every fixed plan ungates its clocks before it releases a reset**: the TRNG's, the PMIC
 /// bus's, both SD/MMC slots' and the PCI Express ports' plans hold only ids inside their own
 /// domain, put every clock step ahead of every reset release, and choose a clock's parent before
-/// enabling that clock.
+/// enabling that clock. The Ethernet controller's two-domain plan has a harness of its own below.
 #[kani::proof]
 #[kani::unwind(10)]
 fn every_fixed_plan_ungates_its_clocks_before_releasing_a_reset() {
@@ -231,11 +220,6 @@ fn every_fixed_plan_ungates_its_clocks_before_releasing_a_reset() {
         ENTROPY_BRING_UP.steps(),
         &SYSTEM_TOP_GROUP
     ));
-    assert!(ungates_gmac0_before_releasing(&GMAC0_BRING_UP));
-    let mut with_parent = GMAC0_BRING_UP;
-    with_parent.select_transmit_parent =
-        Some(GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX);
-    assert!(ungates_gmac0_before_releasing(&with_parent));
     assert!(ungates_before_releasing(
         POWER_MANAGEMENT_CHIP_BUS_BRING_UP.steps(),
         &SYSTEM
@@ -254,6 +238,27 @@ fn every_fixed_plan_ungates_its_clocks_before_releasing_a_reset() {
         PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP[1].steps(),
         &SYSTEM_TOP_GROUP
     ));
+}
+
+/// Falsification: replayable `falsifications/verification.gmac0_takes_its_system_clocks_first_and_ungates_before_releasing.patch`
+/// **`gmac0`'s plan takes its SYS clocks first and ungates before it releases**: in the order
+/// [`Gmac0BringUp::steps`] exports, with no transmit parent and with each of the two the mux
+/// takes, the three SYS clocks come first, then the always-on steps with the parent ahead of
+/// them, every id is inside its own domain, every clock comes before either reset, and the parent
+/// is chosen before its clock is enabled.
+#[kani::proof]
+#[kani::unwind(10)]
+fn gmac0_takes_its_system_clocks_first_and_ungates_before_releasing() {
+    let mut plan = GMAC0_BRING_UP;
+    assert!(is_gmac0_in_order(&plan));
+    plan.select_transmit_parent =
+        Some(GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX);
+    assert!(is_gmac0_in_order(&plan));
+    plan.select_transmit_parent = Some(Step::SelectParent {
+        clock: ALWAYS_ON_CLOCK_GMAC0_TRANSMIT,
+        parent: ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_GIGABIT_TRANSMIT,
+    });
+    assert!(is_gmac0_in_order(&plan));
 }
 
 /// Falsification: replayable `falsifications/verification.a_transmit_parent_from_the_tree_is_one_of_the_clocks_two_inputs.patch`
@@ -309,44 +314,48 @@ fn transmit_parent_is_an_input(clock_phandle: u32, clock: u32, parent_phandle: u
         };
         assert_eq!(clock, ALWAYS_ON_CLOCK_GMAC0_TRANSMIT);
         assert!(parent <= 1);
-        // The always-on half of `gmac0`'s plan with this parent first, as a fixed array: the
-        // solver takes ten seconds over it and four minutes over the half `gmac0_halves` builds
-        // with a running length. The SYS half does not depend on the parent, and
-        // `every_fixed_plan_ungates_its_clocks_before_releasing_a_reset` checks it.
-        let plan = GMAC0_BRING_UP;
-        let always_on = [
-            step,
-            plan.enable_advanced_extensible_interface,
-            plan.enable_advanced_high_performance_bus,
-            plan.enable_transmit,
-            plan.release_advanced_extensible_interface,
-            plan.release_advanced_high_performance_bus,
-        ];
-        assert!(ungates_before_releasing(&always_on, &ALWAYS_ON));
+        let mut plan = GMAC0_BRING_UP;
+        plan.select_transmit_parent = Some(step);
+        assert!(is_gmac0_in_order(&plan));
     }
 }
 
 /// Falsification: replayable `falsifications/verification.specifiers_from_a_system_controller_are_steps_inside_its_domain.patch`
-/// **The specifiers a SYS controller answers are steps inside its domain, clocks first**: for two
-/// clock specifiers and one reset specifier of any bytes, every item is a SYS step whose id is in
-/// the domain's bounds (an enable for a clock, a release for a reset) or a specifier this crate
-/// makes no step of, every clock comes ahead of every reset, nothing follows an error, and
-/// `validate` answers the first error the walk yields, or none.
+/// **The specifiers a SYS controller answers are steps inside its domain, clocks first**: for a
+/// `clocks` property of up to two specifiers and a `resets` property of up to one, of any length
+/// and any bytes, every item is a SYS step whose id is in the domain's bounds (an enable for a
+/// clock, a release for a reset) or a specifier this crate makes no step of, and every clock comes
+/// ahead of every reset. Whole properties yield exactly one item per specifier and no error. A
+/// property that is not whole specifiers yields its whole specifiers, then one error, then
+/// nothing. Host tests check that `validate` answers that same first error: unrolling its loop over
+/// a symbolic length took ten minutes here, too long for the queue.
 #[kani::proof]
 #[kani::unwind(24)]
 fn specifiers_from_a_system_controller_are_steps_inside_its_domain() {
     let clocks: [u8; 16] = kani::any();
     let resets: [u8; 8] = kani::any();
+    let clocks_length: usize = kani::any();
+    let resets_length: usize = kani::any();
+    kani::assume(clocks_length <= 16 && resets_length <= 8);
     let properties = DeviceProperties {
-        clocks: Some(&clocks[..]),
-        resets: Some(&resets[..]),
+        clocks: Some(&clocks[..clocks_length]),
+        resets: Some(&resets[..resets_length]),
     };
     let specifiers = DeviceSpecifiers::new(properties, system_provider);
-    let validated = specifiers.validate();
+    // Three items bound every walk here, so four fixed calls see its end without a loop over a
+    // property of symbolic length.
+    let mut walk = specifiers;
+    let walked = [walk.next(), walk.next(), walk.next(), walk.next()];
     let mut first_error = None;
     let mut released = false;
+    let mut ended = false;
     let mut items = 0;
-    for item in specifiers {
+    for item in walked {
+        let Some(item) = item else {
+            ended = true;
+            continue;
+        };
+        assert!(!ended, "the walk stays ended");
         assert!(first_error.is_none(), "nothing follows an error");
         items += 1;
         match item {
@@ -363,8 +372,34 @@ fn specifiers_from_a_system_controller_are_steps_inside_its_domain() {
             Err(error) => first_error = Some(error),
         }
     }
-    assert!(items <= 3);
-    assert_eq!(validated, first_error.map_or(Ok(()), Err));
+    assert!(ended, "the walk ends");
+    let whole_clocks = clocks_length / 8;
+    if !clocks_length.is_multiple_of(8) {
+        assert_eq!(items, whole_clocks + 1);
+        assert_eq!(
+            first_error,
+            Some(Error::PartialSpecifier {
+                property: "clocks",
+                length_bytes: clocks_length,
+            })
+        );
+    } else if !resets_length.is_multiple_of(8) {
+        assert_eq!(items, whole_clocks + 1);
+        assert_eq!(
+            first_error,
+            Some(Error::PartialSpecifier {
+                property: "resets",
+                length_bytes: resets_length,
+            })
+        );
+    } else {
+        assert_eq!(items, whole_clocks + resets_length / 8);
+        assert_eq!(first_error, None);
+    }
+    kani::cover!(
+        first_error.is_some() && items > 1,
+        "an error after a whole specifier"
+    );
 }
 
 /// The first error of a walk's first three items. Three bound every walk the refusal harnesses

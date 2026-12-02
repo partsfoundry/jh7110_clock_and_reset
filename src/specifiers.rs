@@ -8,9 +8,11 @@ use crate::*;
 /// be swapped without the swap showing.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct DeviceProperties<'a> {
-    /// The node's `clocks`, a list of eight-byte `<phandle id>` specifiers.
+    /// The node's `clocks`: specifiers of a phandle and as many cells as its provider's
+    /// `#clock-cells` says.
     pub clocks: Option<&'a [u8]>,
-    /// The node's `resets`, a list of eight-byte `<phandle id>` specifiers.
+    /// The node's `resets`: specifiers of a phandle and as many cells as its provider's
+    /// `#reset-cells` says.
     pub resets: Option<&'a [u8]>,
 }
 
@@ -149,19 +151,25 @@ fn numbering(compatible: &[u8], is_clock: bool) -> Option<Option<DescribedDomain
 /// passed over unseen. A malformed specifier is an [`Error`], and the iterator ends after it,
 /// since the rest of the property can no longer be read in step.
 ///
+/// **A step is what the node names, not a known gate.** Every number inside a domain's counts is
+/// an enable or a release, whether or not its word has a gate. The upstream `gmac0` node names the
+/// gateless inverter `JH7110_AONCLK_GMAC0_TX_INV` (6), and neither the transmit gate (5) nor the
+/// parent of `gtxc` (108); OpenBSD's `stfclock` turns 6 into 5 and passes over every number that
+/// is not a gate it knows (\[openbsd-stfclock\]). For `gmac0`, walk [`Gmac0BringUp`] instead.
+///
 /// The known providers are the upstream tree's three controllers (`syscrg`, `stgcrg`, `aoncrg`)
 /// and the vendor U-Boot's `clkgen` and `rstgen` nodes, whose one numbering is split by domain
 /// here. `provider(phandle, name)` returns the property `name` of the node carrying `phandle`, as
 /// the caller's device-tree reader finds it. An answer is not evidence of a JH7110.
 ///
-/// **Validate first, then walk and act.** The iterator is `Clone`, and
-/// [`DeviceSpecifiers::validate`] walks a clone to the end, so a caller learns of a malformed
-/// fifth specifier before it has enabled the first four clocks.
+/// **Validate first, then walk and act.** [`DeviceSpecifiers::validate`] walks a clone to the end,
+/// so a caller learns of a malformed fifth specifier before it has enabled the first four clocks.
+/// The pattern assumes `provider` answers the same on both walks.
 ///
-/// OpenBSD acts during the walk: `clock_enable_idx` and `reset_assert_idx` read the node's
-/// `clocks` and `resets` and call the provider's driver for each entry as they go
-/// (\[openbsd-ofw-clock\]). Here the crate only reads, and the caller's driver is the one that
-/// touches registers, after the whole node has read clean.
+/// OpenBSD acts during the walk: `clock_enable_all` and `reset_deassert_all` pass index -1 to
+/// `clock_enable_idx` and `reset_deassert_idx`, which call the provider's driver for each entry as
+/// they read it, and read an absent `#clock-cells` as zero cells (\[openbsd-ofw-clock\]). Here
+/// the crate refuses an absent count, only reads, and leaves the registers to the caller's driver.
 #[derive(Clone)]
 pub struct DeviceSpecifiers<'a, P> {
     clocks: &'a [u8],
@@ -321,6 +329,17 @@ where
 {
     type Item = Result<DeviceSpecifier<'a>, Error<E>>;
 
+    /// At least one item while either property has bytes left, and at most one per four bytes
+    /// left, since a specifier is a phandle at least and an error ends the walk; none once it has
+    /// ended.
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        if self.failed {
+            return (0, Some(0));
+        }
+        let left = self.clocks.len() + self.resets.len();
+        (usize::from(left != 0), Some(left.div_ceil(4)))
+    }
+
     /// The next specifier, from `clocks` and then from `resets`.
     ///
     /// # Errors
@@ -348,4 +367,9 @@ where
         self.failed = item.is_err();
         Some(item)
     }
+}
+
+impl<'t, E, P> core::iter::FusedIterator for DeviceSpecifiers<'_, P> where
+    P: FnMut(u32, &[u8]) -> Result<Option<&'t [u8]>, E>
+{
 }

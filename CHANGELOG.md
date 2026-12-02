@@ -11,18 +11,19 @@ sentence beside it.
   OpenBSD's `stfclock.c` and `ofw_clock.c` pair a provider with an index at run time; here the
   type parameter does it.
 - Breaking: the Ethernet controller's plan is `GMAC0_BRING_UP`, a `Gmac0BringUp` with one typed
-  field per step, its transmit parent among them. It replaces `GMAC0_SYSTEM_BRING_UP` and
+  field per step, its transmit parent among them, and `Gmac0BringUp::steps` gives the nine steps in
+  order, each a `Gmac0Step` tagged with its domain. It replaces `GMAC0_SYSTEM_BRING_UP` and
   `GMAC0_ALWAYS_ON_BRING_UP`.
-- Breaking: `DeviceSpecifiers` replaces `DevicePlan`. It walks a node's specifiers in place with no
-  capacity, yields a typed step or another provider's specifier for each, splits the vendor tree's
-  numbering across the domains, and `validate()` answers the first error before the driver acts on
-  anything. A malformed specifier or an unreadable `#clock-cells` (`Error::ProviderCellsUnreadable`) is
-  an error. OpenBSD's `clock_enable_idx` and `reset_assert_idx` act during the walk; here the
+- Breaking: `DeviceSpecifiers` replaces `DevicePlan` and `DevicePlan::from_specifiers`. It takes a
+  `DeviceProperties`, walks a node's specifiers in place with no capacity, yields a typed step or
+  another provider's specifier for each, and splits the vendor tree's numbering across the
+  domains. `validate()` answers the first error before the driver acts on anything. A malformed
+  specifier, a JH7110 provider of other than one cell, or an unreadable `#clock-cells`
+  (`Error::ProviderCellsUnreadable`) is an error; before, the walk skipped the rest of the list.
+  OpenBSD's `clock_enable_all` and `reset_deassert_all` act on each entry during the walk; here the
   driver acts.
 - Breaking: `inter_integrated_circuit_5_clock_frequency` is `inter_integrated_circuit_5_clock_hertz`.
 - Breaking: each refusal is an `Error` with `Display` and `core::error::Error`.
-  `DevicePlan::from_specifiers` takes a `DeviceProperties` and refuses a property that is not whole
-  specifiers or a provider of other than one cell; before, it skipped the rest of the list.
   `WindowLocation::from_regions` takes `PhysicalRegion`s and names why it refused;
   `gmac0_transmit_parent` answers `Option<Step>` or an `Error` that names the defect.
 - Breaking: a clock word is a `ClockWord`, whose `with_parent` and `with_divider` refuse a value

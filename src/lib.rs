@@ -99,7 +99,7 @@ pub enum AlwaysOn {}
 /// domain's [`Domain::clock_offset`], and a clock cannot stand where a reset belongs.
 ///
 /// OpenBSD names a clock by its provider and an index, checked when the driver runs:
-/// `clock_enable_idx` finds the provider by phandle and calls its `ce_enable` with the index
+/// `clock_enable_cells` finds the provider by phandle and calls its `cd_enable` with the index
 /// (\[openbsd-ofw-clock\]), and `stfclock` switches on the index inside each domain's own
 /// function (\[openbsd-stfclock\]). Here the provider is a type parameter, so the pairing is
 /// checked when the caller compiles.
@@ -641,7 +641,7 @@ pub(crate) const SYSCLK_GMAC0_GTXC: ClockId<System> = ClockId::new(111);
 /// over two domains, one named field each, declared in the order to take them.
 ///
 /// It spans two domains, so it is not one [`Plan`]: each field's type names its domain, and a
-/// walker hands each step to that domain's window, from the first field to the last:
+/// walker hands each step to that domain's window in the order [`Gmac0BringUp::steps`] gives:
 ///
 /// 1. The three SYS clocks, with the parent of `gtxc` first because enabling a gate under a gated
 ///    parent turns nothing on. They are every clock the upstream tree's `gmac0` node names that
@@ -703,6 +703,60 @@ pub struct Gmac0BringUp {
     pub release_advanced_extensible_interface: Step<AlwaysOn>,
     /// `JH7110_AONRST_GMAC0_AHB` (1), the node's `ahb` reset.
     pub release_advanced_high_performance_bus: Step<AlwaysOn>,
+}
+
+/// **One step of [`Gmac0BringUp`], tagged with its domain**, as [`Gmac0BringUp::steps`] yields
+/// it. It has no wildcard, so a caller that names both arms learns of a third when it compiles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Gmac0Step {
+    /// A step for the SYS window.
+    System(Step<System>),
+    /// A step for the always-on window.
+    AlwaysOn(Step<AlwaysOn>),
+}
+
+impl Gmac0BringUp {
+    /// **The nine steps in the order to take them**, each tagged with its domain: the three SYS
+    /// clocks, the transmit parent (`None` when the plan holds none), the three always-on clocks
+    /// and the two resets. This is the order the plan states; a walker takes each `Some` in turn
+    /// and passes over a `None`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jh7110_clock_and_reset::{GMAC0_BRING_UP, Gmac0Step};
+    ///
+    /// let steps = GMAC0_BRING_UP.steps();
+    /// assert!(matches!(steps[0], Some(Gmac0Step::System(_))));
+    /// assert_eq!(steps[3], None); // No transmit parent: the chip leaves it to the board.
+    /// assert!(matches!(steps[8], Some(Gmac0Step::AlwaysOn(_))));
+    /// ```
+    #[must_use]
+    pub const fn steps(&self) -> [Option<Gmac0Step>; 9] {
+        let parent = match self.select_transmit_parent {
+            Some(step) => Some(Gmac0Step::AlwaysOn(step)),
+            None => None,
+        };
+        [
+            Some(Gmac0Step::System(self.enable_gigabit_transmit_source)),
+            Some(Gmac0Step::System(self.enable_gigabit_transmit)),
+            Some(Gmac0Step::System(self.enable_precision_time_protocol)),
+            parent,
+            Some(Gmac0Step::AlwaysOn(
+                self.enable_advanced_extensible_interface,
+            )),
+            Some(Gmac0Step::AlwaysOn(
+                self.enable_advanced_high_performance_bus,
+            )),
+            Some(Gmac0Step::AlwaysOn(self.enable_transmit)),
+            Some(Gmac0Step::AlwaysOn(
+                self.release_advanced_extensible_interface,
+            )),
+            Some(Gmac0Step::AlwaysOn(
+                self.release_advanced_high_performance_bus,
+            )),
+        ]
+    }
 }
 
 /// **`gmac0`'s steps as the chip gives them**, with no transmit parent; see [`Gmac0BringUp`].
@@ -816,8 +870,8 @@ fn assigned_clock<'t, E>(
 
 /// **`gmac0_tx`'s parent as the device tree assigns it, read from the tree and not the hardware.**
 ///
-/// It reads a `gmac0` node's `assigned-clocks` and `assigned-clock-parents` the way
-/// [`DeviceSpecifiers`] reads `clocks` and `resets`, with `provider` the same phandle lookup.
+/// It reads a `gmac0` node's `assigned-clocks` and `assigned-clock-parents` with the same phandle
+/// lookup [`DeviceSpecifiers`] takes, but more strictly: every provider must declare one cell.
 ///
 /// The binding (\[assigned-clocks\]) pairs the two lists entry by entry. An entry whose clock is
 /// the upstream tree's `aoncrg` clock `JH7110_AONCLK_GMAC0_TX` (5) gives the step, and its parent must be

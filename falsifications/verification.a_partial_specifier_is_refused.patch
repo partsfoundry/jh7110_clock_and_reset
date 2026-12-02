@@ -9,7 +9,7 @@ Expected to fail: the harness's `assert_eq!` that a length not a multiple of eig
 diff --git a/src/specifiers.rs b/src/specifiers.rs
 --- a/src/specifiers.rs
 +++ b/src/specifiers.rs
-@@ -337,7 +337,7 @@ where
+@@ -356,7 +356,7 @@ where
          if self.failed {
              return None;
          }
