@@ -8,6 +8,8 @@ sentence beside it.
 - Breaking: each domain is a marker type (`System`, `SystemTopGroup`, `AlwaysOn`), and clocks,
   resets, steps and plans carry it: `ClockId<D>`, `ResetId<D>`, `Step<D>`, `Plan<D>`, `Domain<D>`.
   A clock of one domain handed to another, or a reset where a clock belongs, no longer compiles.
+  `WindowLocation`, `RegisterWindow`, `ResetBit` and the four `SYSTEM_CLOCK_*` word numbers of the
+  I2C5 rate chain carry no domain.
   OpenBSD's `stfclock.c` and `ofw_clock.c` pair a provider with an index at run time; here the
   type parameter does it.
 - Breaking: the Ethernet controller's plan is `GMAC0_BRING_UP`, a `Gmac0BringUp` with one typed

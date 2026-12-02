@@ -72,8 +72,8 @@ pub const CLOCK_ENABLE: u32 = 1 << 31;
 // ===== Domains as types =====
 //
 // A clock or reset number means nothing without its domain: clock 15 is the TRNG's bus clock in
-// the STG domain and another clock entirely in SYS. Each domain is a type, every identifier,
-// step, plan and register description carries it, and the compiler refuses a mix.
+// the STG domain and another clock entirely in SYS. Each domain is a type; `ClockId`, `ResetId`,
+// `Step`, `Plan` and `Domain` carry it, and the compiler refuses a mix.
 
 /// **The SYS (system) domain, as a type.** It has no values: it only marks a [`ClockId`],
 /// [`ResetId`], [`Step`], [`Plan`] or [`Domain`] as belonging to [`SYSTEM`].

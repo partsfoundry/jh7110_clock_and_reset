@@ -61,6 +61,9 @@ fn is_gmac0_in_order(plan: &Gmac0BringUp) -> bool {
     else {
         return false;
     };
+    if parent.is_some() != plan.select_transmit_parent.is_some() {
+        return false;
+    }
     let always_on = match parent {
         None => ungates_before_releasing(&[d, e, f, g, h], &ALWAYS_ON),
         Some(On(p)) => ungates_before_releasing(&[p, d, e, f, g, h], &ALWAYS_ON),

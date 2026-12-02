@@ -32,7 +32,8 @@ pub enum DeviceSpecifier<'a> {
     AlwaysOn(Step<AlwaysOn>),
     /// **A specifier this crate makes no step of**: another provider's, or a JH7110 provider's
     /// number that has no register word in the three domains (the vendor tree's virtual clock 298,
-    /// or a clock of the image signal processor or video output domains). The caller sees it and
+    /// or a reset of the image signal processor or video output domains, which the vendor tree
+    /// numbers in the same list). The caller sees it and
     /// decides what it costs.
     Other {
         /// The provider's phandle.
@@ -168,7 +169,8 @@ fn numbering(compatible: &[u8], is_clock: bool) -> Option<Option<DescribedDomain
 ///
 /// OpenBSD acts during the walk: `clock_enable_all` and `reset_deassert_all` pass index -1 to
 /// `clock_enable_idx` and `reset_deassert_idx`, which call the provider's driver for each entry as
-/// they read it, and read an absent `#clock-cells` as zero cells (\[openbsd-ofw-clock\]). Here
+/// they read it, and `clock_next_clock` reads an absent `#clock-cells` as zero cells
+/// (\[openbsd-ofw-clock\]). Here
 /// the crate refuses an absent count, only reads, and leaves the registers to the caller's driver.
 #[derive(Clone)]
 pub struct DeviceSpecifiers<'a, P> {
