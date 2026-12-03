@@ -2,7 +2,7 @@
 
 use core::convert::Infallible;
 
-/// Why a tree reader, [`WindowLocation::from_regions`](crate::WindowLocation::from_regions) or a
+/// Why a tree reader, [`RegisterWindow::locate`](crate::RegisterWindow::locate) or a
 /// [`ClockWord`](crate::ClockWord) setter refused.
 ///
 /// One enum for the whole crate. `E` is the error of the caller's phandle lookup, which
@@ -82,6 +82,8 @@ pub enum Error<E = Infallible> {
         /// The parent specifier's clock identifier.
         id: u32,
     },
+    /// The spelling handed over is not one of the window's own, so it names another window.
+    SpellingOfAnotherWindow,
     /// The matched node has no `reg` entry.
     NoRegisterEntries,
     /// The matched node carries several windows and no `reg-names`, so no window can be picked by
@@ -141,6 +143,9 @@ impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
                 f,
                 "clock {id} of provider {phandle:#x} is not an input of the transmit clock of gmac0"
             ),
+            Error::SpellingOfAnotherWindow => {
+                f.write_str("the spelling is not one of the window's own")
+            }
             Error::NoRegisterEntries => f.write_str("the node has no reg entry"),
             Error::RegisterNamesAbsent => {
                 f.write_str("the node carries several windows and no reg-names")

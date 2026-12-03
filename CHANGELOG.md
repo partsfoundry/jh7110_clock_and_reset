@@ -8,31 +8,39 @@ sentence beside it.
 - Breaking: each domain is a marker type (`System`, `SystemTopGroup`, `AlwaysOn`), and clocks,
   resets, steps and plans carry it: `ClockId<D>`, `ResetId<D>`, `Step<D>`, `Plan<D>`, `Domain<D>`.
   A clock of one domain handed to another, or a reset where a clock belongs, no longer compiles.
-  `WindowLocation`, `RegisterWindow`, `ResetBit` and the four `SYSTEM_CLOCK_*` word numbers of the
-  I2C5 rate chain carry no domain.
+  The four `SYSTEM_CLOCK_*` word numbers of the I2C5 rate chain are `ClockId<System>`; before, each
+  was a `u32` that any domain's arithmetic took.
   OpenBSD's `stfclock.c` and `ofw_clock.c` pair a provider with an index at run time; here the
   type parameter does it.
-- Breaking: the Ethernet controller's plan is `GMAC0_BRING_UP`, a `Gmac0BringUp` with one typed
-  field per step, its transmit parent among them, and `Gmac0BringUp::steps` gives the nine steps in
-  order, each a `Gmac0Step` tagged with its domain. It replaces `GMAC0_SYSTEM_BRING_UP` and
-  `GMAC0_ALWAYS_ON_BRING_UP`.
+- Breaking: `RegisterWindow<D>` and `WindowLocation<D>` carry the domain, their fields are private
+  and accessors read them. `RegisterWindow::locate` replaces `WindowLocation::from_regions` and
+  refuses another window's spelling (`Error::SpellingOfAnotherWindow`), so a location of one domain
+  is never made from another's.
+- Added: `Domain::clock_physical_address` and `Domain::reset_bit_physical_address` (a
+  `ResetBitPhysicalAddress`) add a domain's offsets to a location of the same domain, and
+  refuse a word outside the window, past the last address or not aligned. Before, each caller added a base of any domain to an offset.
+  `clock_offset` and `reset_bit` refuse a caller's own domain whose arithmetic overflows.
+- Breaking: the Ethernet controller's plan is `GMAC0_BRING_UP`, a `Gmac0BringUp` whose
+  `steps` iterates over the steps in order, each a `Gmac0Step` tagged with its domain. Its fields are
+  private, and `with_transmit_parent` adds the board's transmit parent. It replaces
+  `GMAC0_SYSTEM_BRING_UP` and `GMAC0_ALWAYS_ON_BRING_UP`.
 - Breaking: `DeviceSpecifiers` replaces `DevicePlan` and `DevicePlan::from_specifiers`. It takes a
   `DeviceProperties`, walks a node's specifiers in place with no capacity, yields a typed step or
   another provider's specifier for each, and splits the vendor tree's numbering across the
   domains. `validate()` answers the first error before the driver acts on anything. A malformed
   specifier, a JH7110 provider of other than one cell, or an unreadable `#clock-cells`
   (`Error::ProviderCellsUnreadable`) is an error; before, the walk skipped the rest of the list.
+  `DeviceSpecifier` is `#[non_exhaustive]`.
   OpenBSD's `clock_enable_all` and `reset_deassert_all` act on each entry during the walk; here the
   driver acts.
 - Breaking: `inter_integrated_circuit_5_clock_frequency` is `inter_integrated_circuit_5_clock_hertz`.
 - Breaking: each refusal is an `Error` with `Display` and `core::error::Error`.
-  `WindowLocation::from_regions` takes `PhysicalRegion`s and names why it refused;
+  Finding a window in a tree takes `PhysicalRegion`s and names why it refused;
   `gmac0_transmit_parent` answers `Option<Step>` or an `Error` that names the defect.
 - Breaking: a clock word is a `ClockWord`, whose `with_parent` and `with_divider` refuse a value
   too wide for its field where the free functions cut it to another parent or divider.
 - Breaking: `Domain::new` builds a `Domain` and accessors read it; offsets are `u32`.
-  `ResetBit`, `RegisterWindow` and `WindowSpelling` are `#[non_exhaustive]`, and
-  `RegisterWindow::spellings` is a slice.
+  `ResetBit` and `WindowSpelling` are `#[non_exhaustive]`.
 - Fixed: the clock multiplexer field is six bits, 29:24, as the manual's `clk_mux_sel` gives it
   (`CLOCK_MULTIPLEXER_MASK` was `0x0f00_0000`, now `0x3f00_0000`). `with_parent` accepts parents
   up to 63 and clears bits 29:28 when it selects a parent. Before, the field was four bits: a
