@@ -47,26 +47,31 @@ fn ungates_before_releasing<D>(plan: &[Step<D>], domain: &Domain<D>) -> bool {
 /// built with a running length cost the solver minutes where these cost seconds.
 fn is_gmac0_in_order(plan: &Gmac0BringUp) -> bool {
     use Gmac0Step::{AlwaysOn as On, System as Sys};
-    let [
-        Some(Sys(a)),
-        Some(Sys(b)),
-        Some(Sys(c)),
-        parent,
-        Some(On(d)),
-        Some(On(e)),
-        Some(On(f)),
-        Some(On(g)),
-        Some(On(h)),
-    ] = plan.steps()
+    let mut steps = plan.steps();
+    let (Some(Sys(a)), Some(Sys(b)), Some(Sys(c))) = (steps.next(), steps.next(), steps.next())
     else {
         return false;
     };
-    if parent.is_some() != plan.select_transmit_parent.is_some() {
+    let parent = match plan.select_transmit_parent {
+        None => None,
+        Some(_) => steps.next(),
+    };
+    let (Some(On(d)), Some(On(e)), Some(On(f)), Some(On(g)), Some(On(h)), None) = (
+        steps.next(),
+        steps.next(),
+        steps.next(),
+        steps.next(),
+        steps.next(),
+        steps.next(),
+    ) else {
         return false;
-    }
+    };
     let always_on = match parent {
         None => ungates_before_releasing(&[d, e, f, g, h], &ALWAYS_ON),
-        Some(On(p)) => ungates_before_releasing(&[p, d, e, f, g, h], &ALWAYS_ON),
+        Some(On(p)) => {
+            plan.select_transmit_parent == Some(p)
+                && ungates_before_releasing(&[p, d, e, f, g, h], &ALWAYS_ON)
+        }
         Some(Sys(_)) => false,
     };
     always_on && ungates_before_releasing(&[a, b, c], &SYSTEM)
@@ -252,12 +257,12 @@ fn every_fixed_plan_ungates_its_clocks_before_releasing_a_reset() {
 #[kani::proof]
 #[kani::unwind(10)]
 fn gmac0_takes_its_system_clocks_first_and_ungates_before_releasing() {
-    let mut plan = GMAC0_BRING_UP;
+    let plan = GMAC0_BRING_UP;
     assert!(is_gmac0_in_order(&plan));
-    plan.select_transmit_parent =
-        Some(GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX);
+    let plan = GMAC0_BRING_UP
+        .with_transmit_parent(GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX);
     assert!(is_gmac0_in_order(&plan));
-    plan.select_transmit_parent = Some(Step::SelectParent {
+    let plan = GMAC0_BRING_UP.with_transmit_parent(Step::SelectParent {
         clock: ALWAYS_ON_CLOCK_GMAC0_TRANSMIT,
         parent: ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_GIGABIT_TRANSMIT,
     });
@@ -317,8 +322,7 @@ fn transmit_parent_is_an_input(clock_phandle: u32, clock: u32, parent_phandle: u
         };
         assert_eq!(clock, ALWAYS_ON_CLOCK_GMAC0_TRANSMIT);
         assert!(parent <= 1);
-        let mut plan = GMAC0_BRING_UP;
-        plan.select_transmit_parent = Some(step);
+        let plan = GMAC0_BRING_UP.with_transmit_parent(step);
         assert!(is_gmac0_in_order(&plan));
     }
 }

@@ -52,8 +52,9 @@ reset a `ResetId<D>`, a step a `Step<D>`, a plan a `Plan<D>`, a window a
 `RegisterWindow<D>` and where it is a `WindowLocation<D>`. The compiler refuses an STG clock
 handed to the SYS domain's `clock_offset`, and the SYS window's location handed to the STG domain's
 `clock_address`. It also refuses a reset where a step wants a clock. The
-Ethernet controller spans the SYS and `AON` domains, so its plan is `Gmac0BringUp`, a struct with
-one typed field per step in walk order, its transmit parent step among them. OpenBSD pairs a
+Ethernet controller spans the SYS and `AON` domains, so its plan is `Gmac0BringUp`.
+Its `steps()` yields each step in walk order, tagged with its domain, and `with_transmit_parent`
+adds the board's transmit parent. OpenBSD pairs a
 provider with an index at run time. `clock_enable_cells` in [`ofw_clock.c`][openbsd-ofw-clock] finds
 the provider, and [`stfclock.c`][openbsd-stfclock] switches on the index. This crate carries the
 domain as a type parameter instead.
@@ -83,8 +84,8 @@ Fifteen Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsificati
   clocks first and its always-on steps after. It holds to the same rules in each domain, with no
   transmit parent and with either of the two.
 - A transmit parent read from a tree's `assigned-clocks` and `assigned-clock-parents` selects one of
-  the Ethernet transmit clock's two inputs and no other clock. Placed in `Gmac0BringUp`, it keeps
-  that plan's order and picks the parent while the clock is still off.
+  the Ethernet transmit clock's two inputs and no other clock. Placed in `Gmac0BringUp` by
+  `with_transmit_parent`, it keeps that plan's order and picks the parent while the clock is still off.
 - `DeviceSpecifiers` over a SYS controller's specifiers, up to two clocks and one reset, yields only
   steps with in-bounds ids or specifiers it makes no step of, and every clock ahead of every reset.
   Which id each step carries, and which specifiers become `Other`, host tests check. Whole
@@ -127,7 +128,9 @@ JH7110.
 calling back for each phandle's `#clock-cells`, `#reset-cells` and `compatible`. Each item is a
 `Result`: a typed step of one domain, or `DeviceSpecifier::Other` with the phandle and raw cells of
 a specifier this crate makes no step of. Such a specifier names another provider, or an id past the
-domain's bounds, such as the vendor tree's virtual clock 298. The vendor tree numbers its clocks and resets across the
+domain's bounds, such as the vendor tree's virtual clock 298.
+`DeviceSpecifier` is `#[non_exhaustive]`, and a catch-all arm must refuse, as for an `Other` the
+caller does not know. The vendor tree numbers its clocks and resets across the
 three domains in one list, and the walk splits them. It refuses a property that is not whole
 specifiers, and a JH7110 provider of other than one cell. Nobody could read the rest of that list,
 so after an error it yields nothing.
@@ -244,8 +247,11 @@ Once a pre-release tag exists, use `tag = "<that tag>"` in place of `rev`.
 - One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
   `inter_integrated_circuit_5_clock_hertz` gives there. The crate makes no claim about any
   other board.
-- `Step`, `Error`, `ResetBit`, `ResetBitAddress` and `WindowSpelling` are `#[non_exhaustive]`, so a
-  later release can add a step kind, an error or a field without a breaking change. Match a `Step` or an `Error` with a wildcard arm.
+- `Step`, `Error`, `DeviceSpecifier`, `ResetBit`, `ResetBitAddress` and `WindowSpelling` are
+  `#[non_exhaustive]`, so a later release can add a step kind, an error, a domain or a field without
+  a breaking change. Match a `Step`, an `Error` or a `DeviceSpecifier` with a wildcard arm.
+- `Gmac0BringUp::with_transmit_parent` takes any always-on step and does not check that the step
+  selects the transmit clock's parent.
 - The reset `SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS` also resets the direct
   memory access (DMA) engine, so the crate offers no assert.
 - Some items describe one board and not the chip: the PMIC bus plan and the I2C5 clock chain follow

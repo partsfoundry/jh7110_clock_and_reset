@@ -233,9 +233,9 @@ fn register_names_index_by_name_not_by_position() {
     assert_eq!(name_index(b"sys\0\0stg\0", b"stg"), Some(2));
 }
 
-/// `gmac0`'s plan in the order [`Gmac0BringUp::steps`] exports, the absent parent left out.
+/// `gmac0`'s plan in the order [`Gmac0BringUp::steps`] exports.
 fn gmac0_steps(plan: &Gmac0BringUp) -> Vec<Gmac0Step> {
-    plan.steps().into_iter().flatten().collect()
+    plan.steps().collect()
 }
 
 /// Whether a domain-tagged step releases a reset.
@@ -270,10 +270,14 @@ fn gmac0s_plan_ungates_every_clock_before_either_reset_and_leaves_the_parent_to_
     assert_eq!(first_reset, 6);
     assert!(steps[first_reset..].iter().all(is_reset));
     // The board's parent is not the chip's plan: the tree assigns it.
-    assert_eq!(GMAC0_BRING_UP.steps()[3], None);
+    assert!(!steps.iter().any(|s| matches!(
+        s,
+        Gmac0Step::System(Step::SelectParent { .. })
+            | Gmac0Step::AlwaysOn(Step::SelectParent { .. })
+    )));
     assert_eq!(
-        GMAC0_BRING_UP.enable_transmit,
-        Step::EnableClock(ALWAYS_ON_CLOCK_GMAC0_TRANSMIT)
+        steps[5],
+        Gmac0Step::AlwaysOn(Step::EnableClock(ALWAYS_ON_CLOCK_GMAC0_TRANSMIT))
     );
     let Step::SelectParent { clock, parent } =
         GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX
@@ -284,9 +288,8 @@ fn gmac0s_plan_ungates_every_clock_before_either_reset_and_leaves_the_parent_to_
     assert!(ALWAYS_ON.clock_offset(clock).is_some());
     assert_eq!(parent, 1);
     // With a parent, it is the fourth step: after the SYS clocks, before the always-on gates.
-    let mut with_parent = GMAC0_BRING_UP;
-    with_parent.select_transmit_parent =
-        Some(GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX);
+    let with_parent = GMAC0_BRING_UP
+        .with_transmit_parent(GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX);
     let steps = gmac0_steps(&with_parent);
     assert_eq!(steps.len(), 9);
     assert_eq!(

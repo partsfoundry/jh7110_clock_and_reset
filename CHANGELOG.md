@@ -20,9 +20,9 @@ sentence beside it.
   domain's offsets to a location of the same domain, and refuse a word outside the window, past the
   last address or not aligned. Before, each caller added a base of any domain to an offset.
   `clock_offset` and `reset_bit` refuse a caller's own domain whose arithmetic overflows.
-- Breaking: the Ethernet controller's plan is `GMAC0_BRING_UP`, a `Gmac0BringUp` with one typed
-  field per step, its transmit parent among them, and `Gmac0BringUp::steps` gives the nine steps in
-  order, each a `Gmac0Step` tagged with its domain. It replaces `GMAC0_SYSTEM_BRING_UP` and
+- Breaking: the Ethernet controller's plan is `GMAC0_BRING_UP`, a `Gmac0BringUp` whose
+  `steps` iterates over the steps in order, each a `Gmac0Step` tagged with its domain. Its fields are
+  private, and `with_transmit_parent` adds the board's transmit parent. It replaces `GMAC0_SYSTEM_BRING_UP` and
   `GMAC0_ALWAYS_ON_BRING_UP`.
 - Breaking: `DeviceSpecifiers` replaces `DevicePlan` and `DevicePlan::from_specifiers`. It takes a
   `DeviceProperties`, walks a node's specifiers in place with no capacity, yields a typed step or
@@ -30,6 +30,7 @@ sentence beside it.
   domains. `validate()` answers the first error before the driver acts on anything. A malformed
   specifier, a JH7110 provider of other than one cell, or an unreadable `#clock-cells`
   (`Error::ProviderCellsUnreadable`) is an error; before, the walk skipped the rest of the list.
+  `DeviceSpecifier` is `#[non_exhaustive]`.
   OpenBSD's `clock_enable_all` and `reset_deassert_all` act on each entry during the walk; here the
   driver acts.
 - Breaking: `inter_integrated_circuit_5_clock_frequency` is `inter_integrated_circuit_5_clock_hertz`.

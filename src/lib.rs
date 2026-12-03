@@ -220,7 +220,7 @@ pub enum Step<D> {
 /// **A bring-up plan of the domain `D`**: its steps, in order, every one of them of `D`.
 ///
 /// A plan of one domain cannot be taken for another's, since the domain is part of its type. A
-/// device whose steps span two domains is not one plan: [`Gmac0BringUp`] names each of its steps.
+/// device whose steps span two domains is not one plan: [`Gmac0BringUp`] tags each step with its domain.
 ///
 /// # Examples
 ///
@@ -639,18 +639,18 @@ pub(crate) const SYSCLK_GMAC0_PTP: ClockId<System> = ClockId::new(109);
 /// `JH7110_SYSCLK_GMAC0_GTXC`: a gate, `gmac0`'s `gtx`. Word `0x1bc`.
 pub(crate) const SYSCLK_GMAC0_GTXC: ClockId<System> = ClockId::new(111);
 
-/// **What `gmac0`, the first Ethernet controller, needs before its registers answer**: nine steps
-/// over two domains, one named field each, declared in the order to take them.
+/// **What `gmac0`, the first Ethernet controller, needs before its registers answer**: steps over
+/// two domains, in the order [`Gmac0BringUp::steps`] gives.
 ///
-/// It spans two domains, so it is not one [`Plan`]: each field's type names its domain, and a
-/// walker hands each step to that domain's window in the order [`Gmac0BringUp::steps`] gives:
+/// It spans two domains, so it is not one [`Plan`]: each step is a [`Gmac0Step`] tagged with its
+/// domain, and a walker hands it to that domain's window. The order:
 ///
 /// 1. The three SYS clocks, with the parent of `gtxc` first because enabling a gate under a gated
 ///    parent turns nothing on. They are every clock the upstream tree's `gmac0` node names that
 ///    lives in SYS.
 /// 2. The transmit clock's parent, when a tree assigns one. The parent is the board's, not the
-///    chip's, so [`GMAC0_BRING_UP`] holds `None`, and [`gmac0_transmit_parent`] reads a tree's
-///    assignment. It comes before the always-on clocks, since a multiplexer is switched while its
+///    chip's, so [`GMAC0_BRING_UP`] has no such step. [`gmac0_transmit_parent`] reads a tree's
+///    assignment, and [`Gmac0BringUp::with_transmit_parent`] puts it in the plan. It comes before the always-on clocks, since a multiplexer is switched while its
 ///    gate is still off.
 /// 3. The three always-on clocks, then both resets. Every clock before either reset is this
 ///    crate's own rule, the one every other plan here follows, and the order OpenBSD's
@@ -658,8 +658,9 @@ pub(crate) const SYSCLK_GMAC0_GTXC: ClockId<System> = ClockId::new(111);
 ///    (\[openbsd-dwqe\]): it enables `stmmaceth` and `pclk`, deasserts both resets, then enables
 ///    `tx` and `gtx`.
 ///
-/// The struct is exhaustive on purpose: a step added to it is a breaking change, so a walker that
-/// names every field learns of the new step when it compiles, rather than skip it.
+/// The fields are private, so the steps and their order are the crate's own, apart from the
+/// transmit parent. A walker takes whatever [`Gmac0BringUp::steps`] yields, so a step added later
+/// is neither a breaking change nor one the walker skips.
 ///
 /// # Examples
 ///
@@ -668,47 +669,52 @@ pub(crate) const SYSCLK_GMAC0_GTXC: ClockId<System> = ClockId::new(111);
 ///     Gmac0BringUp, GMAC0_BRING_UP, GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX,
 /// };
 ///
-/// let mut plan: Gmac0BringUp = GMAC0_BRING_UP; // A VisionFive 2 v1.3B's choice of parent:
-/// plan.select_transmit_parent = Some(GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX);
+/// // A VisionFive 2 v1.3B's choice of parent:
+/// const PLAN: Gmac0BringUp = GMAC0_BRING_UP
+///     .with_transmit_parent(GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX);
+/// assert_eq!(PLAN.steps().count(), GMAC0_BRING_UP.steps().count() + 1);
 /// ```
 ///
-/// A SYS step does not fit an always-on field:
-/// ```compile_fail,E0308
-/// use jh7110_clock_and_reset::GMAC0_BRING_UP;
+/// A SYS step is not a transmit parent:
 ///
-/// let mut plan = GMAC0_BRING_UP;
-/// plan.enable_transmit = GMAC0_BRING_UP.enable_gigabit_transmit;
+/// ```compile_fail,E0308
+/// use jh7110_clock_and_reset::{GMAC0_BRING_UP, Step, SYSTEM_CLOCK_BUS_ROOT};
+///
+/// let plan = GMAC0_BRING_UP.with_transmit_parent(Step::EnableClock(SYSTEM_CLOCK_BUS_ROOT));
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Gmac0BringUp {
     /// `JH7110_SYSCLK_GMAC0_GTXCLK` (108), the parent of `gtxc`.
-    pub enable_gigabit_transmit_source: Step<System>,
+    enable_gigabit_transmit_source: Step<System>,
     /// `JH7110_SYSCLK_GMAC0_GTXC` (111), the node's `gtx`.
-    pub enable_gigabit_transmit: Step<System>,
+    enable_gigabit_transmit: Step<System>,
     /// `JH7110_SYSCLK_GMAC0_PTP` (109), the node's `ptp_ref`.
-    pub enable_precision_time_protocol: Step<System>,
+    enable_precision_time_protocol: Step<System>,
     /// The transmit clock's parent, a [`Step::SelectParent`] of `JH7110_AONCLK_GMAC0_TX`, or
     /// `None` to leave the multiplexer as it is.
-    pub select_transmit_parent: Option<Step<AlwaysOn>>,
+    select_transmit_parent: Option<Step<AlwaysOn>>,
     /// `JH7110_AONCLK_GMAC0_AXI` (3), the node's `stmmaceth`.
-    pub enable_advanced_extensible_interface: Step<AlwaysOn>,
+    enable_advanced_extensible_interface: Step<AlwaysOn>,
     /// `JH7110_AONCLK_GMAC0_AHB` (2), the node's `pclk`.
-    pub enable_advanced_high_performance_bus: Step<AlwaysOn>,
+    enable_advanced_high_performance_bus: Step<AlwaysOn>,
     /// `JH7110_AONCLK_GMAC0_TX` (5), the node's `tx`.
     ///
     /// Its inverted twin (`gmac0_tx_inv`, index 6) and both receive clocks (7, 8) have no gate to
     /// enable: the manual gives their words (`0x18` to `0x20`) no `clk_icg` bit (\[trm-aon-crg\]),
     /// and FreeBSD registers `gmac0_tx_inv` as an inverter (\[freebsd-jh7110-clk-aon\]), so they
     /// are not steps.
-    pub enable_transmit: Step<AlwaysOn>,
+    enable_transmit: Step<AlwaysOn>,
     /// `JH7110_AONRST_GMAC0_AXI` (0), the node's `stmmaceth` reset.
-    pub release_advanced_extensible_interface: Step<AlwaysOn>,
+    release_advanced_extensible_interface: Step<AlwaysOn>,
     /// `JH7110_AONRST_GMAC0_AHB` (1), the node's `ahb` reset.
-    pub release_advanced_high_performance_bus: Step<AlwaysOn>,
+    release_advanced_high_performance_bus: Step<AlwaysOn>,
 }
 
 /// **One step of [`Gmac0BringUp`], tagged with its domain**, as [`Gmac0BringUp::steps`] yields
-/// it. It has no wildcard, so a caller that names both arms learns of a third when it compiles.
+/// it.
+///
+/// It is exhaustive because the port's steps span exactly these two domains: the silicon gives
+/// `gmac0` no clock and no reset in a third. A caller names both arms and needs no wildcard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Gmac0Step {
     /// A step for the SYS window.
@@ -718,27 +724,46 @@ pub enum Gmac0Step {
 }
 
 impl Gmac0BringUp {
-    /// **The nine steps in the order to take them**, each tagged with its domain: the three SYS
-    /// clocks, the transmit parent (`None` when the plan holds none), the three always-on clocks
-    /// and the two resets. This is the order the plan states; a walker takes each `Some` in turn
-    /// and passes over a `None`.
+    /// **This plan with the board's transmit parent**: `step` takes its place after the SYS clocks
+    /// and before the always-on ones, in place of any the plan held. [`gmac0_transmit_parent`]
+    /// reads the step from a tree.
+    ///
+    /// The type says only that `step` is an always-on step. This does not check that it selects a
+    /// parent of `gmac0_tx`, and a step of another kind is taken where the parent would be.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jh7110_clock_and_reset::{
+    ///     GMAC0_BRING_UP, GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX as PARENT,
+    ///     Gmac0Step,
+    /// };
+    ///
+    /// let plan = GMAC0_BRING_UP.with_transmit_parent(PARENT);
+    /// assert_eq!(plan.steps().nth(3), Some(Gmac0Step::AlwaysOn(PARENT)));
+    /// ```
+    #[must_use]
+    pub const fn with_transmit_parent(mut self, step: Step<AlwaysOn>) -> Self {
+        self.select_transmit_parent = Some(step);
+        self
+    }
+
+    /// **The steps in the order to take them**, each tagged with its domain: the three SYS
+    /// clocks, the transmit parent when the plan holds one, the three always-on clocks and the two
+    /// resets. A walker takes each in turn.
     ///
     /// # Examples
     ///
     /// ```
     /// use jh7110_clock_and_reset::{GMAC0_BRING_UP, Gmac0Step};
     ///
-    /// let steps = GMAC0_BRING_UP.steps();
-    /// assert!(matches!(steps[0], Some(Gmac0Step::System(_))));
-    /// assert_eq!(steps[3], None); // No transmit parent: the chip leaves it to the board.
-    /// assert!(matches!(steps[8], Some(Gmac0Step::AlwaysOn(_))));
+    /// // The SYS steps come first, and every step after them is always-on.
+    /// let mut steps = GMAC0_BRING_UP.steps();
+    /// assert!(matches!(steps.next(), Some(Gmac0Step::System(_))));
+    /// assert!(matches!(steps.last(), Some(Gmac0Step::AlwaysOn(_))));
     /// ```
-    #[must_use]
-    pub const fn steps(&self) -> [Option<Gmac0Step>; 9] {
-        let parent = match self.select_transmit_parent {
-            Some(step) => Some(Gmac0Step::AlwaysOn(step)),
-            None => None,
-        };
+    pub fn steps(&self) -> impl Iterator<Item = Gmac0Step> + use<> {
+        let parent = self.select_transmit_parent.map(Gmac0Step::AlwaysOn);
         [
             Some(Gmac0Step::System(self.enable_gigabit_transmit_source)),
             Some(Gmac0Step::System(self.enable_gigabit_transmit)),
@@ -758,6 +783,8 @@ impl Gmac0BringUp {
                 self.release_advanced_high_performance_bus,
             )),
         ]
+        .into_iter()
+        .flatten()
     }
 }
 
@@ -883,7 +910,7 @@ fn assigned_clock<'t, E>(
 /// rates alone, so the extra clocks are not read. Either property `None`, or lists that assign
 /// `gmac0_tx` no parent, give `Ok(None)`: no step, and the mux keeps what is in it. `Ok(Some(step))`
 /// is always a [`Step::SelectParent`] of `gmac0_tx` with one of its two inputs, for
-/// [`Gmac0BringUp::select_transmit_parent`].
+/// [`Gmac0BringUp::with_transmit_parent`].
 ///
 /// OpenBSD's drivers call `clock_set_assigned` from their attach functions, before they enable a
 /// clock (`dwqe_fdt_attach`, \[openbsd-dwqe\]). It applies the same lists and passes over an entry
@@ -1668,389 +1695,6 @@ pub const fn is_deasserted(status_word: u32, mask: u32) -> bool {
     status_word & mask != 0
 }
 
-/// **Where the domain `D`'s registers are**, as [`RegisterWindow::locate`] read from a tree or as
-/// [`RegisterWindow::fallback`] gives it. Only a window of `D` makes one, and nothing changes it
-/// after, so [`Domain::clock_address`] and [`Domain::reset_bit_address`] add an offset to a base of
-/// the same domain.
-///
-/// # Examples
-///
-/// The always-on window's location is not an STG location:
-///
-/// ```compile_fail,E0308
-/// use jh7110_clock_and_reset::{SystemTopGroup, WindowLocation, ALWAYS_ON_WINDOW};
-///
-/// let location: WindowLocation<SystemTopGroup> = ALWAYS_ON_WINDOW.fallback();
-/// ```
-pub struct WindowLocation<D> {
-    base_physical_address: u64,
-    size_bytes: u64,
-    from_tree: bool,
-    compatible: Option<&'static [u8]>,
-    domain: PhantomData<fn() -> D>,
-}
-
-impl<D> WindowLocation<D> {
-    /// Physical base of the register window.
-    #[must_use]
-    pub const fn base_physical_address(&self) -> u64 {
-        self.base_physical_address
-    }
-
-    /// Its size in bytes.
-    #[must_use]
-    pub const fn size_bytes(&self) -> u64 {
-        self.size_bytes
-    }
-
-    /// **True when the device tree said so, false when this is the window's constant.** The one
-    /// answer a caller's log must carry: a base that came from a constant is a base nobody on
-    /// that machine confirmed, and a reader three months later cannot re-derive which it was.
-    #[must_use]
-    pub const fn from_tree(&self) -> bool {
-        self.from_tree
-    }
-
-    /// Which `compatible` string matched, or `None` when nothing did and the constant was used.
-    #[must_use]
-    pub const fn compatible(&self) -> Option<&'static [u8]> {
-        self.compatible
-    }
-
-    /// The physical address of the register word at `offset`, or `None` when the word does not
-    /// lie whole inside the window, runs past the last address, or is not word-aligned.
-    const fn word_address(&self, offset: u32) -> Option<u64> {
-        // Neither sum can overflow: `offset` is a `u32`, widened first.
-        let offset = offset as u64;
-        if offset + WORD_BYTES as u64 > self.size_bytes {
-            return None;
-        }
-        let Some(address) = self.base_physical_address.checked_add(offset) else {
-            return None;
-        };
-        // An aligned word also ends at or before the last address.
-        if !address.is_multiple_of(WORD_BYTES as u64) {
-            return None;
-        }
-        Some(address)
-    }
-}
-
-impl<D> Clone for WindowLocation<D> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<D> Copy for WindowLocation<D> {}
-
-impl<D> PartialEq for WindowLocation<D> {
-    fn eq(&self, other: &Self) -> bool {
-        (
-            self.base_physical_address,
-            self.size_bytes,
-            self.from_tree,
-            self.compatible,
-        ) == (
-            other.base_physical_address,
-            other.size_bytes,
-            other.from_tree,
-            other.compatible,
-        )
-    }
-}
-
-impl<D> Eq for WindowLocation<D> {}
-
-impl<D> core::fmt::Debug for WindowLocation<D> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("WindowLocation")
-            .field("base_physical_address", &self.base_physical_address)
-            .field("size_bytes", &self.size_bytes)
-            .field("from_tree", &self.from_tree)
-            .field("compatible", &self.compatible)
-            .finish()
-    }
-}
-
-/// **STG clock and reset generator (CRG)**, the device tree's `stgcrg` node (\[dts\]):
-/// the upstream tree's dedicated STG clock-and-reset controller node.
-///
-/// The vendor string is `starfive,jh7110-stgcrg`.
-#[doc(alias = "clock and reset generator")]
-pub const COMPATIBLE_SYSTEM_TOP_GROUP_CLOCK_AND_RESET_GENERATOR: &[u8] = b"starfive,jh7110-stgcrg";
-
-/// **Vendor clock generator** (the `clkgen` node, \[vendor-dts\]): the vendor U-Boot's single
-/// clock controller covering sys, stg and aon. This is the one the firmware of a VisionFive 2 actually
-/// serves, if it serves either.
-#[doc(alias = "clock generator")]
-pub const COMPATIBLE_VENDOR_CLOCK_GENERATOR: &[u8] = b"starfive,jh7110-clkgen";
-
-/// **Vendor reset generator** (the `rstgen` node, \[vendor-dts\]): the vendor U-Boot's separate
-/// reset controller, whose `reg` list covers the same windows. Tried last: it names the same
-/// address as the clkgen node, so it is only reached by a tree that carries one and not the other.
-#[doc(alias = "reset generator")]
-pub const COMPATIBLE_VENDOR_RESET_GENERATOR: &[u8] = b"starfive,jh7110-reset";
-
-/// The `reg-names` entry naming the STG window, in each vendor node's own spelling
-/// (`"stg"` in `clkgen`, `"stgcrg"` in `rstgen`; \[vendor-dts\]).
-const VENDOR_CLOCK_GENERATOR_SYSTEM_TOP_GROUP_NAME: &[u8] = b"stg";
-const VENDOR_RESET_GENERATOR_SYSTEM_TOP_GROUP_NAME: &[u8] = b"stgcrg";
-
-/// **SYS clock and reset generator (CRG)**, the device tree's `syscrg` node (\[dts\]):
-/// the upstream tree's dedicated SYS clock-and-reset controller node, `syscrg: clock-controller@13020000`.
-///
-/// The vendor string is `starfive,jh7110-syscrg`.
-#[doc(alias = "clock and reset generator")]
-pub const COMPATIBLE_SYSTEM_CLOCK_AND_RESET_GENERATOR: &[u8] = b"starfive,jh7110-syscrg";
-
-/// The `reg-names` entry naming the SYS window, in each vendor node's own spelling (`"sys"` in
-/// `clkgen`, `"syscrg"` in `rstgen`; \[vendor-dts\]). Window 0 in both today, found by name anyway
-/// for the reason [`RegisterWindow`] gives.
-const VENDOR_CLOCK_GENERATOR_SYSTEM_NAME: &[u8] = b"sys";
-const VENDOR_RESET_GENERATOR_SYSTEM_NAME: &[u8] = b"syscrg";
-
-/// One way a device tree names a domain's window: a node's `compatible`, and the `reg-names`
-/// entry that selects the window when the node carries several.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct WindowSpelling {
-    /// The node's `compatible` string.
-    pub compatible: &'static [u8],
-    /// The `reg-names` entry naming the window, or `None` for a node whose single `reg` is it.
-    pub window: Option<&'static [u8]>,
-}
-
-/// How many `reg` entries a matched node may carry. Five, because the vendor `rstgen` node names
-/// five windows and a short buffer would silently truncate the list `reg-names` is indexing into.
-pub const MAXIMUM_REGISTER_ENTRIES: usize = 5;
-
-/// **Where the domain `D`'s registers are, in every spelling the two trees use.**
-///
-/// A caller tries [`RegisterWindow::spellings`] in order, the upstream tree's first, and asks
-/// [`RegisterWindow::locate`] about the first node that matches; a tree that names none of them gets
-/// [`RegisterWindow::fallback`], the constant both published trees agree on, with
-/// [`WindowLocation::from_tree`] false. The two vendor nodes carry several windows and are indexed
-/// by `reg-names`, not position. An answer is not evidence that the machine is a JH7110.
-///
-/// OpenBSD's `stfclock_attach` maps its node's one `reg` and picks the domain's functions by
-/// comparing the node's `compatible` when the driver runs (\[openbsd-stfclock\]). Here the domain
-/// is part of the window's type, and its locations keep it.
-pub struct RegisterWindow<D> {
-    spellings: &'static [WindowSpelling],
-    base_physical_address: u64,
-    size_bytes: u64,
-    domain: PhantomData<fn() -> D>,
-}
-
-impl<D> Clone for RegisterWindow<D> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<D> Copy for RegisterWindow<D> {}
-
-impl<D> PartialEq for RegisterWindow<D> {
-    fn eq(&self, other: &Self) -> bool {
-        (self.spellings, self.base_physical_address, self.size_bytes)
-            == (
-                other.spellings,
-                other.base_physical_address,
-                other.size_bytes,
-            )
-    }
-}
-
-impl<D> Eq for RegisterWindow<D> {}
-
-impl<D> core::fmt::Debug for RegisterWindow<D> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("RegisterWindow")
-            .field("spellings", &self.spellings)
-            .field("base_physical_address", &self.base_physical_address)
-            .field("size_bytes", &self.size_bytes)
-            .finish()
-    }
-}
-
-impl<D> RegisterWindow<D> {
-    /// The spellings to try, in order.
-    #[must_use]
-    pub const fn spellings(&self) -> &'static [WindowSpelling] {
-        self.spellings
-    }
-
-    /// The window's base in both published trees.
-    #[must_use]
-    pub const fn base_physical_address(&self) -> u64 {
-        self.base_physical_address
-    }
-
-    /// The window's size in both published trees.
-    #[must_use]
-    pub const fn size_bytes(&self) -> u64 {
-        self.size_bytes
-    }
-
-    /// The answer for a tree that names none of [`RegisterWindow::spellings`].
-    #[must_use]
-    pub const fn fallback(&self) -> WindowLocation<D> {
-        WindowLocation {
-            base_physical_address: self.base_physical_address,
-            size_bytes: self.size_bytes,
-            from_tree: false,
-            compatible: None,
-            domain: PhantomData,
-        }
-    }
-
-    /// **Where this window is**, by one of its own `spelling`s, from the matched node's `reg`
-    /// entries and, for a spelling with a [`WindowSpelling::window`], its `reg-names`.
-    ///
-    /// # Errors
-    ///
-    /// Picking a window by position because one tree happened to put it there is a fact nobody
-    /// wrote down, so each of these is refused, and [`RegisterWindow::fallback`] is the honest
-    /// answer instead:
-    ///
-    /// - [`Error::SpellingOfAnotherWindow`] when `spelling` is not one of
-    ///   [`RegisterWindow::spellings`], so another domain's spelling cannot make a location of `D`.
-    /// - [`Error::NoRegisterEntries`] when the node has no `reg` entry.
-    /// - [`Error::RegisterNamesAbsent`] when a multi-window spelling's node has no `reg-names`.
-    /// - [`Error::RegisterNameNotFound`] when its `reg-names` lacks the entry.
-    /// - [`Error::RegisterNamePastEntries`] when its `reg-names` names one past the end of `reg`.
-    ///
-    /// The entries and names are the caller's word: nothing here can tell that they came from the
-    /// node the spelling matched.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use jh7110_clock_and_reset::{Error, PhysicalRegion, ALWAYS_ON_WINDOW, SYSTEM_TOP_GROUP_WINDOW};
-    ///
-    /// let region = PhysicalRegion { base_physical_address: 0x1023_0000, size_bytes: 0x1_0000 };
-    /// let spelling = &SYSTEM_TOP_GROUP_WINDOW.spellings()[0];
-    /// let location = SYSTEM_TOP_GROUP_WINDOW.locate(spelling, &[region], None)?;
-    /// assert!(location.from_tree());
-    /// assert_eq!(
-    ///     ALWAYS_ON_WINDOW.locate(spelling, &[region], None),
-    ///     Err(Error::SpellingOfAnotherWindow)
-    /// );
-    /// # Ok::<(), Error>(())
-    /// ```
-    pub fn locate(
-        &self,
-        spelling: &WindowSpelling,
-        regions: &[PhysicalRegion],
-        register_names: Option<&[u8]>,
-    ) -> Result<WindowLocation<D>, Error> {
-        if !self.spellings.contains(spelling) {
-            return Err(Error::SpellingOfAnotherWindow);
-        }
-        if regions.is_empty() {
-            return Err(Error::NoRegisterEntries);
-        }
-        let index = match spelling.window {
-            None => 0,
-            Some(want) => {
-                let names = register_names.ok_or(Error::RegisterNamesAbsent)?;
-                let index = name_index(names, want).ok_or(Error::RegisterNameNotFound)?;
-                if index >= regions.len() {
-                    return Err(Error::RegisterNamePastEntries {
-                        index,
-                        entries: regions.len(),
-                    });
-                }
-                index
-            }
-        };
-        let region = regions[index];
-        Ok(WindowLocation {
-            base_physical_address: region.base_physical_address,
-            size_bytes: region.size_bytes,
-            from_tree: true,
-            compatible: Some(spelling.compatible),
-            domain: PhantomData,
-        })
-    }
-}
-
-/// **The STG window**, where the TRNG's clocks and reset live.
-#[doc(alias = "stg", alias = "STG_WINDOW")]
-pub const SYSTEM_TOP_GROUP_WINDOW: RegisterWindow<SystemTopGroup> = RegisterWindow {
-    spellings: &[
-        WindowSpelling {
-            compatible: COMPATIBLE_SYSTEM_TOP_GROUP_CLOCK_AND_RESET_GENERATOR,
-            window: None,
-        },
-        WindowSpelling {
-            compatible: COMPATIBLE_VENDOR_CLOCK_GENERATOR,
-            window: Some(VENDOR_CLOCK_GENERATOR_SYSTEM_TOP_GROUP_NAME),
-        },
-        WindowSpelling {
-            compatible: COMPATIBLE_VENDOR_RESET_GENERATOR,
-            window: Some(VENDOR_RESET_GENERATOR_SYSTEM_TOP_GROUP_NAME),
-        },
-    ],
-    base_physical_address: SYSTEM_TOP_GROUP_BASE_PHYSICAL_ADDRESS,
-    size_bytes: SYSTEM_TOP_GROUP_SIZE_BYTES,
-    domain: PhantomData,
-};
-
-/// **The always-on window**, where `gmac0`'s bus clocks, transmit clock and resets live.
-#[doc(alias = "aon", alias = "AON_WINDOW")]
-pub const ALWAYS_ON_WINDOW: RegisterWindow<AlwaysOn> = RegisterWindow {
-    spellings: &[
-        WindowSpelling {
-            compatible: COMPATIBLE_ALWAYS_ON_CLOCK_AND_RESET_GENERATOR,
-            window: None,
-        },
-        WindowSpelling {
-            compatible: COMPATIBLE_VENDOR_CLOCK_GENERATOR,
-            window: Some(VENDOR_CLOCK_GENERATOR_ALWAYS_ON_NAME),
-        },
-        WindowSpelling {
-            compatible: COMPATIBLE_VENDOR_RESET_GENERATOR,
-            window: Some(VENDOR_RESET_GENERATOR_ALWAYS_ON_NAME),
-        },
-    ],
-    base_physical_address: ALWAYS_ON_BASE_PHYSICAL_ADDRESS,
-    size_bytes: ALWAYS_ON_SIZE_BYTES,
-    domain: PhantomData,
-};
-
-/// **The SYS window**, where I2C5's clock and reset live.
-#[doc(alias = "sys", alias = "SYS_WINDOW")]
-pub const SYSTEM_WINDOW: RegisterWindow<System> = RegisterWindow {
-    spellings: &[
-        WindowSpelling {
-            compatible: COMPATIBLE_SYSTEM_CLOCK_AND_RESET_GENERATOR,
-            window: None,
-        },
-        WindowSpelling {
-            compatible: COMPATIBLE_VENDOR_CLOCK_GENERATOR,
-            window: Some(VENDOR_CLOCK_GENERATOR_SYSTEM_NAME),
-        },
-        WindowSpelling {
-            compatible: COMPATIBLE_VENDOR_RESET_GENERATOR,
-            window: Some(VENDOR_RESET_GENERATOR_SYSTEM_NAME),
-        },
-    ],
-    base_physical_address: SYSTEM_BASE_PHYSICAL_ADDRESS,
-    size_bytes: SYSTEM_SIZE_BYTES,
-    domain: PhantomData,
-};
-
-/// **One entry of a node's `reg`**: where a register window starts and how long it is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct PhysicalRegion {
-    /// Physical base of the window.
-    pub base_physical_address: u64,
-    /// Its size in bytes.
-    pub size_bytes: u64,
-}
-
 /// The position of `want` in a device-tree string list (null (NUL) separated, NUL terminated).
 ///
 /// The one trailing NUL is the last entry's terminator and is not a separator: `"sys\0stg\0aon\0"`
@@ -2063,6 +1707,9 @@ fn name_index(list: &[u8], want: &[u8]) -> Option<usize> {
 
 mod specifiers;
 pub use specifiers::{DeviceProperties, DeviceSpecifier, DeviceSpecifiers};
+
+mod window;
+pub use window::*;
 
 // The Kani proofs, compiled only by `cargo kani`.
 #[cfg(kani)]

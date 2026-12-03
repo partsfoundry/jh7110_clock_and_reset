@@ -20,9 +20,11 @@ pub struct DeviceProperties<'a> {
 /// it: a step of one of the three domains this crate describes, typed by its domain, or a
 /// specifier this crate makes no step of.
 ///
-/// It has no wildcard: a domain added later is a breaking change, so a caller that names every arm
-/// learns of it when it compiles, rather than pass its steps over.
+/// It is `#[non_exhaustive]`: a later release can add a domain. A `match`'s catch-all arm must
+/// refuse, as it does for an [`Other`](DeviceSpecifier::Other) the caller does not know: the node
+/// needs a step the caller cannot take.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum DeviceSpecifier<'a> {
     /// A clock to enable or a reset to release in the SYS domain.
     System(Step<System>),
