@@ -9,7 +9,7 @@ Expected to fail: the harness's first assertion, equality with the named status 
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1548,7 +1548,7 @@ impl<D> Domain<D> {
+@@ -1664,7 +1664,7 @@ impl<D> Domain<D> {
  /// is the failure this function exists to have exactly one copy of.
  #[must_use]
  pub const fn is_deasserted(status_word: u32, mask: u32) -> bool {
@@ -17,4 +17,4 @@ diff --git a/src/lib.rs b/src/lib.rs
 +    status_word & mask == 0
  }
  
- /// Where a domain's registers are, as a caller concluded from a tree or from [`RegisterWindow::fallback`].
+ /// **Where the domain `D`'s registers are**, as [`RegisterWindow::locate`] read from a tree or as
