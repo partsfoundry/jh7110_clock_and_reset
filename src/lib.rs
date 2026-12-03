@@ -1565,7 +1565,8 @@ impl<D> Domain<D> {
     ///
     /// `None` when this domain has no such clock, when the word does not lie whole inside
     /// `location`'s size, when the word would run past the last 64-bit address, or when the
-    /// address is not a multiple of four. The last three come from a tree whose `reg` is wrong.
+    /// address is not a multiple of four. The last three come from a tree whose `reg` is wrong or a
+    /// caller's own [`Domain::new`] whose offsets or counts are.
     ///
     /// A location of another domain does not compile. FreeBSD's `jh7110_clk_set_gate` adds the
     /// offset to the base its controller's own device mapped (\[freebsd-jh7110-clk\]), so there the
@@ -1727,9 +1728,8 @@ impl<D> WindowLocation<D> {
         let Some(address) = self.base_physical_address.checked_add(offset) else {
             return None;
         };
-        if address.checked_add(WORD_BYTES as u64 - 1).is_none()
-            || !address.is_multiple_of(WORD_BYTES as u64)
-        {
+        // An aligned word also ends at or before the last address.
+        if !address.is_multiple_of(WORD_BYTES as u64) {
             return None;
         }
         Some(address)
@@ -1905,8 +1905,8 @@ impl<D> RegisterWindow<D> {
         }
     }
 
-    /// **Where this window is**, by one of its own `spelling`s, from the matched node's `reg` entries and, for a spelling with a
-    /// [`WindowSpelling::window`], its `reg-names`.
+    /// **Where this window is**, by one of its own `spelling`s, from the matched node's `reg`
+    /// entries and, for a spelling with a [`WindowSpelling::window`], its `reg-names`.
     ///
     /// # Errors
     ///

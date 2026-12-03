@@ -40,9 +40,9 @@ assert_eq!((reset.assert_address, reset.status_address), (0x1023_0074, 0x1023_00
 assert!(is_deasserted(0b1000, reset.mask));
 ```
 
-Walk a plan in order: for `EnableClock(i)` read the word at `domain.clock_address(&location, i)` as
-a `ClockWord` and write back `with_enable(true)`, for `SelectParent` write back `with_parent`, and
-for `DeassertReset(id)` clear the bit at `reset_bit_address(&location, id).assert_address`, then poll
+Walk a plan in order. For `EnableClock(i)` read the word at `domain.clock_address(&location, i)` as
+a `ClockWord` and write back `with_enable(true)`. For `SelectParent` write back `with_parent`. For
+`DeassertReset(id)` clear the bit at `reset_bit_address(&location, id).assert_address`, then poll
 `status_address` until `is_deasserted`. Both answer `None` for a word that is not whole inside the
 window. `clock_offset` and `reset_bit` give the same words as offsets, for a caller that holds
 the window by a handle and not by an address. Each refusal is an `Error` that names its cause.
@@ -74,7 +74,7 @@ Fifteen Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsificati
   bit, and assert and status words the same distance from their first words.
 - For every domain, every index and a window at any base of any size, `clock_address` and
   `reset_bit_address` answer the base plus those offsets exactly when each word is whole inside the
-  window, below the end of the 64-bit address space and word-aligned, and `None` otherwise.
+  window, below the end of the 64-bit address space and word-aligned. Otherwise they answer `None`.
 - Every fixed plan holds only ids in its domain, enables every clock before it releases any reset,
   and picks a clock's parent before enabling that clock. The fixed plans are the TRNG's, the PMIC
   bus's, both SD/MMC slots' and the PCI (Peripheral Component Interconnect) Express ports'.
@@ -243,8 +243,8 @@ Once a pre-release tag exists, use `tag = "<that tag>"` in place of `rev`.
 - One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
   `inter_integrated_circuit_5_clock_hertz` gives there. The crate makes no claim about any
   other board.
-- `Step`, `Error`, `ResetBit`, `ResetBitAddress` and `WindowSpelling` are `#[non_exhaustive]`, so a later release can add a step kind, an error or a
-  field without a breaking change. Match a `Step` or an `Error` with a wildcard arm.
+- `Step`, `Error`, `ResetBit`, `ResetBitAddress` and `WindowSpelling` are `#[non_exhaustive]`, so a
+  later release can add a step kind, an error or a field without a breaking change. Match a `Step` or an `Error` with a wildcard arm.
 - The reset `SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS` also resets the direct
   memory access (DMA) engine, so the crate offers no assert.
 - Some items describe one board and not the chip: the PMIC bus plan and the I2C5 clock chain follow

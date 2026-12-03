@@ -1393,6 +1393,24 @@ fn a_domain_whose_words_overflow_is_refused() {
     assert_eq!(past.reset_bit(ResetId::new(32)), None);
     let location = at(0x1302_0000, u64::MAX);
     assert_eq!(past.reset_bit_address(&location, ResetId::new(32)), None);
+    let status_past: Domain<System> = Domain::new(0, u32::MAX - 3, 64, 0);
+    assert!(status_past.reset_bit(ResetId::new(31)).is_some());
+    assert_eq!(status_past.reset_bit(ResetId::new(32)), None);
+}
+
+#[test]
+fn the_rate_chain_clocks_land_where_the_manual_puts_them() {
+    for (clock, offset) in [
+        (SYSTEM_CLOCK_BUS_ROOT, 0x14),
+        (SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0, 0x1c),
+        (
+            SYSTEM_CLOCK_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE_ADVANCED_HIGH_PERFORMANCE_BUS,
+            0x20,
+        ),
+        (SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION, 0x2c),
+    ] {
+        assert_eq!(SYSTEM.clock_offset(clock), Some(offset));
+    }
 }
 
 #[test]
@@ -1401,7 +1419,28 @@ fn window_types_print_and_compare_their_values() {
     assert_eq!(window, ALWAYS_ON_WINDOW);
     assert!(format!("{window:?}").starts_with("RegisterWindow { spellings: ["));
     let location = window.fallback();
-    assert_ne!(location, at(0, 0x1_0000));
+    let mut other = window;
+    other.spellings = &[];
+    assert_ne!(window, other);
+    other = window;
+    other.base_physical_address += 4;
+    assert_ne!(window, other);
+    other = window;
+    other.size_bytes += 4;
+    assert_ne!(window, other);
+    assert_eq!(location, window.fallback());
+    let mut other = location;
+    other.base_physical_address += 4;
+    assert_ne!(location, other);
+    other = location;
+    other.size_bytes += 4;
+    assert_ne!(location, other);
+    other = location;
+    other.from_tree = true;
+    assert_ne!(location, other);
+    other = location;
+    other.compatible = Some(b"another");
+    assert_ne!(location, other);
     assert_eq!(
         format!("{location:?}"),
         "WindowLocation { base_physical_address: 385875968, size_bytes: 65536, \
