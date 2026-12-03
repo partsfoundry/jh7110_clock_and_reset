@@ -73,8 +73,9 @@ Fifteen Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsificati
   counts. Otherwise they answer a word-aligned offset inside the domain, a reset mask of exactly one
   bit, and assert and status words the same distance from their first words.
 - For every domain, every index and a window at any base of any size, `clock_address` and
-  `reset_bit_address` answer the base plus those offsets exactly when each word is whole inside the
-  window, below the end of the 64-bit address space and word-aligned. Otherwise they answer `None`.
+  `reset_bit_address` answer the base plus those offsets. They do so exactly when each word is whole
+  inside the window, below the end of the 64-bit address space and word-aligned, and answer `None`
+  otherwise.
 - Every fixed plan holds only ids in its domain, enables every clock before it releases any reset,
   and picks a clock's parent before enabling that clock. The fixed plans are the TRNG's, the PMIC
   bus's, both SD/MMC slots' and the PCI (Peripheral Component Interconnect) Express ports'.
