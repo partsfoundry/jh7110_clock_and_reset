@@ -674,14 +674,6 @@ pub(crate) const SYSCLK_GMAC0_GTXC: ClockId<System> = ClockId::new(111);
 ///     .with_transmit_parent(GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX);
 /// assert_eq!(PLAN.steps().count(), GMAC0_BRING_UP.steps().count() + 1);
 /// ```
-///
-/// A SYS step is not a transmit parent:
-///
-/// ```compile_fail,E0308
-/// use jh7110_clock_and_reset::{GMAC0_BRING_UP, Step, SYSTEM_CLOCK_BUS_ROOT};
-///
-/// let plan = GMAC0_BRING_UP.with_transmit_parent(Step::EnableClock(SYSTEM_CLOCK_BUS_ROOT));
-/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Gmac0BringUp {
     /// `JH7110_SYSCLK_GMAC0_GTXCLK` (108), the parent of `gtxc`.
@@ -741,6 +733,14 @@ impl Gmac0BringUp {
     ///
     /// let plan = GMAC0_BRING_UP.with_transmit_parent(PARENT);
     /// assert_eq!(plan.steps().nth(3), Some(Gmac0Step::AlwaysOn(PARENT)));
+    /// ```
+    ///
+    /// A SYS step is not a transmit parent:
+    ///
+    /// ```compile_fail,E0308
+    /// use jh7110_clock_and_reset::{GMAC0_BRING_UP, Step, SYSTEM_CLOCK_BUS_ROOT};
+    ///
+    /// let plan = GMAC0_BRING_UP.with_transmit_parent(Step::EnableClock(SYSTEM_CLOCK_BUS_ROOT));
     /// ```
     #[must_use]
     pub const fn with_transmit_parent(mut self, step: Step<AlwaysOn>) -> Self {
@@ -1014,14 +1014,14 @@ pub struct ResetBit {
 }
 
 /// **Where one reset line is written and watched**, as physical addresses, and which bit of each
-/// word it is. [`Domain::reset_bit_address`] answers it; [`ResetBit`] is the same line as offsets.
+/// word it is. [`Domain::reset_bit_physical_address`] answers it; [`ResetBit`] is the same line as offsets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub struct ResetBitAddress {
+pub struct ResetBitPhysicalAddress {
     /// Physical address of the assert word, where clearing the bit releases the line.
-    pub assert_address: u64,
+    pub assert_physical_address: u64,
     /// Physical address of the status word, where the bit reads as [`is_deasserted`] once it has.
-    pub status_address: u64,
+    pub status_physical_address: u64,
     /// The single bit of both words this line is.
     pub mask: u32,
 }
@@ -1061,7 +1061,7 @@ pub const SYSTEM_TOP_GROUP: Domain<SystemTopGroup> = Domain::new(0x74, 0x78, 23,
 /// **The STG domain's register window, as both published trees give it.**
 ///
 /// The fallback [`SYSTEM_TOP_GROUP_WINDOW`] answers with when the tree names no controller, and
-/// [`WindowLocation::from_tree`] says which happened. A firmware tree may omit or misdescribe the
+/// [`WindowLocation::is_from_tree`] says which happened. A firmware tree may omit or misdescribe the
 /// controller, and two independently published trees agree on this number. A caller must not
 /// store through a fallback on a machine that is not a JH7110: QEMU's riscv64 `virt` has nothing
 /// mapped there.
@@ -1605,7 +1605,7 @@ impl<D> Domain<D> {
     /// use jh7110_clock_and_reset::{ClockId, SYSTEM_TOP_GROUP, SYSTEM_TOP_GROUP_WINDOW};
     ///
     /// let location = SYSTEM_TOP_GROUP_WINDOW.fallback();
-    /// let address = SYSTEM_TOP_GROUP.clock_address(&location, ClockId::new(15));
+    /// let address = SYSTEM_TOP_GROUP.clock_physical_address(&location, ClockId::new(15));
     /// assert_eq!(address, Some(0x1023_003c));
     /// ```
     ///
@@ -1615,16 +1615,16 @@ impl<D> Domain<D> {
     /// use jh7110_clock_and_reset::{ClockId, ALWAYS_ON_WINDOW, SYSTEM_TOP_GROUP};
     ///
     /// let location = ALWAYS_ON_WINDOW.fallback();
-    /// let _ = SYSTEM_TOP_GROUP.clock_address(&location, ClockId::new(15));
+    /// let _ = SYSTEM_TOP_GROUP.clock_physical_address(&location, ClockId::new(15));
     /// ```
     #[must_use]
-    pub const fn clock_address(
+    pub const fn clock_physical_address(
         &self,
         location: &WindowLocation<D>,
         clock: ClockId<D>,
     ) -> Option<u64> {
         match self.clock_offset(clock) {
-            Some(offset) => location.word_address(offset),
+            Some(offset) => location.word_physical_address(offset),
             None => None,
         }
     }
@@ -1633,7 +1633,7 @@ impl<D> Domain<D> {
     /// `location`, with its mask: the window's base plus each offset of [`Domain::reset_bit`].
     ///
     /// `None` when this domain has no such reset, and when either word is one
-    /// [`Domain::clock_address`] would refuse.
+    /// [`Domain::clock_physical_address`] would refuse.
     ///
     /// # Examples
     ///
@@ -1642,10 +1642,10 @@ impl<D> Domain<D> {
     ///
     /// let location = SYSTEM_TOP_GROUP_WINDOW.fallback();
     /// let reset = SYSTEM_TOP_GROUP
-    ///     .reset_bit_address(&location, ResetId::new(3))
+    ///     .reset_bit_physical_address(&location, ResetId::new(3))
     ///     .expect("the STG domain has 23 resets");
-    /// assert_eq!(reset.assert_address, 0x1023_0074);
-    /// assert_eq!(reset.status_address, 0x1023_0078);
+    /// assert_eq!(reset.assert_physical_address, 0x1023_0074);
+    /// assert_eq!(reset.status_physical_address, 0x1023_0078);
     /// assert_eq!(reset.mask, 1 << 3);
     /// ```
     ///
@@ -1655,26 +1655,26 @@ impl<D> Domain<D> {
     /// use jh7110_clock_and_reset::{ResetId, SYSTEM_TOP_GROUP, SYSTEM_WINDOW};
     ///
     /// let location = SYSTEM_WINDOW.fallback();
-    /// let _ = SYSTEM_TOP_GROUP.reset_bit_address(&location, ResetId::new(3));
+    /// let _ = SYSTEM_TOP_GROUP.reset_bit_physical_address(&location, ResetId::new(3));
     /// ```
     #[must_use]
-    pub const fn reset_bit_address(
+    pub const fn reset_bit_physical_address(
         &self,
         location: &WindowLocation<D>,
         reset: ResetId<D>,
-    ) -> Option<ResetBitAddress> {
+    ) -> Option<ResetBitPhysicalAddress> {
         let Some(bit) = self.reset_bit(reset) else {
             return None;
         };
-        let (Some(assert_address), Some(status_address)) = (
-            location.word_address(bit.assert_offset),
-            location.word_address(bit.status_offset),
+        let (Some(assert_physical_address), Some(status_physical_address)) = (
+            location.word_physical_address(bit.assert_offset),
+            location.word_physical_address(bit.status_offset),
         ) else {
             return None;
         };
-        Some(ResetBitAddress {
-            assert_address,
-            status_address,
+        Some(ResetBitPhysicalAddress {
+            assert_physical_address,
+            status_physical_address,
             mask: bit.mask,
         })
     }

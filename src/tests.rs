@@ -1278,7 +1278,7 @@ fn each_window_tries_the_upstream_tree_first_and_falls_back_to_the_published_con
         assert_eq!(fallback, at(base, 0x1_0000));
         assert_eq!(fallback.base_physical_address(), base);
         assert_eq!(fallback.size_bytes(), 0x1_0000);
-        assert!(!fallback.from_tree());
+        assert!(!fallback.is_from_tree());
         assert_eq!(fallback.compatible(), None);
     }
     check(
@@ -1332,31 +1332,37 @@ fn no_window_locates_by_another_windows_spelling() {
 }
 
 #[test]
-fn an_address_is_the_windows_base_plus_the_offset() {
+fn a_physical_address_is_the_windows_base_plus_the_offset() {
     let location = SYSTEM_WINDOW.fallback();
     // The manual's SYS window starts at 0x1302_0000; clock 143's word is at 0x23c.
     assert_eq!(
-        SYSTEM.clock_address(&location, ClockId::new(143)),
+        SYSTEM.clock_physical_address(&location, ClockId::new(143)),
         Some(0x1302_023c)
     );
     assert_eq!(
-        SYSTEM.clock_address(&location, SYSTEM_CLOCK_BUS_ROOT),
+        SYSTEM.clock_physical_address(&location, SYSTEM_CLOCK_BUS_ROOT),
         Some(0x1302_0014)
     );
     assert_eq!(
-        SYSTEM.reset_bit_address(&location, ResetId::new(110)),
-        Some(ResetBitAddress {
-            assert_address: 0x1302_0304,
-            status_address: 0x1302_0314,
+        SYSTEM.reset_bit_physical_address(&location, ResetId::new(110)),
+        Some(ResetBitPhysicalAddress {
+            assert_physical_address: 0x1302_0304,
+            status_physical_address: 0x1302_0314,
             mask: 1 << 14,
         })
     );
-    assert_eq!(SYSTEM.clock_address(&location, ClockId::new(190)), None);
-    assert_eq!(SYSTEM.reset_bit_address(&location, ResetId::new(126)), None);
+    assert_eq!(
+        SYSTEM.clock_physical_address(&location, ClockId::new(190)),
+        None
+    );
+    assert_eq!(
+        SYSTEM.reset_bit_physical_address(&location, ResetId::new(126)),
+        None
+    );
 }
 
 #[test]
-fn an_address_past_the_window_or_the_last_address_is_refused() {
+fn a_word_past_the_window_or_the_last_physical_address_is_refused() {
     let clock = ClockId::new(15);
     let reset = ResetId::new(3);
     // Clock 15's word is bytes 0x3c to 0x3f.
@@ -1373,19 +1379,20 @@ fn an_address_past_the_window_or_the_last_address_is_refused() {
         (0x1023_0002, 0x1_0000, None),
     ] {
         assert_eq!(
-            SYSTEM_TOP_GROUP.clock_address(&at(base, size), clock),
+            SYSTEM_TOP_GROUP.clock_physical_address(&at(base, size), clock),
             expected,
             "{base:#x} {size:#x}"
         );
     }
     // The assert word ends at 0x78 and the status word at 0x7c.
-    let address = |base, size| SYSTEM_TOP_GROUP.reset_bit_address(&at(base, size), reset);
-    assert!(address(0x1023_0000, 0x7c).is_some());
-    assert_eq!(address(0x1023_0000, 0x7b), None);
-    assert_eq!(address(0x1023_0000, 0x77), None);
-    assert!(address(u64::MAX - 0x7b, u64::MAX).is_some());
-    assert_eq!(address(u64::MAX - 0x77, u64::MAX), None);
-    assert_eq!(address(0x1023_0001, 0x1_0000), None);
+    let physical_address =
+        |base, size| SYSTEM_TOP_GROUP.reset_bit_physical_address(&at(base, size), reset);
+    assert!(physical_address(0x1023_0000, 0x7c).is_some());
+    assert_eq!(physical_address(0x1023_0000, 0x7b), None);
+    assert_eq!(physical_address(0x1023_0000, 0x77), None);
+    assert!(physical_address(u64::MAX - 0x7b, u64::MAX).is_some());
+    assert_eq!(physical_address(u64::MAX - 0x77, u64::MAX), None);
+    assert_eq!(physical_address(0x1023_0001, 0x1_0000), None);
 }
 
 #[test]
@@ -1395,7 +1402,10 @@ fn a_domain_whose_words_overflow_is_refused() {
     assert!(past.reset_bit(ResetId::new(31)).is_some());
     assert_eq!(past.reset_bit(ResetId::new(32)), None);
     let location = at(0x1302_0000, u64::MAX);
-    assert_eq!(past.reset_bit_address(&location, ResetId::new(32)), None);
+    assert_eq!(
+        past.reset_bit_physical_address(&location, ResetId::new(32)),
+        None
+    );
     let status_past: Domain<System> = Domain::new(0, u32::MAX - 3, 64, 0);
     assert!(status_past.reset_bit(ResetId::new(31)).is_some());
     assert_eq!(status_past.reset_bit(ResetId::new(32)), None);

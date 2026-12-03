@@ -4,8 +4,8 @@ use crate::*;
 
 /// **Where the domain `D`'s registers are**, as [`RegisterWindow::locate`] read from a tree or as
 /// [`RegisterWindow::fallback`] gives it. Only a window of `D` makes one, and nothing changes it
-/// after, so [`Domain::clock_address`] and [`Domain::reset_bit_address`] add an offset to a base of
-/// the same domain.
+/// after, so [`Domain::clock_physical_address`] and [`Domain::reset_bit_physical_address`] add an
+/// offset to a base of the same domain.
 ///
 /// # Examples
 ///
@@ -41,7 +41,7 @@ impl<D> WindowLocation<D> {
     /// answer a caller's log must carry: a base that came from a constant is a base nobody on
     /// that machine confirmed, and a reader three months later cannot re-derive which it was.
     #[must_use]
-    pub const fn from_tree(&self) -> bool {
+    pub const fn is_from_tree(&self) -> bool {
         self.from_tree
     }
 
@@ -53,20 +53,20 @@ impl<D> WindowLocation<D> {
 
     /// The physical address of the register word at `offset`, or `None` when the word does not
     /// lie whole inside the window, runs past the last address, or is not word-aligned.
-    pub(crate) const fn word_address(&self, offset: u32) -> Option<u64> {
+    pub(crate) const fn word_physical_address(&self, offset: u32) -> Option<u64> {
         // Neither sum can overflow: `offset` is a `u32`, widened first.
         let offset = offset as u64;
         if offset + WORD_BYTES as u64 > self.size_bytes {
             return None;
         }
-        let Some(address) = self.base_physical_address.checked_add(offset) else {
+        let Some(physical_address) = self.base_physical_address.checked_add(offset) else {
             return None;
         };
         // An aligned word also ends at or before the last address.
-        if !address.is_multiple_of(WORD_BYTES as u64) {
+        if !physical_address.is_multiple_of(WORD_BYTES as u64) {
             return None;
         }
-        Some(address)
+        Some(physical_address)
     }
 }
 
@@ -164,7 +164,7 @@ pub const MAXIMUM_REGISTER_ENTRIES: usize = 5;
 /// A caller tries [`RegisterWindow::spellings`] in order, the upstream tree's first, and asks
 /// [`RegisterWindow::locate`] about the first node that matches; a tree that names none of them gets
 /// [`RegisterWindow::fallback`], the constant both published trees agree on, with
-/// [`WindowLocation::from_tree`] false. The two vendor nodes carry several windows and are indexed
+/// [`WindowLocation::is_from_tree`] false. The two vendor nodes carry several windows and are indexed
 /// by `reg-names`, not position. An answer is not evidence that the machine is a JH7110.
 ///
 /// OpenBSD's `stfclock_attach` maps its node's one `reg` and picks the domain's functions by
@@ -266,7 +266,7 @@ impl<D> RegisterWindow<D> {
     /// let region = PhysicalRegion { base_physical_address: 0x1023_0000, size_bytes: 0x1_0000 };
     /// let spelling = &SYSTEM_TOP_GROUP_WINDOW.spellings()[0];
     /// let location = SYSTEM_TOP_GROUP_WINDOW.locate(spelling, &[region], None)?;
-    /// assert!(location.from_tree());
+    /// assert!(location.is_from_tree());
     /// assert_eq!(
     ///     ALWAYS_ON_WINDOW.locate(spelling, &[region], None),
     ///     Err(Error::SpellingOfAnotherWindow)

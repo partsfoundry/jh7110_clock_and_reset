@@ -16,14 +16,14 @@ sentence beside it.
   and accessors read them. `RegisterWindow::locate` replaces `WindowLocation::from_regions` and
   refuses another window's spelling (`Error::SpellingOfAnotherWindow`), so a location of one domain
   is never made from another's.
-- Added: `Domain::clock_address` and `Domain::reset_bit_address` (a `ResetBitAddress`) add a
-  domain's offsets to a location of the same domain, and refuse a word outside the window, past the
-  last address or not aligned. Before, each caller added a base of any domain to an offset.
+- Added: `Domain::clock_physical_address` and `Domain::reset_bit_physical_address` (a
+  `ResetBitPhysicalAddress`) add a domain's offsets to a location of the same domain, and
+  refuse a word outside the window, past the last address or not aligned. Before, each caller added a base of any domain to an offset.
   `clock_offset` and `reset_bit` refuse a caller's own domain whose arithmetic overflows.
 - Breaking: the Ethernet controller's plan is `GMAC0_BRING_UP`, a `Gmac0BringUp` whose
   `steps` iterates over the steps in order, each a `Gmac0Step` tagged with its domain. Its fields are
-  private, and `with_transmit_parent` adds the board's transmit parent. It replaces `GMAC0_SYSTEM_BRING_UP` and
-  `GMAC0_ALWAYS_ON_BRING_UP`.
+  private, and `with_transmit_parent` adds the board's transmit parent. It replaces
+  `GMAC0_SYSTEM_BRING_UP` and `GMAC0_ALWAYS_ON_BRING_UP`.
 - Breaking: `DeviceSpecifiers` replaces `DevicePlan` and `DevicePlan::from_specifiers`. It takes a
   `DeviceProperties`, walks a node's specifiers in place with no capacity, yields a typed step or
   another provider's specifier for each, and splits the vendor tree's numbering across the

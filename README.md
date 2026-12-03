@@ -34,16 +34,16 @@ assert_eq!(location.base_physical_address(), 0x1023_0000);
 
 // The TRNG's plan: two clocks, then one reset, all of the STG domain.
 assert_eq!(ENTROPY_BRING_UP.steps()[2], Step::DeassertReset(ResetId::new(3)));
-assert_eq!(SYSTEM_TOP_GROUP.clock_address(&location, ClockId::new(15)), Some(0x1023_003c));
-let reset = SYSTEM_TOP_GROUP.reset_bit_address(&location, ResetId::new(3)).unwrap();
-assert_eq!((reset.assert_address, reset.status_address), (0x1023_0074, 0x1023_0078));
+assert_eq!(SYSTEM_TOP_GROUP.clock_physical_address(&location, ClockId::new(15)), Some(0x1023_003c));
+let reset = SYSTEM_TOP_GROUP.reset_bit_physical_address(&location, ResetId::new(3)).unwrap();
+assert_eq!((reset.assert_physical_address, reset.status_physical_address), (0x1023_0074, 0x1023_0078));
 assert!(is_deasserted(0b1000, reset.mask));
 ```
 
-Walk a plan in order. For `EnableClock(i)` read the word at `domain.clock_address(&location, i)` as
+Walk a plan in order. For `EnableClock(i)` read the word at `domain.clock_physical_address(&location, i)` as
 a `ClockWord` and write back `with_enable(true)`. For `SelectParent` write back `with_parent`. For
-`DeassertReset(id)` clear the bit at `reset_bit_address(&location, id).assert_address`, then poll
-`status_address` until `is_deasserted`. Both answer `None` for a word that is not whole inside the
+`DeassertReset(id)` clear the bit at `reset_bit_physical_address(&location, id).assert_physical_address`, then poll
+`status_physical_address` until `is_deasserted`. Both answer `None` for a word that is not whole inside the
 window. `clock_offset` and `reset_bit` give the same words as offsets, for a caller that holds
 the window by a handle and not by an address. Each refusal is an `Error` that names its cause.
 
@@ -51,7 +51,7 @@ Each domain is a type: `System`, `SystemTopGroup` and `AlwaysOn`. A clock is a `
 reset a `ResetId<D>`, a step a `Step<D>`, a plan a `Plan<D>`, a window a
 `RegisterWindow<D>` and where it is a `WindowLocation<D>`. The compiler refuses an STG clock
 handed to the SYS domain's `clock_offset`, and the SYS window's location handed to the STG domain's
-`clock_address`. It also refuses a reset where a step wants a clock. The
+`clock_physical_address`. It also refuses a reset where a step wants a clock. The
 Ethernet controller spans the SYS and `AON` domains, so its plan is `Gmac0BringUp`.
 Its `steps()` yields each step in walk order, tagged with its domain, and `with_transmit_parent`
 adds the board's transmit parent. OpenBSD pairs a
@@ -73,8 +73,8 @@ Fifteen Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsificati
 - For every domain and every index, `clock_offset` and `reset_bit` answer `None` past the domain's
   counts. Otherwise they answer a word-aligned offset inside the domain, a reset mask of exactly one
   bit, and assert and status words the same distance from their first words.
-- For every domain, every index and a window at any base of any size, `clock_address` and
-  `reset_bit_address` answer the base plus those offsets. They do so exactly when each word is whole
+- For every domain, every index and a window at any base of any size, `clock_physical_address` and
+  `reset_bit_physical_address` answer the base plus those offsets. They do so exactly when each word is whole
   inside the window, below the end of the 64-bit address space and word-aligned, and answer `None`
   otherwise.
 - Every fixed plan holds only ids in its domain, enables every clock before it releases any reset,
@@ -121,7 +121,7 @@ by name, never by position, and refuses a node it cannot pick from. It takes onl
 spellings, so the location it answers is one of that window's domain. It cannot tell that the
 entries came from the node the spelling matched. A tree that names none,
 or a refused node, gets `RegisterWindow::fallback`, the address both trees agree on, with
-`from_tree()` false. Do not store through a fallback on a machine your tree does not name as a
+`is_from_tree()` false. Do not store through a fallback on a machine your tree does not name as a
 JH7110.
 
 `DeviceSpecifiers` walks a node's `clocks` and then its `resets` (a `DeviceProperties`) in place,
@@ -247,7 +247,7 @@ Once a pre-release tag exists, use `tag = "<that tag>"` in place of `rev`.
 - One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
   `inter_integrated_circuit_5_clock_hertz` gives there. The crate makes no claim about any
   other board.
-- `Step`, `Error`, `DeviceSpecifier`, `ResetBit`, `ResetBitAddress` and `WindowSpelling` are
+- `Step`, `Error`, `DeviceSpecifier`, `ResetBit`, `ResetBitPhysicalAddress` and `WindowSpelling` are
   `#[non_exhaustive]`, so a later release can add a step kind, an error, a domain or a field without
   a breaking change. Match a `Step`, an `Error` or a `DeviceSpecifier` with a wildcard arm.
 - `Gmac0BringUp::with_transmit_parent` takes any always-on step and does not check that the step

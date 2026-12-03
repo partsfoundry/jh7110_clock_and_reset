@@ -1,0 +1,20 @@
+Falsifies `jh7110_clock_and_reset::verification::a_reset_bit_physical_address_is_two_whole_words_of_the_window`.
+
+The defect: the status address is made from the assert offset, so a driver polls the word it wrote
+and takes its own store for the hardware's answer.
+
+Expected to fail: `check_reset_bit_physical_address`'s `assert_eq!` against the addresses worked out in 128
+bits.
+
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1640,7 +1640,7 @@ impl<D> Domain<D> {
+         };
+         let (Some(assert_physical_address), Some(status_physical_address)) = (
+             location.word_physical_address(bit.assert_offset),
+-            location.word_physical_address(bit.status_offset),
++            location.word_physical_address(bit.assert_offset),
+         ) else {
+             return None;
+         };

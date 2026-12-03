@@ -1,19 +1,19 @@
-Falsifies `jh7110_clock_and_reset::verification::a_clock_address_is_one_whole_word_of_the_window`.
+Falsifies `jh7110_clock_and_reset::verification::a_clock_physical_address_is_one_whole_word_of_the_window`.
 
 The defect: the size check leaves out the word's own four bytes, so a word that starts on the last
 byte of the window, or runs past its end, is given an address: a store into whatever is mapped next.
 
-Expected to fail: `check_clock_address`'s `assert_eq!` against the address worked out in 128 bits.
+Expected to fail: `check_clock_physical_address`'s `assert_eq!` against the address worked out in 128 bits.
 
 diff --git a/src/window.rs b/src/window.rs
 --- a/src/window.rs
 +++ b/src/window.rs
 @@ -56,7 +56,7 @@ impl<D> WindowLocation<D> {
-     pub(crate) const fn word_address(&self, offset: u32) -> Option<u64> {
+     pub(crate) const fn word_physical_address(&self, offset: u32) -> Option<u64> {
          // Neither sum can overflow: `offset` is a `u32`, widened first.
          let offset = offset as u64;
 -        if offset + WORD_BYTES as u64 > self.size_bytes {
 +        if offset > self.size_bytes {
              return None;
          }
-         let Some(address) = self.base_physical_address.checked_add(offset) else {
+         let Some(physical_address) = self.base_physical_address.checked_add(offset) else {
