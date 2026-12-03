@@ -19,7 +19,7 @@ It is `no_std`, depends on nothing, and its tests run on the host.
 
 ```rust
 use jh7110_clock_and_reset::{
-    is_deasserted, ClockId, PhysicalRegion, ResetId, Step, WindowLocation, ENTROPY_BRING_UP,
+    is_deasserted, ClockId, PhysicalRegion, ResetId, Step, ENTROPY_BRING_UP,
     SYSTEM_TOP_GROUP, SYSTEM_TOP_GROUP_WINDOW,
 };
 
@@ -27,25 +27,31 @@ use jh7110_clock_and_reset::{
 let region = |base_physical_address, size_bytes| PhysicalRegion { base_physical_address, size_bytes };
 let regions = [region(0x1302_0000, 0x1_0000), region(0x1023_0000, 0x1_0000), region(0x1700_0000, 0x1_0000)];
 let names = Some(&b"sys\0stg\0aon\0"[..]);
-let system_top_group = WindowLocation::from_regions(&SYSTEM_TOP_GROUP_WINDOW.spellings[1], &regions, names)
+let vendor = &SYSTEM_TOP_GROUP_WINDOW.spellings()[1];
+let location = SYSTEM_TOP_GROUP_WINDOW.locate(vendor, &regions, names)
     .unwrap_or(SYSTEM_TOP_GROUP_WINDOW.fallback());
-assert_eq!(system_top_group.base_physical_address, 0x1023_0000);
+assert_eq!(location.base_physical_address(), 0x1023_0000);
 
 // The TRNG's plan: two clocks, then one reset, all of the STG domain.
 assert_eq!(ENTROPY_BRING_UP.steps()[2], Step::DeassertReset(ResetId::new(3)));
-assert_eq!(SYSTEM_TOP_GROUP.clock_offset(ClockId::new(15)), Some(0x3c));
-let reset = SYSTEM_TOP_GROUP.reset_bit(ResetId::new(3)).unwrap();
+assert_eq!(SYSTEM_TOP_GROUP.clock_address(&location, ClockId::new(15)), Some(0x1023_003c));
+let reset = SYSTEM_TOP_GROUP.reset_bit_address(&location, ResetId::new(3)).unwrap();
+assert_eq!((reset.assert_address, reset.status_address), (0x1023_0074, 0x1023_0078));
 assert!(is_deasserted(0b1000, reset.mask));
 ```
 
-Walk a plan in order: for `EnableClock(i)` read the word at `domain.clock_offset(i)` as a
-`ClockWord` and write back `with_enable(true)`, for `SelectParent` write back `with_parent`, and for
-`DeassertReset(id)` clear the bit at `reset_bit(id).assert_offset`, then poll `status_offset` until
-`is_deasserted`. Each refusal is an `Error` that names its cause.
+Walk a plan in order: for `EnableClock(i)` read the word at `domain.clock_address(&location, i)` as
+a `ClockWord` and write back `with_enable(true)`, for `SelectParent` write back `with_parent`, and
+for `DeassertReset(id)` clear the bit at `reset_bit_address(&location, id).assert_address`, then poll
+`status_address` until `is_deasserted`. Both answer `None` for a word that is not whole inside the
+window. `clock_offset` and `reset_bit` give the same words as offsets, for a caller that holds
+the window by a handle and not by an address. Each refusal is an `Error` that names its cause.
 
 Each domain is a type: `System`, `SystemTopGroup` and `AlwaysOn`. A clock is a `ClockId<D>`, a
-reset a `ResetId<D>`, a step a `Step<D>` and a plan a `Plan<D>`. The compiler refuses an STG clock
-handed to the SYS domain's `clock_offset`. It also refuses a reset where a step wants a clock. The
+reset a `ResetId<D>`, a step a `Step<D>`, a plan a `Plan<D>`, a window a
+`RegisterWindow<D>` and where it is a `WindowLocation<D>`. The compiler refuses an STG clock
+handed to the SYS domain's `clock_offset`, and the SYS window's location handed to the STG domain's
+`clock_address`. It also refuses a reset where a step wants a clock. The
 Ethernet controller spans the SYS and `AON` domains, so its plan is `Gmac0BringUp`, a struct with
 one typed field per step in walk order, its transmit parent step among them. OpenBSD pairs a
 provider with an index at run time. `clock_enable_cells` in [`ofw_clock.c`][openbsd-ofw-clock] finds
@@ -57,7 +63,7 @@ domain as a type parameter instead.
 
 ## What is proven
 
-Thirteen Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch under
+Fifteen Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch under
 `falsifications/` that makes it fail at its own assertion:
 
 - `ClockWord::with_parent` changes only the clock parent field and `ClockWord::with_divider` only
@@ -66,6 +72,9 @@ Thirteen Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsificat
 - For every domain and every index, `clock_offset` and `reset_bit` answer `None` past the domain's
   counts. Otherwise they answer a word-aligned offset inside the domain, a reset mask of exactly one
   bit, and assert and status words the same distance from their first words.
+- For every domain, every index and a window at any base of any size, `clock_address` and
+  `reset_bit_address` answer the base plus those offsets exactly when each word is whole inside the
+  window, below the end of the 64-bit address space and word-aligned, and `None` otherwise.
 - Every fixed plan holds only ids in its domain, enables every clock before it releases any reset,
   and picks a clock's parent before enabling that clock. The fixed plans are the TRNG's, the PMIC
   bus's, both SD/MMC slots' and the PCI (Peripheral Component Interconnect) Express ports'.
@@ -105,10 +114,12 @@ The upstream device tree names one controller node per domain (`starfive,jh7110-
 (`starfive,jh7110-clkgen`) and one reset node (`starfive,jh7110-reset`), each carrying several
 windows told apart by `reg-names`. `SYSTEM_TOP_GROUP_WINDOW`, `ALWAYS_ON_WINDOW` and `SYSTEM_WINDOW`
 list those spellings in the order to try them. Find the first node carrying one, and hand its `reg`
-entries (as `PhysicalRegion`s) and `reg-names` to `WindowLocation::from_regions`, which picks the
-window by name, never by position, and refuses a node it cannot pick from. A tree that names none,
+entries (as `PhysicalRegion`s) and `reg-names` to `RegisterWindow::locate`, which picks the window
+by name, never by position, and refuses a node it cannot pick from. It takes only the window's own
+spellings, so the location it answers is one of that window's domain. It cannot tell that the
+entries came from the node the spelling matched. A tree that names none,
 or a refused node, gets `RegisterWindow::fallback`, the address both trees agree on, with
-`from_tree: false`. Do not store through a fallback on a machine your tree does not name as a
+`from_tree()` false. Do not store through a fallback on a machine your tree does not name as a
 JH7110.
 
 `DeviceSpecifiers` walks a node's `clocks` and then its `resets` (a `DeviceProperties`) in place,
@@ -169,7 +180,7 @@ From empty Cargo and rustup directories the install took 4 seconds and setup 22.
 cargo kani
 ```
 
-The twelve harnesses take 3 to 5 minutes and peak near 900 megabytes of memory, as
+The fifteen harnesses take 3 to 5 minutes and peak near 900 megabytes of memory, as
 `/usr/bin/time -v cargo kani` (Linux only; macOS has no `-v`) measured on two x86_64 hosts. Three
 harnesses take almost all of that time, the two that build plans from device-tree specifiers and
 the transmit parent harness; each other harness takes under a second. To run one harness, give its
@@ -183,8 +194,8 @@ A passing run prints lines that look alarming and mean nothing. Two are warnings
 unstable feature` for `register_tool`, and `Found the following unsupported constructs`. Some
 checks read `Status: UNREACHABLE`, and some read `internal error: entered unreachable code` with
 `Status: SUCCESS`. Many `aborting path on assume(false)` lines are paths Kani discards on
-purpose. The answer is the last line, `Complete - 12 successfully verified harnesses, 0
-failures, 12 total.`, and `cargo kani` exits 0.
+purpose. The answer is the last line, `Complete - 15 successfully verified harnesses, 0
+failures, 15 total.`, and `cargo kani` exits 0.
 
 ### Running one falsification patch
 
@@ -232,8 +243,7 @@ Once a pre-release tag exists, use `tag = "<that tag>"` in place of `rev`.
 - One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
   `inter_integrated_circuit_5_clock_hertz` gives there. The crate makes no claim about any
   other board.
-- `Step`, `Error`, `ResetBit`, `WindowLocation`, `WindowSpelling` and
-  `RegisterWindow` are `#[non_exhaustive]`, so a later release can add a step kind, an error or a
+- `Step`, `Error`, `ResetBit`, `ResetBitAddress` and `WindowSpelling` are `#[non_exhaustive]`, so a later release can add a step kind, an error or a
   field without a breaking change. Match a `Step` or an `Error` with a wildcard arm.
 - The reset `SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS` also resets the direct
   memory access (DMA) engine, so the crate offers no assert.
@@ -242,6 +252,9 @@ Once a pre-release tag exists, use `tag = "<that tag>"` in place of `rev`.
 - `GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX` is the VisionFive 2
   v1.3B board's choice of Ethernet transmit clock parent. The chip's own plan holds no parent
   step, and `gmac0_transmit_parent` reads the parent from a tree's assignment instead.
+- A caller's own domain, from `Domain::new`, has offsets and no addresses: only this crate makes a
+  `RegisterWindow`, and only for the three domains it describes. `Domain::new` with one of the
+  crate's own marker types takes the caller's word for the offsets and counts.
 - The crate describes only the STG, `AON` and SYS domains, each only as far as a device needed it.
 
 ## Minimum Rust version

@@ -20,7 +20,7 @@
 //! `-syscrg`); the vendor U-Boot names one clock node (`starfive,jh7110-clkgen`) and one reset node
 //! (`starfive,jh7110-reset`), each carrying several windows told apart by `reg-names`. Each
 //! [`RegisterWindow`] lists its spellings in the order to try them, and
-//! [`WindowLocation::from_regions`] picks the window out of a matched node's `reg`.
+//! [`RegisterWindow::locate`] picks the window out of a matched node's `reg`.
 //! [`DeviceSpecifiers`] turns a node's `clocks` and `resets` into typed steps, one at a time,
 //! asking the caller to look each phandle up. Each refusal is an [`Error`] that names its cause.
 //!
@@ -73,10 +73,12 @@ pub const CLOCK_ENABLE: u32 = 1 << 31;
 //
 // A clock or reset number means nothing without its domain: clock 15 is the TRNG's bus clock in
 // the STG domain and another clock entirely in SYS. Each domain is a type; `ClockId`, `ResetId`,
-// `Step`, `Plan` and `Domain` carry it, and the compiler refuses a mix.
+// `Step`, `Plan`, `Domain`, `RegisterWindow` and `WindowLocation` carry it, and the compiler
+// refuses a mix.
 
 /// **The SYS (system) domain, as a type.** It has no values: it only marks a [`ClockId`],
-/// [`ResetId`], [`Step`], [`Plan`] or [`Domain`] as belonging to [`SYSTEM`].
+/// [`ResetId`], [`Step`], [`Plan`], [`Domain`], [`RegisterWindow`] or [`WindowLocation`] as
+/// belonging to [`SYSTEM`].
 #[doc(alias = "sys")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum System {}
@@ -984,6 +986,22 @@ pub struct ResetBit {
     pub mask: u32,
 }
 
+/// **Where one reset line is written and watched**, as physical addresses, and which bit of each
+/// word it is. [`Domain::reset_bit_address`] answers it; [`ResetBit`] is the same line as offsets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub struct ResetBitAddress {
+    /// Physical address of the assert word, where clearing the bit releases the line.
+    pub assert_address: u64,
+    /// Physical address of the status word, where the bit reads as [`is_deasserted`] once it has.
+    pub status_address: u64,
+    /// The single bit of both words this line is.
+    pub mask: u32,
+}
+
+/// The bytes of one register word.
+const WORD_BYTES: u32 = 4;
+
 /// One clock-and-reset domain of the JH7110: a register window, and where the resets sit in it.
 ///
 /// The JH7110 has five ([vendor-dts]'s `reg-names = "syscrg", "stgcrg", "aoncrg", "ispcrg",
@@ -1262,20 +1280,21 @@ pub const SYSTEM_CONTROLLER_SIZE_BYTES: u64 = 0x1_0000;
 /// whose bit 24 picks `osc` (0) or `pll2_out` (1), per the vendor clock driver's registration
 /// (`bus_root_sels`, `starfive_clk_mux(..., SYS_OFFSET(JH7110_BUS_ROOT), 1, ...)`).
 #[doc(alias = "JH7110_SYSCLK_BUS_ROOT")]
-pub const SYSTEM_CLOCK_BUS_ROOT: u32 = 5;
+pub const SYSTEM_CLOCK_BUS_ROOT: ClockId<System> = ClockId::new(5);
 
 /// `JH7110_AXI_CFG0`, **7**. Word `0x1c`: a one-based 2-bit divider off `bus_root`.
 #[doc(alias = "JH7110_SYSCLK_AXI_CFG0")]
-pub const SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0: u32 = 7;
+pub const SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0: ClockId<System> =
+    ClockId::new(7);
 
 /// `JH7110_STG_AXIAHB`, **8**. Word `0x20`: a one-based 2-bit divider off `axi_cfg0`.
 #[doc(alias = "JH7110_SYSCLK_STG_AXIAHB")]
-pub const SYSTEM_CLOCK_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE_ADVANCED_HIGH_PERFORMANCE_BUS: u32 = 8;
+pub const SYSTEM_CLOCK_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE_ADVANCED_HIGH_PERFORMANCE_BUS: ClockId<System> = ClockId::new(8);
 
 /// `JH7110_APB_BUS_FUNC`, **11**. Word `0x2c`: a one-based 4-bit divider off `stg_axiahb`, the
 /// last divider before the advanced peripheral bus (APB) tree that `u5_dw_i2c_clk_apb` (gate id 143, bit 31 only) sits on.
 #[doc(alias = "JH7110_SYSCLK_APB_BUS_FUNC")]
-pub const SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION: u32 = 11;
+pub const SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION: ClockId<System> = ClockId::new(11);
 
 /// The oscillator every JH7110 rate chain is rooted in, 24 MHz, `refclk` in the vendor PLL code.
 pub(crate) const OSCILLATOR_HERTZ: u64 = 24_000_000;
@@ -1509,7 +1528,7 @@ impl<D> Domain<D> {
         if clock.index >= self.clocks {
             return None;
         }
-        Some(4 * clock.index)
+        clock.index.checked_mul(WORD_BYTES)
     }
 
     /// Where `reset` is written and watched, or `None` if this domain has no such reset.
@@ -1527,11 +1546,108 @@ impl<D> Domain<D> {
         if id >= self.resets {
             return None;
         }
-        let word = (id / 32) * 4;
+        let word = (id / 32) * WORD_BYTES;
+        let (Some(assert_offset), Some(status_offset)) = (
+            self.reset_assert.checked_add(word),
+            self.reset_status.checked_add(word),
+        ) else {
+            return None;
+        };
         Some(ResetBit {
-            assert_offset: self.reset_assert + word,
-            status_offset: self.reset_status + word,
+            assert_offset,
+            status_offset,
             mask: 1 << (id % 32),
+        })
+    }
+
+    /// **The physical address of `clock`'s word** in this domain's window at `location`: the
+    /// window's base plus [`Domain::clock_offset`].
+    ///
+    /// `None` when this domain has no such clock, when the word does not lie whole inside
+    /// `location`'s size, when the word would run past the last 64-bit address, or when the
+    /// address is not a multiple of four. The last three come from a tree whose `reg` is wrong.
+    ///
+    /// A location of another domain does not compile. FreeBSD's `jh7110_clk_set_gate` adds the
+    /// offset to the base its controller's own device mapped (\[freebsd-jh7110-clk\]), so there the
+    /// pairing is whichever device the clock was registered with; here it is a type parameter.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jh7110_clock_and_reset::{ClockId, SYSTEM_TOP_GROUP, SYSTEM_TOP_GROUP_WINDOW};
+    ///
+    /// let location = SYSTEM_TOP_GROUP_WINDOW.fallback();
+    /// let address = SYSTEM_TOP_GROUP.clock_address(&location, ClockId::new(15));
+    /// assert_eq!(address, Some(0x1023_003c));
+    /// ```
+    ///
+    /// The always-on domain's window does not stand in for the STG domain's:
+    ///
+    /// ```compile_fail,E0308
+    /// use jh7110_clock_and_reset::{ClockId, ALWAYS_ON_WINDOW, SYSTEM_TOP_GROUP};
+    ///
+    /// let location = ALWAYS_ON_WINDOW.fallback();
+    /// let _ = SYSTEM_TOP_GROUP.clock_address(&location, ClockId::new(15));
+    /// ```
+    #[must_use]
+    pub const fn clock_address(
+        &self,
+        location: &WindowLocation<D>,
+        clock: ClockId<D>,
+    ) -> Option<u64> {
+        match self.clock_offset(clock) {
+            Some(offset) => location.word_address(offset),
+            None => None,
+        }
+    }
+
+    /// **The physical addresses `reset` is written and watched at** in this domain's window at
+    /// `location`, with its mask: the window's base plus each offset of [`Domain::reset_bit`].
+    ///
+    /// `None` when this domain has no such reset, and when either word is one
+    /// [`Domain::clock_address`] would refuse.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jh7110_clock_and_reset::{ResetId, SYSTEM_TOP_GROUP, SYSTEM_TOP_GROUP_WINDOW};
+    ///
+    /// let location = SYSTEM_TOP_GROUP_WINDOW.fallback();
+    /// let reset = SYSTEM_TOP_GROUP
+    ///     .reset_bit_address(&location, ResetId::new(3))
+    ///     .expect("the STG domain has 23 resets");
+    /// assert_eq!(reset.assert_address, 0x1023_0074);
+    /// assert_eq!(reset.status_address, 0x1023_0078);
+    /// assert_eq!(reset.mask, 1 << 3);
+    /// ```
+    ///
+    /// The SYS domain's window does not stand in for the STG domain's:
+    ///
+    /// ```compile_fail,E0308
+    /// use jh7110_clock_and_reset::{ResetId, SYSTEM_TOP_GROUP, SYSTEM_WINDOW};
+    ///
+    /// let location = SYSTEM_WINDOW.fallback();
+    /// let _ = SYSTEM_TOP_GROUP.reset_bit_address(&location, ResetId::new(3));
+    /// ```
+    #[must_use]
+    pub const fn reset_bit_address(
+        &self,
+        location: &WindowLocation<D>,
+        reset: ResetId<D>,
+    ) -> Option<ResetBitAddress> {
+        let Some(bit) = self.reset_bit(reset) else {
+            return None;
+        };
+        let (Some(assert_address), Some(status_address)) = (
+            location.word_address(bit.assert_offset),
+            location.word_address(bit.status_offset),
+        ) else {
+            return None;
+        };
+        Some(ResetBitAddress {
+            assert_address,
+            status_address,
+            mask: bit.mask,
         })
     }
 }
@@ -1551,20 +1667,110 @@ pub const fn is_deasserted(status_word: u32, mask: u32) -> bool {
     status_word & mask != 0
 }
 
-/// Where a domain's registers are, as a caller concluded from a tree or from [`RegisterWindow::fallback`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct WindowLocation {
+/// **Where the domain `D`'s registers are**, as [`RegisterWindow::locate`] read from a tree or as
+/// [`RegisterWindow::fallback`] gives it. Only a window of `D` makes one, and nothing changes it
+/// after, so [`Domain::clock_address`] and [`Domain::reset_bit_address`] add an offset to a base of
+/// the same domain.
+///
+/// # Examples
+///
+/// The always-on window's location is not an STG location:
+///
+/// ```compile_fail,E0308
+/// use jh7110_clock_and_reset::{SystemTopGroup, WindowLocation, ALWAYS_ON_WINDOW};
+///
+/// let location: WindowLocation<SystemTopGroup> = ALWAYS_ON_WINDOW.fallback();
+/// ```
+pub struct WindowLocation<D> {
+    base_physical_address: u64,
+    size_bytes: u64,
+    from_tree: bool,
+    compatible: Option<&'static [u8]>,
+    domain: PhantomData<fn() -> D>,
+}
+
+impl<D> WindowLocation<D> {
     /// Physical base of the register window.
-    pub base_physical_address: u64,
+    #[must_use]
+    pub const fn base_physical_address(&self) -> u64 {
+        self.base_physical_address
+    }
+
     /// Its size in bytes.
-    pub size_bytes: u64,
+    #[must_use]
+    pub const fn size_bytes(&self) -> u64 {
+        self.size_bytes
+    }
+
     /// **True when the device tree said so, false when this is the window's constant.** The one
-    /// field a caller's log must carry: a base that came from a constant is a base nobody on
+    /// answer a caller's log must carry: a base that came from a constant is a base nobody on
     /// that machine confirmed, and a reader three months later cannot re-derive which it was.
-    pub from_tree: bool,
+    #[must_use]
+    pub const fn from_tree(&self) -> bool {
+        self.from_tree
+    }
+
     /// Which `compatible` string matched, or `None` when nothing did and the constant was used.
-    pub compatible: Option<&'static [u8]>,
+    #[must_use]
+    pub const fn compatible(&self) -> Option<&'static [u8]> {
+        self.compatible
+    }
+
+    /// The physical address of the register word at `offset`, or `None` when the word does not
+    /// lie whole inside the window, runs past the last address, or is not word-aligned.
+    const fn word_address(&self, offset: u32) -> Option<u64> {
+        // Neither sum can overflow: `offset` is a `u32`, widened first.
+        let offset = offset as u64;
+        if offset + WORD_BYTES as u64 > self.size_bytes {
+            return None;
+        }
+        let Some(address) = self.base_physical_address.checked_add(offset) else {
+            return None;
+        };
+        if address.checked_add(WORD_BYTES as u64 - 1).is_none()
+            || !address.is_multiple_of(WORD_BYTES as u64)
+        {
+            return None;
+        }
+        Some(address)
+    }
+}
+
+impl<D> Clone for WindowLocation<D> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<D> Copy for WindowLocation<D> {}
+
+impl<D> PartialEq for WindowLocation<D> {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            self.base_physical_address,
+            self.size_bytes,
+            self.from_tree,
+            self.compatible,
+        ) == (
+            other.base_physical_address,
+            other.size_bytes,
+            other.from_tree,
+            other.compatible,
+        )
+    }
+}
+
+impl<D> Eq for WindowLocation<D> {}
+
+impl<D> core::fmt::Debug for WindowLocation<D> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("WindowLocation")
+            .field("base_physical_address", &self.base_physical_address)
+            .field("size_bytes", &self.size_bytes)
+            .field("from_tree", &self.from_tree)
+            .field("compatible", &self.compatible)
+            .finish()
+    }
 }
 
 /// **STG clock and reset generator (CRG)**, the device tree's `stgcrg` node (\[dts\]):
@@ -1619,111 +1825,87 @@ pub struct WindowSpelling {
 /// five windows and a short buffer would silently truncate the list `reg-names` is indexing into.
 pub const MAXIMUM_REGISTER_ENTRIES: usize = 5;
 
-/// **Where one domain's registers are, in every spelling the two trees use.**
+/// **Where the domain `D`'s registers are, in every spelling the two trees use.**
 ///
 /// A caller tries [`RegisterWindow::spellings`] in order, the upstream tree's first, and asks
-/// [`WindowLocation::from_regions`] about the first node that matches; a tree that names none of them gets
-/// [`RegisterWindow::fallback`], the constant both published trees agree on, with `from_tree` false. The
-/// two vendor nodes carry several windows and are indexed by `reg-names`, not position. An answer
-/// is not evidence that the machine is a JH7110.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct RegisterWindow {
-    /// The spellings to try, in order.
-    pub spellings: &'static [WindowSpelling],
-    /// The window's base in both published trees.
-    pub base_physical_address: u64,
-    /// The window's size in both published trees.
-    pub size_bytes: u64,
+/// [`RegisterWindow::locate`] about the first node that matches; a tree that names none of them gets
+/// [`RegisterWindow::fallback`], the constant both published trees agree on, with
+/// [`WindowLocation::from_tree`] false. The two vendor nodes carry several windows and are indexed
+/// by `reg-names`, not position. An answer is not evidence that the machine is a JH7110.
+///
+/// OpenBSD's `stfclock_attach` maps its node's one `reg` and picks the domain's functions by
+/// comparing the node's `compatible` when the driver runs (\[openbsd-stfclock\]). Here the domain
+/// is part of the window's type, and its locations keep it.
+pub struct RegisterWindow<D> {
+    spellings: &'static [WindowSpelling],
+    base_physical_address: u64,
+    size_bytes: u64,
+    domain: PhantomData<fn() -> D>,
 }
 
-impl RegisterWindow {
+impl<D> Clone for RegisterWindow<D> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<D> Copy for RegisterWindow<D> {}
+
+impl<D> PartialEq for RegisterWindow<D> {
+    fn eq(&self, other: &Self) -> bool {
+        (self.spellings, self.base_physical_address, self.size_bytes)
+            == (
+                other.spellings,
+                other.base_physical_address,
+                other.size_bytes,
+            )
+    }
+}
+
+impl<D> Eq for RegisterWindow<D> {}
+
+impl<D> core::fmt::Debug for RegisterWindow<D> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("RegisterWindow")
+            .field("spellings", &self.spellings)
+            .field("base_physical_address", &self.base_physical_address)
+            .field("size_bytes", &self.size_bytes)
+            .finish()
+    }
+}
+
+impl<D> RegisterWindow<D> {
+    /// The spellings to try, in order.
+    #[must_use]
+    pub const fn spellings(&self) -> &'static [WindowSpelling] {
+        self.spellings
+    }
+
+    /// The window's base in both published trees.
+    #[must_use]
+    pub const fn base_physical_address(&self) -> u64 {
+        self.base_physical_address
+    }
+
+    /// The window's size in both published trees.
+    #[must_use]
+    pub const fn size_bytes(&self) -> u64 {
+        self.size_bytes
+    }
+
     /// The answer for a tree that names none of [`RegisterWindow::spellings`].
     #[must_use]
-    pub const fn fallback(&self) -> WindowLocation {
+    pub const fn fallback(&self) -> WindowLocation<D> {
         WindowLocation {
             base_physical_address: self.base_physical_address,
             size_bytes: self.size_bytes,
             from_tree: false,
             compatible: None,
+            domain: PhantomData,
         }
     }
-}
 
-/// **The STG window**, where the TRNG's clocks and reset live.
-#[doc(alias = "stg", alias = "STG_WINDOW")]
-pub const SYSTEM_TOP_GROUP_WINDOW: RegisterWindow = RegisterWindow {
-    spellings: &[
-        WindowSpelling {
-            compatible: COMPATIBLE_SYSTEM_TOP_GROUP_CLOCK_AND_RESET_GENERATOR,
-            window: None,
-        },
-        WindowSpelling {
-            compatible: COMPATIBLE_VENDOR_CLOCK_GENERATOR,
-            window: Some(VENDOR_CLOCK_GENERATOR_SYSTEM_TOP_GROUP_NAME),
-        },
-        WindowSpelling {
-            compatible: COMPATIBLE_VENDOR_RESET_GENERATOR,
-            window: Some(VENDOR_RESET_GENERATOR_SYSTEM_TOP_GROUP_NAME),
-        },
-    ],
-    base_physical_address: SYSTEM_TOP_GROUP_BASE_PHYSICAL_ADDRESS,
-    size_bytes: SYSTEM_TOP_GROUP_SIZE_BYTES,
-};
-
-/// **The always-on window**, where `gmac0`'s bus clocks, transmit clock and resets live.
-#[doc(alias = "aon", alias = "AON_WINDOW")]
-pub const ALWAYS_ON_WINDOW: RegisterWindow = RegisterWindow {
-    spellings: &[
-        WindowSpelling {
-            compatible: COMPATIBLE_ALWAYS_ON_CLOCK_AND_RESET_GENERATOR,
-            window: None,
-        },
-        WindowSpelling {
-            compatible: COMPATIBLE_VENDOR_CLOCK_GENERATOR,
-            window: Some(VENDOR_CLOCK_GENERATOR_ALWAYS_ON_NAME),
-        },
-        WindowSpelling {
-            compatible: COMPATIBLE_VENDOR_RESET_GENERATOR,
-            window: Some(VENDOR_RESET_GENERATOR_ALWAYS_ON_NAME),
-        },
-    ],
-    base_physical_address: ALWAYS_ON_BASE_PHYSICAL_ADDRESS,
-    size_bytes: ALWAYS_ON_SIZE_BYTES,
-};
-
-/// **The SYS window**, where I2C5's clock and reset live.
-#[doc(alias = "sys", alias = "SYS_WINDOW")]
-pub const SYSTEM_WINDOW: RegisterWindow = RegisterWindow {
-    spellings: &[
-        WindowSpelling {
-            compatible: COMPATIBLE_SYSTEM_CLOCK_AND_RESET_GENERATOR,
-            window: None,
-        },
-        WindowSpelling {
-            compatible: COMPATIBLE_VENDOR_CLOCK_GENERATOR,
-            window: Some(VENDOR_CLOCK_GENERATOR_SYSTEM_NAME),
-        },
-        WindowSpelling {
-            compatible: COMPATIBLE_VENDOR_RESET_GENERATOR,
-            window: Some(VENDOR_RESET_GENERATOR_SYSTEM_NAME),
-        },
-    ],
-    base_physical_address: SYSTEM_BASE_PHYSICAL_ADDRESS,
-    size_bytes: SYSTEM_SIZE_BYTES,
-};
-
-/// **One entry of a node's `reg`**: where a register window starts and how long it is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct PhysicalRegion {
-    /// Physical base of the window.
-    pub base_physical_address: u64,
-    /// Its size in bytes.
-    pub size_bytes: u64,
-}
-
-impl WindowLocation {
-    /// **One spelling's answer**, from the matched node's `reg` entries and, for a spelling with a
+    /// **Where this window is**, by one of its own `spelling`s, from the matched node's `reg` entries and, for a spelling with a
     /// [`WindowSpelling::window`], its `reg-names`.
     ///
     /// # Errors
@@ -1732,15 +1914,40 @@ impl WindowLocation {
     /// wrote down, so each of these is refused, and [`RegisterWindow::fallback`] is the honest
     /// answer instead:
     ///
+    /// - [`Error::SpellingOfAnotherWindow`] when `spelling` is not one of
+    ///   [`RegisterWindow::spellings`], so another domain's spelling cannot make a location of `D`.
     /// - [`Error::NoRegisterEntries`] when the node has no `reg` entry.
     /// - [`Error::RegisterNamesAbsent`] when a multi-window spelling's node has no `reg-names`.
     /// - [`Error::RegisterNameNotFound`] when its `reg-names` lacks the entry.
     /// - [`Error::RegisterNamePastEntries`] when its `reg-names` names one past the end of `reg`.
-    pub fn from_regions(
+    ///
+    /// The entries and names are the caller's word: nothing here can tell that they came from the
+    /// node the spelling matched.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jh7110_clock_and_reset::{Error, PhysicalRegion, ALWAYS_ON_WINDOW, SYSTEM_TOP_GROUP_WINDOW};
+    ///
+    /// let region = PhysicalRegion { base_physical_address: 0x1023_0000, size_bytes: 0x1_0000 };
+    /// let spelling = &SYSTEM_TOP_GROUP_WINDOW.spellings()[0];
+    /// let location = SYSTEM_TOP_GROUP_WINDOW.locate(spelling, &[region], None)?;
+    /// assert!(location.from_tree());
+    /// assert_eq!(
+    ///     ALWAYS_ON_WINDOW.locate(spelling, &[region], None),
+    ///     Err(Error::SpellingOfAnotherWindow)
+    /// );
+    /// # Ok::<(), Error>(())
+    /// ```
+    pub fn locate(
+        &self,
         spelling: &WindowSpelling,
         regions: &[PhysicalRegion],
         register_names: Option<&[u8]>,
-    ) -> Result<WindowLocation, Error> {
+    ) -> Result<WindowLocation<D>, Error> {
+        if !self.spellings.contains(spelling) {
+            return Err(Error::SpellingOfAnotherWindow);
+        }
         if regions.is_empty() {
             return Err(Error::NoRegisterEntries);
         }
@@ -1764,8 +1971,84 @@ impl WindowLocation {
             size_bytes: region.size_bytes,
             from_tree: true,
             compatible: Some(spelling.compatible),
+            domain: PhantomData,
         })
     }
+}
+
+/// **The STG window**, where the TRNG's clocks and reset live.
+#[doc(alias = "stg", alias = "STG_WINDOW")]
+pub const SYSTEM_TOP_GROUP_WINDOW: RegisterWindow<SystemTopGroup> = RegisterWindow {
+    spellings: &[
+        WindowSpelling {
+            compatible: COMPATIBLE_SYSTEM_TOP_GROUP_CLOCK_AND_RESET_GENERATOR,
+            window: None,
+        },
+        WindowSpelling {
+            compatible: COMPATIBLE_VENDOR_CLOCK_GENERATOR,
+            window: Some(VENDOR_CLOCK_GENERATOR_SYSTEM_TOP_GROUP_NAME),
+        },
+        WindowSpelling {
+            compatible: COMPATIBLE_VENDOR_RESET_GENERATOR,
+            window: Some(VENDOR_RESET_GENERATOR_SYSTEM_TOP_GROUP_NAME),
+        },
+    ],
+    base_physical_address: SYSTEM_TOP_GROUP_BASE_PHYSICAL_ADDRESS,
+    size_bytes: SYSTEM_TOP_GROUP_SIZE_BYTES,
+    domain: PhantomData,
+};
+
+/// **The always-on window**, where `gmac0`'s bus clocks, transmit clock and resets live.
+#[doc(alias = "aon", alias = "AON_WINDOW")]
+pub const ALWAYS_ON_WINDOW: RegisterWindow<AlwaysOn> = RegisterWindow {
+    spellings: &[
+        WindowSpelling {
+            compatible: COMPATIBLE_ALWAYS_ON_CLOCK_AND_RESET_GENERATOR,
+            window: None,
+        },
+        WindowSpelling {
+            compatible: COMPATIBLE_VENDOR_CLOCK_GENERATOR,
+            window: Some(VENDOR_CLOCK_GENERATOR_ALWAYS_ON_NAME),
+        },
+        WindowSpelling {
+            compatible: COMPATIBLE_VENDOR_RESET_GENERATOR,
+            window: Some(VENDOR_RESET_GENERATOR_ALWAYS_ON_NAME),
+        },
+    ],
+    base_physical_address: ALWAYS_ON_BASE_PHYSICAL_ADDRESS,
+    size_bytes: ALWAYS_ON_SIZE_BYTES,
+    domain: PhantomData,
+};
+
+/// **The SYS window**, where I2C5's clock and reset live.
+#[doc(alias = "sys", alias = "SYS_WINDOW")]
+pub const SYSTEM_WINDOW: RegisterWindow<System> = RegisterWindow {
+    spellings: &[
+        WindowSpelling {
+            compatible: COMPATIBLE_SYSTEM_CLOCK_AND_RESET_GENERATOR,
+            window: None,
+        },
+        WindowSpelling {
+            compatible: COMPATIBLE_VENDOR_CLOCK_GENERATOR,
+            window: Some(VENDOR_CLOCK_GENERATOR_SYSTEM_NAME),
+        },
+        WindowSpelling {
+            compatible: COMPATIBLE_VENDOR_RESET_GENERATOR,
+            window: Some(VENDOR_RESET_GENERATOR_SYSTEM_NAME),
+        },
+    ],
+    base_physical_address: SYSTEM_BASE_PHYSICAL_ADDRESS,
+    size_bytes: SYSTEM_SIZE_BYTES,
+    domain: PhantomData,
+};
+
+/// **One entry of a node's `reg`**: where a register window starts and how long it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PhysicalRegion {
+    /// Physical base of the window.
+    pub base_physical_address: u64,
+    /// Its size in bytes.
+    pub size_bytes: u64,
 }
 
 /// The position of `want` in a device-tree string list (null (NUL) separated, NUL terminated).

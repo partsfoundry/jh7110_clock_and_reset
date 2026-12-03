@@ -1144,12 +1144,13 @@ const fn region(base_physical_address: u64, size_bytes: u64) -> PhysicalRegion {
 
 #[test]
 fn a_single_window_node_answers_with_its_one_register_property() {
-    let found = WindowLocation::from_regions(
-        &SYSTEM_TOP_GROUP_WINDOW.spellings[0],
-        &[region(0x1023_0000, 0x1_0000)],
-        None,
-    )
-    .unwrap();
+    let found = SYSTEM_TOP_GROUP_WINDOW
+        .locate(
+            &SYSTEM_TOP_GROUP_WINDOW.spellings()[0],
+            &[region(0x1023_0000, 0x1_0000)],
+            None,
+        )
+        .unwrap();
     assert_eq!(
         found,
         WindowLocation {
@@ -1157,10 +1158,11 @@ fn a_single_window_node_answers_with_its_one_register_property() {
             size_bytes: 0x1_0000,
             from_tree: true,
             compatible: Some(COMPATIBLE_SYSTEM_TOP_GROUP_CLOCK_AND_RESET_GENERATOR),
+            domain: PhantomData,
         }
     );
     assert_eq!(
-        WindowLocation::from_regions(&SYSTEM_TOP_GROUP_WINDOW.spellings[0], &[], None),
+        SYSTEM_TOP_GROUP_WINDOW.locate(&SYSTEM_TOP_GROUP_WINDOW.spellings()[0], &[], None),
         Err(Error::NoRegisterEntries)
     );
 }
@@ -1178,37 +1180,46 @@ fn a_vendor_node_window_is_found_by_name_not_position() {
         region(ALWAYS_ON_BASE_PHYSICAL_ADDRESS, ALWAYS_ON_SIZE_BYTES),
     ];
     let names: &[u8] = b"sys\0stg\0aon\0";
-    let system_top_group =
-        WindowLocation::from_regions(&SYSTEM_TOP_GROUP_WINDOW.spellings[1], &regions, Some(names))
-            .unwrap();
+    let system_top_group = SYSTEM_TOP_GROUP_WINDOW
+        .locate(
+            &SYSTEM_TOP_GROUP_WINDOW.spellings()[1],
+            &regions,
+            Some(names),
+        )
+        .unwrap();
     assert_eq!(
         (
-            system_top_group.base_physical_address,
-            system_top_group.compatible
+            system_top_group.base_physical_address(),
+            system_top_group.compatible()
         ),
         (
             SYSTEM_TOP_GROUP_BASE_PHYSICAL_ADDRESS,
             Some(COMPATIBLE_VENDOR_CLOCK_GENERATOR)
         )
     );
-    let always_on =
-        WindowLocation::from_regions(&ALWAYS_ON_WINDOW.spellings[1], &regions, Some(names))
-            .unwrap();
+    let always_on = ALWAYS_ON_WINDOW
+        .locate(&ALWAYS_ON_WINDOW.spellings()[1], &regions, Some(names))
+        .unwrap();
     assert_eq!(
-        (always_on.base_physical_address, always_on.size_bytes),
+        (always_on.base_physical_address(), always_on.size_bytes()),
         (ALWAYS_ON_BASE_PHYSICAL_ADDRESS, ALWAYS_ON_SIZE_BYTES)
     );
-    let system =
-        WindowLocation::from_regions(&SYSTEM_WINDOW.spellings[1], &regions, Some(names)).unwrap();
-    assert_eq!(system.base_physical_address, SYSTEM_BASE_PHYSICAL_ADDRESS);
-    let reset_window = WindowLocation::from_regions(
-        &SYSTEM_TOP_GROUP_WINDOW.spellings[2],
-        &regions,
-        Some(b"syscrg\0stgcrg\0aoncrg\0"),
-    )
-    .unwrap();
+    let system = SYSTEM_WINDOW
+        .locate(&SYSTEM_WINDOW.spellings()[1], &regions, Some(names))
+        .unwrap();
+    assert_eq!(system.base_physical_address(), SYSTEM_BASE_PHYSICAL_ADDRESS);
+    let reset_window = SYSTEM_TOP_GROUP_WINDOW
+        .locate(
+            &SYSTEM_TOP_GROUP_WINDOW.spellings()[2],
+            &regions,
+            Some(b"syscrg\0stgcrg\0aoncrg\0"),
+        )
+        .unwrap();
     assert_eq!(
-        (reset_window.base_physical_address, reset_window.compatible),
+        (
+            reset_window.base_physical_address(),
+            reset_window.compatible()
+        ),
         (
             SYSTEM_TOP_GROUP_BASE_PHYSICAL_ADDRESS,
             Some(COMPATIBLE_VENDOR_RESET_GENERATOR)
@@ -1225,19 +1236,19 @@ fn a_multi_window_node_refuses_rather_than_guesses() {
             SYSTEM_TOP_GROUP_SIZE_BYTES,
         ),
     ];
-    let vendor = &SYSTEM_TOP_GROUP_WINDOW.spellings[1];
+    let vendor = &SYSTEM_TOP_GROUP_WINDOW.spellings()[1];
     // No `reg-names`, and `reg-names` without the entry.
     assert_eq!(
-        WindowLocation::from_regions(vendor, &regions, None),
+        SYSTEM_TOP_GROUP_WINDOW.locate(vendor, &regions, None),
         Err(Error::RegisterNamesAbsent)
     );
     assert_eq!(
-        WindowLocation::from_regions(vendor, &regions, Some(b"sys\0aon\0")),
+        SYSTEM_TOP_GROUP_WINDOW.locate(vendor, &regions, Some(b"sys\0aon\0")),
         Err(Error::RegisterNameNotFound)
     );
     // "stg" names index 2 of a two-entry `reg`: one past the end, never read.
     assert_eq!(
-        WindowLocation::from_regions(vendor, &regions, Some(b"sys\0aon\0stg\0")),
+        SYSTEM_TOP_GROUP_WINDOW.locate(vendor, &regions, Some(b"sys\0aon\0stg\0")),
         Err(Error::RegisterNamePastEntries {
             index: 2,
             entries: 2,
@@ -1245,50 +1256,157 @@ fn a_multi_window_node_refuses_rather_than_guesses() {
     );
     // No `reg` at all is refused whatever `reg-names` says.
     assert_eq!(
-        WindowLocation::from_regions(vendor, &[], Some(b"stg\0")),
+        SYSTEM_TOP_GROUP_WINDOW.locate(vendor, &[], Some(b"stg\0")),
         Err(Error::NoRegisterEntries)
     );
 }
 
 #[test]
 fn each_window_tries_the_upstream_tree_first_and_falls_back_to_the_published_constant() {
-    for (window, upstream, base) in [
-        (
-            SYSTEM_TOP_GROUP_WINDOW,
-            COMPATIBLE_SYSTEM_TOP_GROUP_CLOCK_AND_RESET_GENERATOR,
-            SYSTEM_TOP_GROUP_BASE_PHYSICAL_ADDRESS,
-        ),
-        (
-            ALWAYS_ON_WINDOW,
-            COMPATIBLE_ALWAYS_ON_CLOCK_AND_RESET_GENERATOR,
-            ALWAYS_ON_BASE_PHYSICAL_ADDRESS,
-        ),
-        (
-            SYSTEM_WINDOW,
-            COMPATIBLE_SYSTEM_CLOCK_AND_RESET_GENERATOR,
-            SYSTEM_BASE_PHYSICAL_ADDRESS,
-        ),
+    fn check<D>(window: &RegisterWindow<D>, upstream: &[u8], base: u64) {
+        let spellings = window.spellings();
+        assert_eq!(spellings[0].compatible, upstream);
+        assert_eq!(spellings[0].window, None);
+        assert_eq!(spellings[1].compatible, COMPATIBLE_VENDOR_CLOCK_GENERATOR);
+        assert_eq!(spellings[2].compatible, COMPATIBLE_VENDOR_RESET_GENERATOR);
+        assert_eq!(window.base_physical_address(), base);
+        assert_eq!(window.size_bytes(), 0x1_0000);
+        let fallback = window.fallback();
+        assert_eq!(fallback, at(base, 0x1_0000));
+        assert_eq!(fallback.base_physical_address(), base);
+        assert_eq!(fallback.size_bytes(), 0x1_0000);
+        assert!(!fallback.from_tree());
+        assert_eq!(fallback.compatible(), None);
+    }
+    check(
+        &SYSTEM_TOP_GROUP_WINDOW,
+        COMPATIBLE_SYSTEM_TOP_GROUP_CLOCK_AND_RESET_GENERATOR,
+        SYSTEM_TOP_GROUP_BASE_PHYSICAL_ADDRESS,
+    );
+    check(
+        &ALWAYS_ON_WINDOW,
+        COMPATIBLE_ALWAYS_ON_CLOCK_AND_RESET_GENERATOR,
+        ALWAYS_ON_BASE_PHYSICAL_ADDRESS,
+    );
+    check(
+        &SYSTEM_WINDOW,
+        COMPATIBLE_SYSTEM_CLOCK_AND_RESET_GENERATOR,
+        SYSTEM_BASE_PHYSICAL_ADDRESS,
+    );
+}
+
+/// A location no tree named, at `base` and `size_bytes` long.
+const fn at<D>(base: u64, size_bytes: u64) -> WindowLocation<D> {
+    WindowLocation {
+        base_physical_address: base,
+        size_bytes,
+        from_tree: false,
+        compatible: None,
+        domain: PhantomData,
+    }
+}
+
+#[test]
+fn no_window_locates_by_another_windows_spelling() {
+    fn check<D, E>(window: &RegisterWindow<D>, other: &RegisterWindow<E>) {
+        for spelling in other.spellings() {
+            // The names every spelling asks for, so only the spelling can be at fault.
+            let names = Some(&b"sys\0stg\0aon\0syscrg\0stgcrg\0aoncrg\0"[..]);
+            let regions = [region(0x1000_0000, 0x1_0000); 6];
+            assert!(other.locate(spelling, &regions, names).is_ok());
+            assert_eq!(
+                window.locate(spelling, &regions, names),
+                Err(Error::SpellingOfAnotherWindow)
+            );
+        }
+    }
+    check(&SYSTEM_WINDOW, &SYSTEM_TOP_GROUP_WINDOW);
+    check(&SYSTEM_WINDOW, &ALWAYS_ON_WINDOW);
+    check(&SYSTEM_TOP_GROUP_WINDOW, &SYSTEM_WINDOW);
+    check(&SYSTEM_TOP_GROUP_WINDOW, &ALWAYS_ON_WINDOW);
+    check(&ALWAYS_ON_WINDOW, &SYSTEM_WINDOW);
+    check(&ALWAYS_ON_WINDOW, &SYSTEM_TOP_GROUP_WINDOW);
+}
+
+#[test]
+fn an_address_is_the_windows_base_plus_the_offset() {
+    let location = SYSTEM_WINDOW.fallback();
+    // The manual's SYS window starts at 0x1302_0000; clock 143's word is at 0x23c.
+    assert_eq!(
+        SYSTEM.clock_address(&location, ClockId::new(143)),
+        Some(0x1302_023c)
+    );
+    assert_eq!(
+        SYSTEM.clock_address(&location, SYSTEM_CLOCK_BUS_ROOT),
+        Some(0x1302_0014)
+    );
+    assert_eq!(
+        SYSTEM.reset_bit_address(&location, ResetId::new(110)),
+        Some(ResetBitAddress {
+            assert_address: 0x1302_0304,
+            status_address: 0x1302_0314,
+            mask: 1 << 14,
+        })
+    );
+    assert_eq!(SYSTEM.clock_address(&location, ClockId::new(190)), None);
+    assert_eq!(SYSTEM.reset_bit_address(&location, ResetId::new(126)), None);
+}
+
+#[test]
+fn an_address_past_the_window_or_the_last_address_is_refused() {
+    let clock = ClockId::new(15);
+    let reset = ResetId::new(3);
+    // Clock 15's word is bytes 0x3c to 0x3f.
+    for (base, size, expected) in [
+        (0x1023_0000, 0x40, Some(0x1023_003c)),
+        (0x1023_0000, 0x3f, None),
+        (0x1023_0000, 0x3c, None),
+        (0x1023_0000, 0, None),
+        // The last word there is, and the first base that puts it past the end.
+        (u64::MAX - 0x3f, u64::MAX, Some(u64::MAX - 3)),
+        (u64::MAX - 0x3b, u64::MAX, None),
+        (u64::MAX, u64::MAX, None),
+        // A base that is no word's.
+        (0x1023_0002, 0x1_0000, None),
     ] {
-        assert_eq!(window.spellings[0].compatible, upstream);
-        assert_eq!(window.spellings[0].window, None);
         assert_eq!(
-            window.spellings[1].compatible,
-            COMPATIBLE_VENDOR_CLOCK_GENERATOR
-        );
-        assert_eq!(
-            window.spellings[2].compatible,
-            COMPATIBLE_VENDOR_RESET_GENERATOR
-        );
-        assert_eq!(
-            window.fallback(),
-            WindowLocation {
-                base_physical_address: base,
-                size_bytes: 0x1_0000,
-                from_tree: false,
-                compatible: None,
-            }
+            SYSTEM_TOP_GROUP.clock_address(&at(base, size), clock),
+            expected,
+            "{base:#x} {size:#x}"
         );
     }
+    // The assert word ends at 0x78 and the status word at 0x7c.
+    let address = |base, size| SYSTEM_TOP_GROUP.reset_bit_address(&at(base, size), reset);
+    assert!(address(0x1023_0000, 0x7c).is_some());
+    assert_eq!(address(0x1023_0000, 0x7b), None);
+    assert_eq!(address(0x1023_0000, 0x77), None);
+    assert!(address(u64::MAX - 0x7b, u64::MAX).is_some());
+    assert_eq!(address(u64::MAX - 0x77, u64::MAX), None);
+    assert_eq!(address(0x1023_0001, 0x1_0000), None);
+}
+
+#[test]
+fn a_domain_whose_words_overflow_is_refused() {
+    let past: Domain<System> = Domain::new(u32::MAX - 3, u32::MAX - 7, 64, u32::MAX);
+    assert_eq!(past.clock_offset(ClockId::new(u32::MAX / 4 + 1)), None);
+    assert!(past.reset_bit(ResetId::new(31)).is_some());
+    assert_eq!(past.reset_bit(ResetId::new(32)), None);
+    let location = at(0x1302_0000, u64::MAX);
+    assert_eq!(past.reset_bit_address(&location, ResetId::new(32)), None);
+}
+
+#[test]
+fn window_types_print_and_compare_their_values() {
+    let window = ALWAYS_ON_WINDOW;
+    assert_eq!(window, ALWAYS_ON_WINDOW);
+    assert!(format!("{window:?}").starts_with("RegisterWindow { spellings: ["));
+    let location = window.fallback();
+    assert_ne!(location, at(0, 0x1_0000));
+    assert_eq!(
+        format!("{location:?}"),
+        "WindowLocation { base_physical_address: 385875968, size_bytes: 65536, \
+         from_tree: false, compatible: None }"
+    );
 }
 
 /// [`provider`]'s phandles for the upstream tree's `aoncrg` and `syscrg`.
@@ -1457,7 +1575,7 @@ impl core::error::Error for LookupFailed {}
 
 #[test]
 fn each_error_displays_in_lower_case_without_a_closing_period() {
-    let errors: [Error<LookupFailed>; 13] = [
+    let errors: [Error<LookupFailed>; 14] = [
         Error::Lookup {
             source: LookupFailed,
         },
@@ -1479,6 +1597,7 @@ fn each_error_displays_in_lower_case_without_a_closing_period() {
         },
         Error::TransmitClockAssignedTwice,
         Error::TransmitParentNotAnInput { phandle: 4, id: 3 },
+        Error::SpellingOfAnotherWindow,
         Error::NoRegisterEntries,
         Error::RegisterNamesAbsent,
         Error::RegisterNameNotFound,
