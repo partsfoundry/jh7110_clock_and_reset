@@ -261,7 +261,7 @@ impl<'a, D> Plan<'a, D> {
 // derive would ask the marker for them too, and a caller's own marker would need them.
 
 /// Implements the value traits of an identifier, comparing its number alone.
-macro_rules! identifier_traits {
+macro_rules! id_traits {
     ($name:ident) => {
         impl<D> Clone for $name<D> {
             fn clone(&self) -> Self {
@@ -298,8 +298,8 @@ macro_rules! identifier_traits {
     };
 }
 
-identifier_traits!(ClockId);
-identifier_traits!(ResetId);
+id_traits!(ClockId);
+id_traits!(ResetId);
 
 impl<D> Clone for Step<D> {
     fn clone(&self) -> Self {
