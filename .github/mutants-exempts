@@ -2,7 +2,7 @@
 #   src/lib.rs:4 # swapping the operand order is the same arithmetic
 # A line without a reason is refused, and a line naming a survivor that no longer exists is
 # refused too, so this list can only shrink by a diff that says why.
-src/lib.rs:486 # word & !CLOCK_MULTIPLEXER_MASK and a parent already refused past six bits, shifted to bits 29:24, are disjoint, so | equals ^
-src/lib.rs:499 # word & !CLOCK_DIVIDER_MASK and a divider already refused past 24 bits are disjoint, so | equals ^
-src/lib.rs:1460 # the branch returns 1, and at divider == 1 the value returned below is also 1
-src/lib.rs:1462 # the branch returns MAXIMUM_SD_CARD_DIVIDER, and at divider == MAXIMUM_SD_CARD_DIVIDER the value returned below is the same
+src/lib.rs:487 # word & !CLOCK_MULTIPLEXER_MASK and a parent already refused past six bits, shifted to bits 29:24, are disjoint, so | equals ^
+src/lib.rs:500 # word & !CLOCK_DIVIDER_MASK and a divider already refused past 24 bits are disjoint, so | equals ^
+src/lib.rs:1590 # the branch returns 1, and at divider == 1 the value returned below is also 1
+src/lib.rs:1592 # the branch returns MAXIMUM_SD_CARD_DIVIDER, and at divider == MAXIMUM_SD_CARD_DIVIDER the value returned below is the same

@@ -1,4 +1,5 @@
 #![cfg_attr(not(test), no_std)]
+#![forbid(unsafe_code)]
 //! The `StarFive` JH7110's clock and reset generator, as pure logic: register offsets, bit
 //! positions, the bring-up plans, and what each of the chip's two device trees calls the
 //! controllers.
@@ -716,12 +717,12 @@ pub enum Gmac0Step {
 }
 
 impl Gmac0BringUp {
-    /// **This plan with the board's transmit parent**: `step` takes its place after the SYS clocks
-    /// and before the always-on ones, in place of any the plan held. [`gmac0_transmit_parent`]
-    /// reads the step from a tree.
+    /// **This plan with the board's transmit parent**: `parent`'s step takes its place after the
+    /// SYS clocks and before the always-on ones, in place of any the plan held.
+    /// [`gmac0_transmit_parent`] reads the parent from a tree.
     ///
-    /// The type says only that `step` is an always-on step. This does not check that it selects a
-    /// parent of `gmac0_tx`, and a step of another kind is taken where the parent would be.
+    /// The type is the check: a [`TransmitParent`] is one of the multiplexer's two inputs and
+    /// nothing else.
     ///
     /// # Examples
     ///
@@ -732,7 +733,7 @@ impl Gmac0BringUp {
     /// };
     ///
     /// let plan = GMAC0_BRING_UP.with_transmit_parent(PARENT);
-    /// assert_eq!(plan.steps().nth(3), Some(Gmac0Step::AlwaysOn(PARENT)));
+    /// assert_eq!(plan.steps().nth(3), Some(Gmac0Step::AlwaysOn(PARENT.step())));
     /// ```
     ///
     /// A SYS step is not a transmit parent:
@@ -742,9 +743,19 @@ impl Gmac0BringUp {
     ///
     /// let plan = GMAC0_BRING_UP.with_transmit_parent(Step::EnableClock(SYSTEM_CLOCK_BUS_ROOT));
     /// ```
+    ///
+    /// Nor is an always-on step that does not select a parent:
+    ///
+    /// ```compile_fail,E0308
+    /// use jh7110_clock_and_reset::{GMAC0_BRING_UP, Gmac0Step};
+    ///
+    /// // The plan's own last step, a reset release, is an always-on `Step` and no `TransmitParent`.
+    /// let Some(Gmac0Step::AlwaysOn(step)) = GMAC0_BRING_UP.steps().last() else { return };
+    /// let plan = GMAC0_BRING_UP.with_transmit_parent(step);
+    /// ```
     #[must_use]
-    pub const fn with_transmit_parent(mut self, step: Step<AlwaysOn>) -> Self {
-        self.select_transmit_parent = Some(step);
+    pub const fn with_transmit_parent(mut self, parent: TransmitParent) -> Self {
+        self.select_transmit_parent = Some(parent.step());
         self
     }
 
@@ -810,7 +821,7 @@ pub const GMAC0_BRING_UP: Gmac0BringUp = Gmac0BringUp {
     ),
 };
 
-/// **`gmac0_tx` fed from `gmac0_rmii_rtx`**: the step that selects `gmac0_rmii_rtx`, the reduced
+/// **`gmac0_tx` fed from `gmac0_rmii_rtx`**: the parent that selects `gmac0_rmii_rtx`, the reduced
 /// media-independent interface (RMII) clock that feeds both the transmit and the receive selectors
 /// of Ethernet port 0, as `gmac0_tx`'s parent. No source expands `RTX`, so the name keeps it as
 /// written.
@@ -826,18 +837,78 @@ pub const GMAC0_BRING_UP: Gmac0BringUp = Gmac0BringUp {
 /// };
 /// ```
 ///
-/// [`gmac0_transmit_parent`] answers this step for that tree. It is the value for a caller that
+/// [`gmac0_transmit_parent`] answers this parent for that tree. It is the value for a caller that
 /// has no tree to read, and a board whose electrically erasable programmable read-only memory (EEPROM) reports printed circuit board (PCB) revision `0xb2` is a v1.3B. The
 /// v1.2A board file describes no `gmac0`, so it assigns no parent.
 ///
 /// [v1.3b-dts]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/contrib/device-tree/src/riscv/starfive/jh7110-starfive-visionfive-2-v1.3b.dts
 #[doc(alias = "rmii")]
 #[doc(alias = "gmac0_rmii_rtx")]
-pub const GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX: Step<AlwaysOn> =
-    Step::SelectParent {
-        clock: ALWAYS_ON_CLOCK_GMAC0_TRANSMIT,
-        parent: ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX,
-    };
+pub const GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX: TransmitParent =
+    TransmitParent::ReducedMediaIndependentInterfaceRtx;
+
+/// **One of the two inputs of `gmac0_tx`'s parent multiplexer**, the only values
+/// [`Gmac0BringUp::with_transmit_parent`] takes.
+///
+/// The multiplexer has two inputs, so this type has two values, and a caller cannot make a third:
+/// any other always-on step is a compile error where a transmit parent belongs. [`gmac0_transmit_parent`]
+/// reads one from a tree, and [`TransmitParent::step`] gives the [`Step::SelectParent`] a walker
+/// takes.
+///
+/// Provisional ruling (2026-12-07 UTC, two-way before the first release): a compile-time type and
+/// not a `Result`, as the crate already turns a wrong-domain argument into a compile error. The
+/// names are provisional, for a later names round.
+///
+/// # Examples
+///
+/// Read the v1.3B tree's `assigned-clocks = <&aoncrg 5>; assigned-clock-parents = <&aoncrg 4>;`,
+/// with the always-on controller at phandle 4, and plan with it:
+///
+/// ```
+/// use jh7110_clock_and_reset::{Error, GMAC0_BRING_UP, TransmitParent, gmac0_transmit_parent};
+///
+/// let clocks = [0, 0, 0, 4, 0, 0, 0, 5];
+/// let parents = [0, 0, 0, 4, 0, 0, 0, 4];
+/// let provider = |_phandle: u32, name: &[u8]| -> Result<Option<&[u8]>, ()> {
+///     Ok(match name {
+///         b"compatible" => Some(b"starfive,jh7110-aoncrg\0"),
+///         _ => Some(&[0, 0, 0, 1]),
+///     })
+/// };
+/// let parent = gmac0_transmit_parent(Some(&clocks), Some(&parents), provider)?;
+/// assert_eq!(parent, Some(TransmitParent::ReducedMediaIndependentInterfaceRtx));
+/// let plan = parent.map_or(GMAC0_BRING_UP, |p| GMAC0_BRING_UP.with_transmit_parent(p));
+/// assert_eq!(plan.steps().count(), 9);
+/// # Ok::<(), Error<()>>(())
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum TransmitParent {
+    /// Input 1, `gmac0_rmii_rtx`: `JH7110_AONCLK_GMAC0_RMII_RTX`, the reduced media-independent
+    /// interface (RMII) reference clock.
+    #[doc(alias = "gmac0_rmii_rtx")]
+    ReducedMediaIndependentInterfaceRtx,
+    /// Input 0, `gmac0_gtxclk`: `JH7110_SYSCLK_GMAC0_GTXCLK`, the SYS domain's gigabit transmit
+    /// clock, which is the multiplexer's reset value.
+    #[doc(alias = "gmac0_gtxclk")]
+    GigabitTransmit,
+}
+
+impl TransmitParent {
+    /// **The step that selects this parent** for `gmac0_tx`.
+    #[must_use]
+    pub const fn step(self) -> Step<AlwaysOn> {
+        Step::SelectParent {
+            clock: ALWAYS_ON_CLOCK_GMAC0_TRANSMIT,
+            parent: match self {
+                Self::ReducedMediaIndependentInterfaceRtx => {
+                    ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX
+                }
+                Self::GigabitTransmit => ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_GIGABIT_TRANSMIT,
+            },
+        }
+    }
+}
 
 /// Which provider a specifier in `assigned-clocks` or `assigned-clock-parents` names.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -908,9 +979,8 @@ fn assigned_clock<'t, E>(
 /// clock `JH7110_SYSCLK_GMAC0_GTXCLK` (108). Every other entry is another clock's business and is
 /// passed over. A clocks list longer than the parents list is the binding's way of assigning
 /// rates alone, so the extra clocks are not read. Either property `None`, or lists that assign
-/// `gmac0_tx` no parent, give `Ok(None)`: no step, and the mux keeps what is in it. `Ok(Some(step))`
-/// is always a [`Step::SelectParent`] of `gmac0_tx` with one of its two inputs, for
-/// [`Gmac0BringUp::with_transmit_parent`].
+/// `gmac0_tx` no parent, give `Ok(None)`: no step, and the mux keeps what is in it. `Ok(Some(parent))`
+/// is one of the mux's two inputs, for [`Gmac0BringUp::with_transmit_parent`].
 ///
 /// OpenBSD's drivers call `clock_set_assigned` from their attach functions, before they enable a
 /// clock (`dwqe_fdt_attach`, \[openbsd-dwqe\]). It applies the same lists and passes over an entry
@@ -930,12 +1000,14 @@ fn assigned_clock<'t, E>(
 /// - [`Error::TransmitClockAssignedTwice`] when two entries assign `gmac0_tx`.
 /// - [`Error::TransmitParentNotAnInput`] when the parent is neither of the mux's two inputs.
 /// - [`Error::Lookup`] with the first error `provider` returns.
+///
+/// [`TransmitParent`] holds an example that reads a v1.3B tree.
 #[doc(alias = "gmac0_tx")]
 pub fn gmac0_transmit_parent<'t, E>(
     assigned_clocks: Option<&[u8]>,
     assigned_clock_parents: Option<&[u8]>,
     mut provider: impl FnMut(u32, &[u8]) -> Result<Option<&'t [u8]>, E>,
-) -> Result<Option<Step<AlwaysOn>>, Error<E>> {
+) -> Result<Option<TransmitParent>, Error<E>> {
     let (Some(clocks), Some(parents)) = (assigned_clocks, assigned_clock_parents) else {
         return Ok(None);
     };
@@ -963,10 +1035,10 @@ pub fn gmac0_transmit_parent<'t, E>(
             (AssignedClockProvider::AlwaysOn, id)
                 if id == ALWAYS_ON_CLOCK_GMAC0_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX.index() =>
             {
-                ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX
+                TransmitParent::ReducedMediaIndependentInterfaceRtx
             }
             (AssignedClockProvider::System, id) if id == SYSCLK_GMAC0_GTXCLK.index() => {
-                ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_GIGABIT_TRANSMIT
+                TransmitParent::GigabitTransmit
             }
             _ => {
                 return Err(Error::TransmitParentNotAnInput {
@@ -978,10 +1050,7 @@ pub fn gmac0_transmit_parent<'t, E>(
         if found.is_some() {
             return Err(Error::TransmitClockAssignedTwice);
         }
-        found = Some(Step::SelectParent {
-            clock: ALWAYS_ON_CLOCK_GMAC0_TRANSMIT,
-            parent: input,
-        });
+        found = Some(input);
     }
     Ok(found)
 }
@@ -1357,6 +1426,16 @@ pub struct InterIntegratedCircuitClockWords {
 /// A one-based divider field of `width` bits: the value when nonzero, 1 when the field reads zero
 /// (a zero a one-based divider never means, and a boot that left one is a fact the caller's print
 /// should carry rather than a divide-by-zero).
+///
+/// # Examples
+///
+/// ```
+/// use jh7110_clock_and_reset::one_based_divider;
+///
+/// // A two-bit field reads its low two bits, and a zero field reads as 1.
+/// assert_eq!(one_based_divider(0b1110, 2), 2);
+/// assert_eq!(one_based_divider(0b1100, 2), 1);
+/// ```
 #[must_use]
 pub const fn one_based_divider(word: u32, width: u32) -> u64 {
     let mask = if width >= 32 {
@@ -1384,6 +1463,26 @@ pub const fn one_based_divider(word: u32, width: u32) -> u64 {
 /// `stfclock_get_frequency_jh7110_pll` (\[openbsd-stfclock\]) is the cross-check: the same
 /// formula, but it scales the fraction to thousandths before it divides, so its last digits can
 /// differ, and it returns 0 where this returns the vendor default.
+///
+/// # Examples
+///
+/// ```
+/// use jh7110_clock_and_reset::{
+///     InterIntegratedCircuitClockWords, inter_integrated_circuit_5_clock_hertz,
+/// };
+///
+/// // PLL2 in integer mode at 24 MHz * 99 / 2 = 1.188 GHz, then dividers of 2, 2 and 6.
+/// let words = InterIntegratedCircuitClockWords {
+///     bus_root: 1 << 24,
+///     advanced_extensible_interface_configuration_0: 2,
+///     system_top_group_advanced_extensible_interface_advanced_high_performance_bus: 2,
+///     advanced_peripheral_bus_function: 6,
+///     phase_locked_loop_2_dacpd_dsmpd_and_feedback_divider_word: (1 << 15) | (1 << 16) | (99 << 17),
+///     phase_locked_loop_2_post_divider_1_word: 0,
+///     phase_locked_loop_2_pre_divider_word: 2,
+/// };
+/// assert_eq!(inter_integrated_circuit_5_clock_hertz(&words), 49_500_000);
+/// ```
 #[must_use]
 #[doc(alias = "ic_clk")]
 #[doc(alias = "i2c")]
@@ -1402,6 +1501,25 @@ pub const fn inter_integrated_circuit_5_clock_hertz(
 /// divider. The parent of both the PMIC bus's clock chain ([`inter_integrated_circuit_5_clock_hertz`]) and the SD/MMC
 /// controllers' card clocks ([`SYSTEM_CLOCK_SD_IO_SD_CARD`]), each a registration in the vendor clock driver.
 ///
+/// # Examples
+///
+/// ```
+/// use jh7110_clock_and_reset::{
+///     InterIntegratedCircuitClockWords, advanced_extensible_interface_configuration_0_hertz,
+/// };
+///
+/// // `bus_root` selects the 24 MHz oscillator (bit 24 clear), and the divider field reads 3.
+/// let words = InterIntegratedCircuitClockWords {
+///     bus_root: 0,
+///     advanced_extensible_interface_configuration_0: 3,
+///     system_top_group_advanced_extensible_interface_advanced_high_performance_bus: 0,
+///     advanced_peripheral_bus_function: 0,
+///     phase_locked_loop_2_dacpd_dsmpd_and_feedback_divider_word: 0,
+///     phase_locked_loop_2_post_divider_1_word: 0,
+///     phase_locked_loop_2_pre_divider_word: 0,
+/// };
+/// assert_eq!(advanced_extensible_interface_configuration_0_hertz(&words), 8_000_000);
+/// ```
 #[must_use]
 #[doc(alias = "axi_cfg0")]
 pub const fn advanced_extensible_interface_configuration_0_hertz(
@@ -1451,6 +1569,18 @@ pub const MAXIMUM_SD_CARD_DIVIDER: u32 = 15;
 /// that does, so the rate is as close below the ask as the divider allows, clamped to
 /// `1..=`[`MAXIMUM_SD_CARD_DIVIDER`]. The tree's `assigned-clock-rates` is a rate the OS is asked to
 /// program, and the firmware of a VisionFive 2 leaves this divider at 2, four times the tree's 50 MHz.
+///
+/// # Examples
+///
+/// ```
+/// use jh7110_clock_and_reset::{MAXIMUM_SD_CARD_DIVIDER, sd_card_divider_for};
+///
+/// // 594 MHz down to at most 50 MHz takes a divider of 12, which gives 49.5 MHz.
+/// assert_eq!(sd_card_divider_for(594_000_000, 50_000_000), 12);
+/// // A rate the divider cannot reach is clamped, and a rate of zero asks for the slowest.
+/// assert_eq!(sd_card_divider_for(594_000_000, 1_000_000), MAXIMUM_SD_CARD_DIVIDER);
+/// assert_eq!(sd_card_divider_for(594_000_000, 0), MAXIMUM_SD_CARD_DIVIDER);
+/// ```
 #[must_use]
 pub const fn sd_card_divider_for(parent_hertz: u64, want_hertz: u64) -> u32 {
     if want_hertz == 0 {

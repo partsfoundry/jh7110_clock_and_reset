@@ -262,10 +262,7 @@ fn gmac0_takes_its_system_clocks_first_and_ungates_before_releasing() {
     let plan = GMAC0_BRING_UP
         .with_transmit_parent(GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX);
     assert!(is_gmac0_in_order(&plan));
-    let plan = GMAC0_BRING_UP.with_transmit_parent(Step::SelectParent {
-        clock: ALWAYS_ON_CLOCK_GMAC0_TRANSMIT,
-        parent: ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_GIGABIT_TRANSMIT,
-    });
+    let plan = GMAC0_BRING_UP.with_transmit_parent(TransmitParent::GigabitTransmit);
     assert!(is_gmac0_in_order(&plan));
 }
 
@@ -308,21 +305,48 @@ fn a_transmit_parent_from_the_tree_is_one_of_the_clocks_two_inputs() {
 
 /// The body of the harness above for one provider pair: builds the two specifiers and checks
 /// what `gmac0_transmit_parent` answers.
-fn transmit_parent_is_an_input(clock_phandle: u32, clock: u32, parent_phandle: u32, parent: u32) {
+fn transmit_parent_is_an_input(
+    clock_phandle: u32,
+    clock_id: u32,
+    parent_phandle: u32,
+    parent_id: u32,
+) {
     let specifier = |phandle: u32, id: u32| {
         let ([p0, p1, p2, p3], [i0, i1, i2, i3]) = (phandle.to_be_bytes(), id.to_be_bytes());
         [p0, p1, p2, p3, i0, i1, i2, i3]
     };
-    let clocks = specifier(clock_phandle, clock);
-    let parents = specifier(parent_phandle, parent);
+    let clocks = specifier(clock_phandle, clock_id);
+    let parents = specifier(parent_phandle, parent_id);
 
-    if let Ok(Some(step)) = gmac0_transmit_parent(Some(&clocks), Some(&parents), split_provider) {
+    if let Ok(Some(transmit_parent)) =
+        gmac0_transmit_parent(Some(&clocks), Some(&parents), split_provider)
+    {
+        let step = transmit_parent.step();
         let Step::SelectParent { clock, parent } = step else {
             panic!("a transmit parent is a parent step");
         };
         assert_eq!(clock, ALWAYS_ON_CLOCK_GMAC0_TRANSMIT);
         assert!(parent <= 1);
-        let plan = GMAC0_BRING_UP.with_transmit_parent(step);
+        // The tree assigned `gmac0_tx`, and the parent it named is the input answered: `aoncrg`'s
+        // `gmac0_rmii_rtx` or `syscrg`'s `gmac0_gtxclk`, and nothing else.
+        assert!(
+            clock_phandle.is_multiple_of(2) && clock_id == ALWAYS_ON_CLOCK_GMAC0_TRANSMIT.index()
+        );
+        let from_always_on = parent_phandle.is_multiple_of(2);
+        if from_always_on {
+            assert_eq!(
+                parent_id,
+                ALWAYS_ON_CLOCK_GMAC0_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX.index()
+            );
+            assert_eq!(
+                transmit_parent,
+                TransmitParent::ReducedMediaIndependentInterfaceRtx
+            );
+        } else {
+            assert_eq!(parent_id, SYSCLK_GMAC0_GTXCLK.index());
+            assert_eq!(transmit_parent, TransmitParent::GigabitTransmit);
+        }
+        let plan = GMAC0_BRING_UP.with_transmit_parent(transmit_parent);
         assert!(is_gmac0_in_order(&plan));
     }
 }

@@ -197,6 +197,17 @@ impl<P> core::fmt::Debug for DeviceSpecifiers<'_, P> {
 impl<'a, P> DeviceSpecifiers<'a, P> {
     /// **The specifiers of a node's `clocks` and `resets`.** Either property may be `None`, and a
     /// node naming neither yields nothing. Nothing is read until the first item is asked for.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jh7110_clock_and_reset::{DeviceProperties, DeviceSpecifiers};
+    ///
+    /// let provider = |_phandle: u32, _name: &[u8]| -> Result<Option<&[u8]>, ()> { Ok(None) };
+    /// // A node that names neither property yields nothing.
+    /// let mut specifiers = DeviceSpecifiers::new(DeviceProperties::default(), provider);
+    /// assert!(specifiers.next().is_none());
+    /// ```
     #[must_use]
     pub fn new(properties: DeviceProperties<'a>, provider: P) -> Self {
         let clocks = properties.clocks.unwrap_or(&[]);

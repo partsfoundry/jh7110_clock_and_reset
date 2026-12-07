@@ -280,7 +280,7 @@ fn gmac0s_plan_ungates_every_clock_before_either_reset_and_leaves_the_parent_to_
         Gmac0Step::AlwaysOn(Step::EnableClock(ALWAYS_ON_CLOCK_GMAC0_TRANSMIT))
     );
     let Step::SelectParent { clock, parent } =
-        GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX
+        GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX.step()
     else {
         panic!("the v1.3B parent is a parent step");
     };
@@ -294,7 +294,7 @@ fn gmac0s_plan_ungates_every_clock_before_either_reset_and_leaves_the_parent_to_
     assert_eq!(steps.len(), 9);
     assert_eq!(
         steps[3],
-        Gmac0Step::AlwaysOn(GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX)
+        Gmac0Step::AlwaysOn(GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX.step())
     );
     // Every identifier is inside its domain, so no step can be rejected.
     for s in steps {
@@ -1495,10 +1495,7 @@ fn a_tree_may_feed_gmac0_transmit_from_the_system_gigabit_clock_among_other_assi
     );
     assert_eq!(
         gmac0_transmit_parent(Some(&clocks), Some(&parents), provider),
-        Ok(Some(Step::SelectParent {
-            clock: ALWAYS_ON_CLOCK_GMAC0_TRANSMIT,
-            parent: 0,
-        }))
+        Ok(Some(TransmitParent::GigabitTransmit))
     );
 }
 

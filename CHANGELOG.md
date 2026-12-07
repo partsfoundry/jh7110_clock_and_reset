@@ -3,7 +3,16 @@
 Dates are UTC. One line per release, what changed and why, so a reader of the diff has the
 sentence beside it.
 
-## Unreleased
+## 0.1.0-pre.2
+
+- Breaking: `Gmac0BringUp::with_transmit_parent` takes a `TransmitParent`, an enum of the two inputs of
+  `gmac0_tx`'s parent multiplexer, in place of any always-on `Step`. `gmac0_transmit_parent` answers
+  `Option<TransmitParent>`, `GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX` is a
+  `TransmitParent`, and `TransmitParent::step` gives the `Step`. A step that is not a transmit parent no longer
+  compiles. The maintainers ruled a compile-time type and not a `Result`; the three names are provisional.
+- Added: examples on the rate functions, `gmac0_transmit_parent` and `DeviceSpecifiers::new`.
+- Added: `#![forbid(unsafe_code)]`.
+- Fixed: the package carries `CHANGELOG.md` and `falsifications/`, which the README points at.
 
 - Breaking: each domain is a marker type (`System`, `SystemTopGroup`, `AlwaysOn`), and clocks,
   resets, steps and plans carry it: `ClockId<D>`, `ResetId<D>`, `Step<D>`, `Plan<D>`, `Domain<D>`.
