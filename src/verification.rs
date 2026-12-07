@@ -269,8 +269,9 @@ fn gmac0_takes_its_system_clocks_first_and_ungates_before_releasing() {
 /// Falsification: replayable `falsifications/verification.a_transmit_parent_from_the_tree_is_one_of_the_clocks_two_inputs.patch`
 /// **A transmit parent read from a tree is one of `gmac0_tx`'s two inputs**: for one
 /// `assigned-clocks` specifier and one `assigned-clock-parents` specifier, each naming `aoncrg` or
-/// `syscrg` with any clock id, an assigned step selects a parent of `gmac0_tx` and no other clock,
-/// with mux input 0 or 1, and placed in [`GMAC0_BRING_UP`] it keeps that plan's order: the parent
+/// `syscrg` with any clock id, an assigned parent selects a parent of `gmac0_tx` and no other clock,
+/// with mux input 0 or 1, and the input answered is the one the tree named (`aoncrg`'s
+/// `gmac0_rmii_rtx` or `syscrg`'s `gmac0_gtxclk`, and no other clock), and placed in [`GMAC0_BRING_UP`] it keeps that plan's order: the parent
 /// is chosen while the clock is gated, ahead of every reset release.
 ///
 /// The four provider pairs are separate calls with a constant phandle each, so every lookup

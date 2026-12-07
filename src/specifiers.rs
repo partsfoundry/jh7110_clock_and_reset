@@ -201,12 +201,30 @@ impl<'a, P> DeviceSpecifiers<'a, P> {
     /// # Examples
     ///
     /// ```
-    /// use jh7110_clock_and_reset::{DeviceProperties, DeviceSpecifiers};
+    /// use jh7110_clock_and_reset::{
+    ///     DeviceProperties, DeviceSpecifier, DeviceSpecifiers, Step,
+    /// };
     ///
-    /// let provider = |_phandle: u32, _name: &[u8]| -> Result<Option<&[u8]>, ()> { Ok(None) };
+    /// let provider = |_phandle: u32, name: &[u8]| -> Result<Option<&[u8]>, ()> {
+    ///     Ok(match name {
+    ///         b"compatible" => Some(b"starfive,jh7110-syscrg\0"),
+    ///         _ => Some(&[0, 0, 0, 1]),
+    ///     })
+    /// };
     /// // A node that names neither property yields nothing.
-    /// let mut specifiers = DeviceSpecifiers::new(DeviceProperties::default(), provider);
-    /// assert!(specifiers.next().is_none());
+    /// let mut none = DeviceSpecifiers::new(DeviceProperties::default(), provider);
+    /// assert!(none.next().is_none());
+    ///
+    /// // A node with one clock, number 143 of `syscrg` at phandle 1, yields it first.
+    /// let clocks = [0, 0, 0, 1, 0, 0, 0, 143];
+    /// let properties = DeviceProperties { clocks: Some(&clocks), resets: None };
+    /// let mut specifiers = DeviceSpecifiers::new(properties, provider);
+    /// match specifiers.next() {
+    ///     Some(Ok(DeviceSpecifier::System(Step::EnableClock(clock)))) => {
+    ///         assert_eq!(clock.index(), 143);
+    ///     }
+    ///     other => panic!("expected the clock, got {other:?}"),
+    /// }
     /// ```
     #[must_use]
     pub fn new(properties: DeviceProperties<'a>, provider: P) -> Self {

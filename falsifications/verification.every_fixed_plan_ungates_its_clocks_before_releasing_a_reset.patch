@@ -8,8 +8,8 @@ Expected to fail: the harness's check of `ENTROPY_BRING_UP`, the first assertion
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -530,9 +530,9 @@ impl ClockWord {
- /// assert!(!is_deasserted(0b0111, r.mask));
+@@ -534,9 +534,9 @@ impl ClockWord {
+ /// # Ok::<(), &str>(())
  /// ```
  pub const ENTROPY_BRING_UP: Plan<'static, SystemTopGroup> = Plan::new(&[
 +    Step::DeassertReset(SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),

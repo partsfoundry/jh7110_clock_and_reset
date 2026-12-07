@@ -45,7 +45,7 @@ sentence beside it.
 - Breaking: `inter_integrated_circuit_5_clock_frequency` is `inter_integrated_circuit_5_clock_hertz`.
 - Breaking: each refusal is an `Error` with `Display` and `core::error::Error`.
   Finding a window in a tree takes `PhysicalRegion`s and names why it refused;
-  `gmac0_transmit_parent` answers `Option<Step>` or an `Error` that names the defect.
+  `gmac0_transmit_parent` answers `Option<TransmitParent>` or an `Error` that names the defect.
 - Breaking: a clock word is a `ClockWord`, whose `with_parent` and `with_divider` refuse a value
   too wide for its field where the free functions cut it to another parent or divider.
 - Breaking: `Domain::new` builds a `Domain` and accessors read it; offsets are `u32`.

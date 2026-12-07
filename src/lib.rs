@@ -527,10 +527,11 @@ impl ClockWord {
 ///
 /// // Reset 3 is bit 3 of the word at 0x74, watched at 0x78. A SET status bit means
 /// // "out of reset", which is the opposite of what the register name suggests.
-/// let r = SYSTEM_TOP_GROUP.reset_bit(reset_3).unwrap();
+/// let r = SYSTEM_TOP_GROUP.reset_bit(reset_3).ok_or("reset 3 is in the domain")?;
 /// assert_eq!((r.assert_offset, r.status_offset, r.mask), (0x74, 0x78, 1 << 3));
 /// assert!(is_deasserted(0b1000, r.mask));
 /// assert!(!is_deasserted(0b0111, r.mask));
+/// # Ok::<(), &str>(())
 /// ```
 pub const ENTROPY_BRING_UP: Plan<'static, SystemTopGroup> = Plan::new(&[
     Step::EnableClock(STGCLK_SECURITY_AHB),
@@ -821,10 +822,9 @@ pub const GMAC0_BRING_UP: Gmac0BringUp = Gmac0BringUp {
     ),
 };
 
-/// **`gmac0_tx` fed from `gmac0_rmii_rtx`**: the parent that selects `gmac0_rmii_rtx`, the reduced
-/// media-independent interface (RMII) clock that feeds both the transmit and the receive selectors
-/// of Ethernet port 0, as `gmac0_tx`'s parent. No source expands `RTX`, so the name keeps it as
-/// written.
+/// **`gmac0_tx` fed from `gmac0_rmii_rtx`**: the transmit parent that is the reduced
+/// media-independent interface (RMII) clock, which feeds both the transmit and the receive
+/// selectors of Ethernet port 0. No source expands `RTX`, so the name keeps it as written.
 ///
 /// It is the parent the upstream VisionFive 2 v1.3B tree assigns,
 /// `jh7110-starfive-visionfive-2-v1.3b.dts` (\[v1.3b-dts\]):
@@ -882,7 +882,6 @@ pub const GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX: Transmi
 /// # Ok::<(), Error<()>>(())
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum TransmitParent {
     /// Input 1, `gmac0_rmii_rtx`: `JH7110_AONCLK_GMAC0_RMII_RTX`, the reduced media-independent
     /// interface (RMII) reference clock.
@@ -979,7 +978,7 @@ fn assigned_clock<'t, E>(
 /// clock `JH7110_SYSCLK_GMAC0_GTXCLK` (108). Every other entry is another clock's business and is
 /// passed over. A clocks list longer than the parents list is the binding's way of assigning
 /// rates alone, so the extra clocks are not read. Either property `None`, or lists that assign
-/// `gmac0_tx` no parent, give `Ok(None)`: no step, and the mux keeps what is in it. `Ok(Some(parent))`
+/// `gmac0_tx` no parent, give `Ok(None)`: no parent, and the mux keeps what is in it. `Ok(Some(parent))`
 /// is one of the mux's two inputs, for [`Gmac0BringUp::with_transmit_parent`].
 ///
 /// OpenBSD's drivers call `clock_set_assigned` from their attach functions, before they enable a
