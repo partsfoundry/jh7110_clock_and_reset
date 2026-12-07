@@ -18,26 +18,57 @@ It is `no_std`, depends on nothing, and its tests run on the host.
 ## EXAMPLES
 
 ```rust
-use jh7110_clock_and_reset::{
-    is_deasserted, ClockId, PhysicalRegion, ResetId, Step, ENTROPY_BRING_UP,
-    SYSTEM_TOP_GROUP, SYSTEM_TOP_GROUP_WINDOW,
-};
+fn main() -> Result<(), &'static str> {
+    use jh7110_clock_and_reset::{
+        is_deasserted, ClockId, ClockWord, PhysicalRegion, ResetId, Step, ENTROPY_BRING_UP,
+        SYSTEM_TOP_GROUP, SYSTEM_TOP_GROUP_WINDOW,
+    };
+    use std::collections::HashMap;
 
-// The vendor clkgen node: three windows, found by name.
-let region = |base_physical_address, size_bytes| PhysicalRegion { base_physical_address, size_bytes };
-let regions = [region(0x1302_0000, 0x1_0000), region(0x1023_0000, 0x1_0000), region(0x1700_0000, 0x1_0000)];
-let names = Some(&b"sys\0stg\0aon\0"[..]);
-let vendor = &SYSTEM_TOP_GROUP_WINDOW.spellings()[1];
-let location = SYSTEM_TOP_GROUP_WINDOW.locate(vendor, &regions, names)
-    .unwrap_or(SYSTEM_TOP_GROUP_WINDOW.fallback());
-assert_eq!(location.base_physical_address(), 0x1023_0000);
+    // The vendor clkgen node: three windows, found by name.
+    let region = |base_physical_address, size_bytes| PhysicalRegion { base_physical_address, size_bytes };
+    let regions = [region(0x1302_0000, 0x1_0000), region(0x1023_0000, 0x1_0000), region(0x1700_0000, 0x1_0000)];
+    let names = Some(&b"sys\0stg\0aon\0"[..]);
+    let vendor = &SYSTEM_TOP_GROUP_WINDOW.spellings()[1];
+    let location = SYSTEM_TOP_GROUP_WINDOW.locate(vendor, &regions, names)
+        .unwrap_or(SYSTEM_TOP_GROUP_WINDOW.fallback());
+    assert_eq!(location.base_physical_address(), 0x1023_0000);
 
-// The TRNG's plan: two clocks, then one reset, all of the STG domain.
-assert_eq!(ENTROPY_BRING_UP.steps()[2], Step::DeassertReset(ResetId::new(3)));
-assert_eq!(SYSTEM_TOP_GROUP.clock_physical_address(&location, ClockId::new(15)), Some(0x1023_003c));
-let reset = SYSTEM_TOP_GROUP.reset_bit_physical_address(&location, ResetId::new(3)).unwrap();
-assert_eq!((reset.assert_physical_address, reset.status_physical_address), (0x1023_0074, 0x1023_0078));
-assert!(is_deasserted(0b1000, reset.mask));
+    // The TRNG's plan: two clocks, then one reset, all of the STG domain.
+    assert_eq!(ENTROPY_BRING_UP.steps()[2], Step::DeassertReset(ResetId::new(3)));
+    assert_eq!(SYSTEM_TOP_GROUP.clock_physical_address(&location, ClockId::new(15)), Some(0x1023_003c));
+    let reset = SYSTEM_TOP_GROUP
+        .reset_bit_physical_address(&location, ResetId::new(3))
+        .ok_or("reset 3 is inside the window")?;
+    assert_eq!((reset.assert_physical_address, reset.status_physical_address), (0x1023_0074, 0x1023_0078));
+    assert!(is_deasserted(0b1000, reset.mask));
+
+    // Walk the plan against a fake register file: a map from address to word.
+    let mut registers: HashMap<u64, u32> = HashMap::new();
+    for step in ENTROPY_BRING_UP.steps() {
+        match *step {
+            Step::EnableClock(clock) => {
+                let address = SYSTEM_TOP_GROUP
+                    .clock_physical_address(&location, clock)
+                    .ok_or("the clock is inside the window")?;
+                let word = ClockWord::from_bits(registers.get(&address).copied().unwrap_or(0));
+                registers.insert(address, word.with_enable(true).to_bits());
+            }
+            Step::DeassertReset(id) => {
+                let r = SYSTEM_TOP_GROUP
+                    .reset_bit_physical_address(&location, id)
+                    .ok_or("the reset is inside the window")?;
+                *registers.entry(r.assert_physical_address).or_insert(0) &= !r.mask;
+                // The hardware answers by setting the status bit, which a real driver polls for.
+                registers.insert(r.status_physical_address, r.mask);
+                assert!(is_deasserted(registers[&r.status_physical_address], r.mask));
+            }
+            _ => return Err("a step this walk does not take"),
+        }
+    }
+    assert_eq!(registers[&0x1023_003c], 1 << 31);
+    Ok(())
+}
 ```
 
 Walk a plan in order. For `EnableClock(i)` read the word at `domain.clock_physical_address(&location, i)` as
@@ -250,10 +281,8 @@ A pre-release tag, `v0.1.0-pre.2` for one, names a commit that carries its versi
 - `Step`, `Error`, `DeviceSpecifier`, `ResetBit`, `ResetBitPhysicalAddress` and `WindowSpelling` are
   `#[non_exhaustive]`, so a later release can add a step kind, an error, a domain or a field without
   a breaking change. Match a `Step`, an `Error` or a `DeviceSpecifier` with a wildcard arm.
-- The transmit parent is a `TransmitParent`, an enum of the multiplexer's two inputs, so
-  `Gmac0BringUp::with_transmit_parent` takes nothing else. A compile-time type and not a `Result`
-  is a provisional ruling of the maintainers, two-way before the first release, and the names
-  `TransmitParent`, `ReducedMediaIndependentInterfaceRtx` and `GigabitTransmit` are provisional.
+- The names `TransmitParent`, `ReducedMediaIndependentInterfaceRtx` and `GigabitTransmit` are
+  provisional.
 - The reset `SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS` also resets the direct
   memory access (DMA) engine, so the crate offers no assert.
 - Some items describe one board and not the chip: the PMIC bus plan and the I2C5 clock chain follow
