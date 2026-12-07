@@ -232,15 +232,15 @@ Repeat the last line for the other two targets. The proofs use Kani's own toolch
 
 ## Using it
 
-The project has not published this crate, and publishing is on hold. No release tag exists yet.
-Depend on it by git, pinned to a commit of this repository's `main` and never to a branch:
+The project has not published this crate, and publishing is on hold. Depend on it by git, pinned
+to a commit of this repository and never to a branch:
 
 ```toml
 [dependencies]
 jh7110_clock_and_reset = { git = "https://github.com/partsfoundry/jh7110_clock_and_reset", rev = "<full commit hash>" }
 ```
 
-Once a pre-release tag exists, use `tag = "<that tag>"` in place of `rev`.
+A pre-release tag, `v0.1.0-pre.2` for one, names a commit that carries its version; `tag = "v0.1.0-pre.2"` may stand in for `rev`.
 
 ## BUGS
 
@@ -250,8 +250,10 @@ Once a pre-release tag exists, use `tag = "<that tag>"` in place of `rev`.
 - `Step`, `Error`, `DeviceSpecifier`, `ResetBit`, `ResetBitPhysicalAddress` and `WindowSpelling` are
   `#[non_exhaustive]`, so a later release can add a step kind, an error, a domain or a field without
   a breaking change. Match a `Step`, an `Error` or a `DeviceSpecifier` with a wildcard arm.
-- `Gmac0BringUp::with_transmit_parent` takes any always-on step and does not check that the step
-  selects the transmit clock's parent.
+- The transmit parent is a `TransmitParent`, an enum of the multiplexer's two inputs, so
+  `Gmac0BringUp::with_transmit_parent` takes nothing else. A compile-time type and not a `Result`
+  is a provisional ruling of the maintainers, two-way before the first release, and the names
+  `TransmitParent`, `ReducedMediaIndependentInterfaceRtx` and `GigabitTransmit` are provisional.
 - The reset `SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS` also resets the direct
   memory access (DMA) engine, so the crate offers no assert.
 - Some items describe one board and not the chip: the PMIC bus plan and the I2C5 clock chain follow
