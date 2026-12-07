@@ -855,18 +855,31 @@ pub const GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX: Transmi
 /// reads one from a tree, and [`TransmitParent::step`] gives the [`Step::SelectParent`] a walker
 /// takes.
 ///
-/// Provisional ruling (2026-12-07 UTC, the maintainers, two-way before the first release): a
-/// compile-time type and not a `Result`, since the crate already turns a wrong-domain or swapped
-/// argument into a compile error. The type's name and its variants' names are provisional, for a
-/// later names round.
+/// Provisional ruling (2026-12-07 UTC, two-way before the first release): a compile-time type and
+/// not a `Result`, as the crate already turns a wrong-domain argument into a compile error. The
+/// names are provisional, for a later names round.
 ///
 /// # Examples
 ///
-/// ```
-/// use jh7110_clock_and_reset::{Step, TransmitParent};
+/// Read the v1.3B tree's `assigned-clocks = <&aoncrg 5>; assigned-clock-parents = <&aoncrg 4>;`,
+/// with the always-on controller at phandle 4, and plan with it:
 ///
-/// let parent = TransmitParent::GigabitTransmit;
-/// assert!(matches!(parent.step(), Step::SelectParent { parent: 0, .. }));
+/// ```
+/// use jh7110_clock_and_reset::{Error, GMAC0_BRING_UP, TransmitParent, gmac0_transmit_parent};
+///
+/// let clocks = [0, 0, 0, 4, 0, 0, 0, 5];
+/// let parents = [0, 0, 0, 4, 0, 0, 0, 4];
+/// let provider = |_phandle: u32, name: &[u8]| -> Result<Option<&[u8]>, ()> {
+///     Ok(match name {
+///         b"compatible" => Some(b"starfive,jh7110-aoncrg\0"),
+///         _ => Some(&[0, 0, 0, 1]),
+///     })
+/// };
+/// let parent = gmac0_transmit_parent(Some(&clocks), Some(&parents), provider)?;
+/// assert_eq!(parent, Some(TransmitParent::ReducedMediaIndependentInterfaceRtx));
+/// let plan = parent.map_or(GMAC0_BRING_UP, |p| GMAC0_BRING_UP.with_transmit_parent(p));
+/// assert_eq!(plan.steps().count(), 9);
+/// # Ok::<(), Error<()>>(())
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -988,36 +1001,7 @@ fn assigned_clock<'t, E>(
 /// - [`Error::TransmitParentNotAnInput`] when the parent is neither of the mux's two inputs.
 /// - [`Error::Lookup`] with the first error `provider` returns.
 ///
-/// # Examples
-///
-/// ```
-/// use jh7110_clock_and_reset::{
-///     Error, GMAC0_BRING_UP, GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX,
-///     gmac0_transmit_parent,
-/// };
-///
-/// // The v1.3B tree: `assigned-clocks = <&aoncrg 5>; assigned-clock-parents = <&aoncrg 4>;`,
-/// // with the always-on controller at phandle 4.
-/// let clocks = [0, 0, 0, 4, 0, 0, 0, 5];
-/// let parents = [0, 0, 0, 4, 0, 0, 0, 4];
-/// let provider = |_phandle: u32, name: &[u8]| -> Result<Option<&[u8]>, ()> {
-///     Ok(match name {
-///         b"compatible" => Some(b"starfive,jh7110-aoncrg\0"),
-///         _ => Some(&[0, 0, 0, 1]),
-///     })
-/// };
-/// let parent = gmac0_transmit_parent(Some(&clocks), Some(&parents), provider)?;
-/// assert_eq!(
-///     parent,
-///     Some(GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX)
-/// );
-/// let plan = match parent {
-///     Some(parent) => GMAC0_BRING_UP.with_transmit_parent(parent),
-///     None => GMAC0_BRING_UP,
-/// };
-/// assert_eq!(plan.steps().count(), 9);
-/// # Ok::<(), Error<()>>(())
-/// ```
+/// [`TransmitParent`] holds an example that reads a v1.3B tree.
 #[doc(alias = "gmac0_tx")]
 pub fn gmac0_transmit_parent<'t, E>(
     assigned_clocks: Option<&[u8]>,

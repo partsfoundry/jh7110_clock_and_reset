@@ -329,8 +329,10 @@ fn transmit_parent_is_an_input(
         assert!(parent <= 1);
         // The tree assigned `gmac0_tx`, and the parent it named is the input answered: `aoncrg`'s
         // `gmac0_rmii_rtx` or `syscrg`'s `gmac0_gtxclk`, and nothing else.
-        assert!(clock_phandle % 2 == 0 && clock_id == ALWAYS_ON_CLOCK_GMAC0_TRANSMIT.index());
-        let from_always_on = parent_phandle % 2 == 0;
+        assert!(
+            clock_phandle.is_multiple_of(2) && clock_id == ALWAYS_ON_CLOCK_GMAC0_TRANSMIT.index()
+        );
+        let from_always_on = parent_phandle.is_multiple_of(2);
         if from_always_on {
             assert_eq!(
                 parent_id,
