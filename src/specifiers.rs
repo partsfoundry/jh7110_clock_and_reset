@@ -2,18 +2,73 @@
 
 use crate::*;
 
-/// **A device node's `clocks` and `resets`**, the two properties [`DeviceSpecifiers`] reads. A field is `None` when the node does not state that property.
+/// **A device node's `clocks` and `resets`**, the two properties [`DeviceSpecifiers`] reads. A
+/// property is absent until its method names it: [`new`](DeviceProperties::new) states neither.
 ///
-/// One argument of named fields rather than two adjacent ones of the same type, so the two cannot
-/// be swapped without the swap showing.
+/// Each property is named at the call, `DeviceProperties::new().with_clocks(c).with_resets(r)`, so
+/// two adjacent byte slices cannot be swapped without the swap showing. The fields are private and
+/// the type is `#[non_exhaustive]`, so a later release can add a property as one more method
+/// without breaking a caller.
+///
+/// # Examples
+///
+/// ```
+/// use jh7110_clock_and_reset::DeviceProperties;
+///
+/// let clocks = [0, 0, 0, 1, 0, 0, 0, 2];
+/// let properties = DeviceProperties::new().with_clocks(&clocks);
+/// assert_eq!(properties.clocks(), Some(&clocks[..]));
+/// assert_eq!(properties.resets(), None);
+/// assert_eq!(DeviceProperties::default(), DeviceProperties::new());
+/// ```
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct DeviceProperties<'a> {
+    clocks: Option<&'a [u8]>,
+    resets: Option<&'a [u8]>,
+}
+
+impl<'a> DeviceProperties<'a> {
+    /// A node that states neither property.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            clocks: None,
+            resets: None,
+        }
+    }
+
     /// The node's `clocks`: specifiers of a phandle and as many cells as its provider's
     /// `#clock-cells` says.
-    pub clocks: Option<&'a [u8]>,
+    #[must_use]
+    pub const fn with_clocks(self, clocks: &'a [u8]) -> Self {
+        Self {
+            clocks: Some(clocks),
+            ..self
+        }
+    }
+
     /// The node's `resets`: specifiers of a phandle and as many cells as its provider's
     /// `#reset-cells` says.
-    pub resets: Option<&'a [u8]>,
+    #[must_use]
+    pub const fn with_resets(self, resets: &'a [u8]) -> Self {
+        Self {
+            resets: Some(resets),
+            ..self
+        }
+    }
+
+    /// The node's `clocks`, or `None` when the node does not state the property.
+    #[must_use]
+    pub const fn clocks(&self) -> Option<&'a [u8]> {
+        self.clocks
+    }
+
+    /// The node's `resets`, or `None` when the node does not state the property.
+    #[must_use]
+    pub const fn resets(&self) -> Option<&'a [u8]> {
+        self.resets
+    }
 }
 
 /// **What one specifier of a node's `clocks` or `resets` names**, as [`DeviceSpecifiers`] yields
@@ -217,7 +272,7 @@ impl<'a, P> DeviceSpecifiers<'a, P> {
     ///
     /// // A node with one clock, number 143 of `syscrg` at phandle 1, yields it first.
     /// let clocks = [0, 0, 0, 1, 0, 0, 0, 143];
-    /// let properties = DeviceProperties { clocks: Some(&clocks), resets: None };
+    /// let properties = DeviceProperties::new().with_clocks(&clocks);
     /// let mut specifiers = DeviceSpecifiers::new(properties, provider);
     /// match specifiers.next() {
     ///     Some(Ok(DeviceSpecifier::System(Step::EnableClock(clock)))) => {
@@ -228,8 +283,8 @@ impl<'a, P> DeviceSpecifiers<'a, P> {
     /// ```
     #[must_use]
     pub fn new(properties: DeviceProperties<'a>, provider: P) -> Self {
-        let clocks = properties.clocks.unwrap_or(&[]);
-        let resets = properties.resets.unwrap_or(&[]);
+        let clocks = properties.clocks().unwrap_or(&[]);
+        let resets = properties.resets().unwrap_or(&[]);
         DeviceSpecifiers {
             clocks,
             clocks_length_bytes: clocks.len(),
@@ -262,7 +317,7 @@ where
     /// // The I2C5 node of the upstream tree: one clock and one reset of `syscrg`, phandle 1.
     /// let clocks = [0, 0, 0, 1, 0, 0, 0, 143];
     /// let resets = [0, 0, 0, 1, 0, 0, 0, 81];
-    /// let properties = DeviceProperties { clocks: Some(&clocks), resets: Some(&resets) };
+    /// let properties = DeviceProperties::new().with_clocks(&clocks).with_resets(&resets);
     /// let provider = |_phandle: u32, name: &[u8]| -> Result<Option<&[u8]>, ()> {
     ///     Ok(match name {
     ///         b"compatible" => Some(b"starfive,jh7110-syscrg\0"),

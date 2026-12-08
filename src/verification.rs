@@ -369,10 +369,9 @@ fn specifiers_from_a_system_controller_are_steps_inside_its_domain() {
     let clocks_length: usize = kani::any();
     let resets_length: usize = kani::any();
     kani::assume(clocks_length <= 16 && resets_length <= 8);
-    let properties = DeviceProperties {
-        clocks: Some(&clocks[..clocks_length]),
-        resets: Some(&resets[..resets_length]),
-    };
+    let properties = DeviceProperties::new()
+        .with_clocks(&clocks[..clocks_length])
+        .with_resets(&resets[..resets_length]);
     let specifiers = DeviceSpecifiers::new(properties, system_provider);
     // Three items bound every walk here, so four fixed calls see its end without a loop over a
     // property of symbolic length.
@@ -457,10 +456,7 @@ fn a_partial_specifier_is_refused() {
     let bytes: [u8; 16] = kani::any();
     let length: usize = kani::any();
     kani::assume(length <= 16);
-    let properties = DeviceProperties {
-        clocks: Some(&bytes[..length]),
-        resets: None,
-    };
+    let properties = DeviceProperties::new().with_clocks(&bytes[..length]);
     let result = first_error_of_three(DeviceSpecifiers::new(properties, system_provider));
     if length.is_multiple_of(8) {
         assert_eq!(result, None);
@@ -496,10 +492,7 @@ fn a_provider_without_one_cell_is_refused() {
             Ok(None)
         }
     };
-    let properties = DeviceProperties {
-        clocks: Some(&specifier[..]),
-        resets: None,
-    };
+    let properties = DeviceProperties::new().with_clocks(&specifier[..]);
     let result = first_error_of_three(DeviceSpecifiers::new(properties, provider));
     let [p0, p1, p2, p3, ..] = specifier;
     let phandle = u32::from_be_bytes([p0, p1, p2, p3]);

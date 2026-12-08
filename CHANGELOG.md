@@ -5,6 +5,10 @@ sentence beside it.
 
 ## 0.1.0-pre.2
 
+- Breaking: `DeviceProperties` is `#[non_exhaustive]` and its fields are private. Build it with
+  `DeviceProperties::new().with_clocks(c).with_resets(r)` and read it with `clocks()` and
+  `resets()`, each `Option<&[u8]>`. A property the node does not state is one the caller does not
+  name. A later property is a new method, not a break. The maintainers ruled this shape (1212 D3).
 - Breaking: `Gmac0BringUp::with_transmit_parent` takes a `TransmitParent`, an enum of the two inputs of
   `gmac0_tx`'s parent multiplexer, in place of any always-on `Step`. `gmac0_transmit_parent` answers
   `Option<TransmitParent>`, `GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX` is a

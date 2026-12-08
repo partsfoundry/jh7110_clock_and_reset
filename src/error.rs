@@ -21,7 +21,7 @@ use core::convert::Infallible;
 /// ));
 ///
 /// // Three bytes are not even a phandle.
-/// let properties = DeviceProperties { clocks: Some(&[0; 3]), resets: None };
+/// let properties = DeviceProperties::new().with_clocks(&[0; 3]);
 /// let provider = |_: u32, _: &[u8]| Ok::<Option<&'static [u8]>, ()>(None);
 /// let refused = DeviceSpecifiers::new(properties, provider).validate();
 /// assert!(matches!(refused, Err(Error::PartialSpecifier { length_bytes: 3, .. })));
