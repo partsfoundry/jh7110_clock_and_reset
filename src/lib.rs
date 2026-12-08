@@ -1840,9 +1840,17 @@ pub use specifiers::{DeviceProperties, DeviceSpecifier, DeviceSpecifiers};
 mod window;
 pub use window::*;
 
+mod walk;
+pub use walk::{
+    BringUp, BringUpError, RegisterAccess, bring_up, bring_up_gmac0, bring_up_specifiers,
+};
+
 // The Kani proofs, compiled only by `cargo kani`.
 #[cfg(kani)]
 mod verification;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod walk_tests;
