@@ -320,6 +320,9 @@ A pre-release tag, `v0.1.0-pre.2` for one, names a commit that carries its versi
   `RegisterWindow`, and only for the three domains it describes. `Domain::new` with one of the
   crate's own marker types takes the caller's word for the offsets and counts.
 - The crate describes only the STG, `AON` and SYS domains, each only as far as a device needed it.
+- The Kani harness `a_transmit_parent_from_the_tree_is_one_of_the_clocks_two_inputs` peaks near
+  14.5 gigabytes of memory, close to the 16 gigabytes a hosted runner has. A larger plan or a newer
+  solver could push it past that, and the run would fail out of memory rather than on a proof.
 
 ## Minimum Rust version
 
