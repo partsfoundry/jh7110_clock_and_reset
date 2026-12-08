@@ -155,7 +155,7 @@ or a refused node, gets `RegisterWindow::fallback`, the address both trees agree
 `is_from_tree()` false. Do not store through a fallback on a machine your tree does not name as a
 JH7110.
 
-`DeviceSpecifiers` walks a node's `clocks` and then its `resets` (a `DeviceProperties`) in place,
+`DeviceSpecifiers` walks a node's `clocks` and then its `resets` (a `DeviceProperties`, built by `DeviceProperties::new().with_clocks(c).with_resets(r)`) in place,
 calling back for each phandle's `#clock-cells`, `#reset-cells` and `compatible`. Each item is a
 `Result`: a typed step of one domain, or `DeviceSpecifier::Other` with the phandle and raw cells of
 a specifier this crate makes no step of. Such a specifier names another provider, or an id past the

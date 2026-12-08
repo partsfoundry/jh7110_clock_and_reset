@@ -651,7 +651,14 @@ fn provider(phandle: u32, name: &[u8]) -> Result<Option<&'static [u8]>, ()> {
 
 /// A node's `clocks` and `resets`, as [`DeviceSpecifiers::new`] takes them.
 fn properties<'a>(clocks: Option<&'a [u8]>, resets: Option<&'a [u8]>) -> DeviceProperties<'a> {
-    DeviceProperties { clocks, resets }
+    let mut properties = DeviceProperties::new();
+    if let Some(clocks) = clocks {
+        properties = properties.with_clocks(clocks);
+    }
+    if let Some(resets) = resets {
+        properties = properties.with_resets(resets);
+    }
+    properties
 }
 
 /// Every item of a node's specifiers, collected.
@@ -1869,4 +1876,20 @@ fn a_one_cell_provider_naming_a_foreign_compatible_is_not_read_as_the_vendor_num
             }),
         ]
     );
+}
+
+#[test]
+fn device_properties_name_each_property_at_the_call() {
+    let (clocks, resets) = ([1u8, 2], [3u8]);
+    let both = DeviceProperties::new()
+        .with_clocks(&clocks)
+        .with_resets(&resets);
+    assert_eq!(both.clocks(), Some(&clocks[..]));
+    assert_eq!(both.resets(), Some(&resets[..]));
+    let only_resets = DeviceProperties::new().with_resets(&resets);
+    assert_eq!(only_resets.clocks(), None);
+    assert_eq!(only_resets.resets(), Some(&resets[..]));
+    assert_eq!(DeviceProperties::default(), DeviceProperties::new());
+    assert_eq!(DeviceProperties::new().clocks(), None);
+    assert_eq!(DeviceProperties::new().resets(), None);
 }
