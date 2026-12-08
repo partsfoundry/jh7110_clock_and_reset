@@ -449,9 +449,27 @@ fn a_parent_in_range_replaces_the_field_and_keeps_the_rest() {
     window.set(0x14, CLOCK_ENABLE | (1 << 24) | 7);
     let done = bring_up(&ALWAYS_ON, PLAN, &mut window, 10).unwrap();
     assert_eq!(done.steps_taken(), 1);
-    assert!(done.was_already_up());
+    assert!(!done.was_already_up());
     assert_eq!(window.word(0x14), CLOCK_ENABLE | (63 << 24) | 7);
     assert_eq!(window.log, [Read(0x14), Write(0x14, window.word(0x14))]);
+}
+
+#[test]
+fn a_parent_already_selected_is_reported_up_and_a_switched_one_is_not() {
+    const PLAN: Plan<'static, AlwaysOn> = Plan::new(&[Step::SelectParent {
+        clock: ClockId::new(5),
+        parent: 1,
+    }]);
+    let mut window = Window::held(&ALWAYS_ON);
+    window.set(0x14, CLOCK_ENABLE | (1 << 24));
+    let kept = bring_up(&ALWAYS_ON, PLAN, &mut window, 10).unwrap();
+    assert!(kept.was_already_up());
+    assert_eq!(window.word(0x14), CLOCK_ENABLE | (1 << 24));
+
+    window.set(0x14, CLOCK_ENABLE);
+    let switched = bring_up(&ALWAYS_ON, PLAN, &mut window, 10).unwrap();
+    assert!(!switched.was_already_up());
+    assert_eq!(window.word(0x14), CLOCK_ENABLE | (1 << 24));
 }
 
 #[test]

@@ -60,7 +60,7 @@ fn main() -> Result<(), &'static str> {
     }
     let mut window = Memory(HashMap::from([(0x74, u32::MAX)]));
     let done = bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut window, 1000)
-        .map_err(|_| "the TRNG came up")?;
+        .map_err(|_| "the TRNG did not come up")?;
     assert_eq!(done.steps_taken(), 3);
     assert_eq!(window.0[&0x3c], 1 << 31);
     Ok(())

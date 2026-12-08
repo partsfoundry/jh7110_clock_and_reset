@@ -208,8 +208,8 @@ pub enum Step<D> {
     /// **Choose a multiplexed clock's parent**: replace the [`CLOCK_MULTIPLEXER_MASK`] field of this
     /// clock's word with `parent`, as FreeBSD's `jh7110_clk_set_mux` writes
     /// `idx << JH7110_MUX_SHIFT` under `JH7110_MUX_MASK` (\[freebsd-jh7110-clk\]). Taken before the same clock's
-    /// `EnableClock`, so the switch happens while the clock is gated rather than glitching a
-    /// running one.
+    /// `EnableClock`, so the switch happens while the clock is gated if firmware left it gated; on a
+    /// clock already running, the switch happens on the running clock.
     SelectParent {
         /// The multiplexed clock.
         clock: ClockId<D>,

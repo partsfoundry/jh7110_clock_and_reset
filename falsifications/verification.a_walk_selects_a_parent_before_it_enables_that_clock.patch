@@ -9,12 +9,12 @@ enable bit as read.
 diff --git a/src/walk.rs b/src/walk.rs
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -219,7 +219,7 @@
-             let Ok(word) = ClockWord::from_bits(registers.read(offset)).with_parent(parent) else {
+@@ -220,7 +220,7 @@
+             let Ok(word) = found.with_parent(parent) else {
                  return Err(Error::ParentTooWide { parent });
              };
 -            registers.write(offset, word.to_bits());
 +            registers.write(offset, word.with_enable(true).to_bits());
-             Ok(true)
+             Ok(word == found)
          }
          Step::DeassertReset(reset) => {

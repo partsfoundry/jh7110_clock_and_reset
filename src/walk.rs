@@ -91,10 +91,10 @@ impl BringUp {
         self.steps_taken
     }
 
-    /// **Whether the device was up before the walk**: every clock word read enabled and every
-    /// reset read released on the walk's first read of it, which comes before the walk's write to
-    /// that word. A step that selects a parent does not count either way, and a plan of no steps
-    /// answers true.
+    /// **Whether the device was up before the walk**: every clock word read enabled, every
+    /// multiplexer field read as the parent its step names, and every reset read released on the
+    /// walk's first read of it, which comes before the walk's write to that word. A plan of no
+    /// steps answers true.
     ///
     /// Firmware that has already brought a device up leaves it so: the vendor U-Boot loads its
     /// boot script from the microSD card, and a walk of that slot's plan then answers true.
@@ -216,11 +216,12 @@ where
                     clock: clock.index(),
                 });
             };
-            let Ok(word) = ClockWord::from_bits(registers.read(offset)).with_parent(parent) else {
+            let found = ClockWord::from_bits(registers.read(offset));
+            let Ok(word) = found.with_parent(parent) else {
                 return Err(Error::ParentTooWide { parent });
             };
             registers.write(offset, word.to_bits());
-            Ok(true)
+            Ok(word == found)
         }
         Step::DeassertReset(reset) => {
             let Some(bit) = domain.reset_bit(reset) else {
