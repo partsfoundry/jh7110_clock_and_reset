@@ -293,7 +293,7 @@ to a commit of this repository and never to a branch:
 jh7110_clock_and_reset = { git = "https://github.com/partsfoundry/jh7110_clock_and_reset", rev = "<full commit hash>" }
 ```
 
-A pre-release tag, `v0.1.0-pre.2` for one, names a commit that carries its version; `tag = "v0.1.0-pre.2"` may stand in for `rev`.
+A pre-release tag, `v0.1.0-pre.3` for one, names a commit that carries its version; `tag = "v0.1.0-pre.3"` may stand in for `rev`.
 
 ## BUGS
 

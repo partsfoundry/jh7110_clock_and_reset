@@ -3,7 +3,7 @@
 Dates are UTC. One line per release, what changed and why, so a reader of the diff has the
 sentence beside it.
 
-## Unreleased
+## 0.1.0-pre.3
 
 - Added: the crate carries a plan out. `bring_up` walks a `Plan<D>` through a caller's
   `RegisterAccess<D>`, `bring_up_gmac0` walks `Gmac0BringUp` through the system (SYS) and always-on windows,
