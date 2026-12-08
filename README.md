@@ -11,17 +11,18 @@ VisionFive 2. It holds the register offsets and bit fields of the STG (System-To
 controllers. It holds the bring-up plans that the TRNG (true random number generator), the Ethernet
 controller, both Secure Digital (SD) and MultiMediaCard (MMC) controllers and the I2C bus of the
 PMIC (power management integrated circuit) need. It also holds the Ethernet transmit clock's parent
-as a tree assigns it, and the I2C input-clock arithmetic. It never touches a register: you map
-the window and do the volatile stores, and this crate says which word, which bit and in what order.
-It is `no_std`, depends on nothing, and its tests run on the host.
+as a tree assigns it, and the I2C input-clock arithmetic. It carries a plan out in one call, and
+waits for each reset within a bound you give. It never maps a register: you map the window and
+implement `RegisterAccess` with volatile accesses, and the walk says which word, which bit and in
+what order. It is `no_std`, depends on nothing, and its tests run on the host.
 
 ## EXAMPLES
 
 ```rust
 fn main() -> Result<(), &'static str> {
     use jh7110_clock_and_reset::{
-        is_deasserted, ClockId, ClockWord, PhysicalRegion, ResetId, Step, ENTROPY_BRING_UP,
-        SYSTEM_TOP_GROUP, SYSTEM_TOP_GROUP_WINDOW,
+        bring_up, is_deasserted, ClockId, PhysicalRegion, RegisterAccess, ResetId, Step,
+        SystemTopGroup, ENTROPY_BRING_UP, SYSTEM_TOP_GROUP, SYSTEM_TOP_GROUP_WINDOW,
     };
     use std::collections::HashMap;
 
@@ -43,40 +44,47 @@ fn main() -> Result<(), &'static str> {
     assert_eq!((reset.assert_physical_address, reset.status_physical_address), (0x1023_0074, 0x1023_0078));
     assert!(is_deasserted(0b1000, reset.mask));
 
-    // Walk the plan against a fake register file: a map from address to word.
-    let mut registers: HashMap<u64, u32> = HashMap::new();
-    for step in ENTROPY_BRING_UP.steps() {
-        match *step {
-            Step::EnableClock(clock) => {
-                let address = SYSTEM_TOP_GROUP
-                    .clock_physical_address(&location, clock)
-                    .ok_or("the clock is inside the window")?;
-                let word = ClockWord::from_bits(registers.get(&address).copied().unwrap_or(0));
-                registers.insert(address, word.with_enable(true).to_bits());
+    // Carry the plan out against a register file in memory: a map from offset to word, whose
+    // status word reads a line released once its assert bit is clear.
+    struct Memory(HashMap<u32, u32>);
+    impl RegisterAccess<SystemTopGroup> for Memory {
+        fn read(&mut self, offset: u32) -> u32 {
+            self.0.get(&offset).copied().unwrap_or(0)
+        }
+        fn write(&mut self, offset: u32, value: u32) {
+            self.0.insert(offset, value);
+            if offset == 0x74 {
+                self.0.insert(0x78, !value);
             }
-            Step::DeassertReset(id) => {
-                let r = SYSTEM_TOP_GROUP
-                    .reset_bit_physical_address(&location, id)
-                    .ok_or("the reset is inside the window")?;
-                *registers.entry(r.assert_physical_address).or_insert(0) &= !r.mask;
-                // The hardware answers by setting the status bit, which a real driver polls for.
-                registers.insert(r.status_physical_address, r.mask);
-                assert!(is_deasserted(registers[&r.status_physical_address], r.mask));
-            }
-            _ => return Err("a step this walk does not take"),
         }
     }
-    assert_eq!(registers[&0x1023_003c], 1 << 31);
+    let mut window = Memory(HashMap::from([(0x74, u32::MAX)]));
+    let done = bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut window, 1000)
+        .map_err(|_| "the TRNG came up")?;
+    assert_eq!(done.steps_taken(), 3);
+    assert_eq!(window.0[&0x3c], 1 << 31);
     Ok(())
 }
 ```
 
-Walk a plan in order. For `EnableClock(i)` read the word at `domain.clock_physical_address(&location, i)` as
-a `ClockWord` and write back `with_enable(true)`. For `SelectParent` write back `with_parent`. For
-`DeassertReset(id)` clear the bit at `reset_bit_physical_address(&location, id).assert_physical_address`, then poll
-`status_physical_address` until `is_deasserted`. Both answer `None` for a word that is not whole inside the
-window. `clock_offset` and `reset_bit` give the same words as offsets, for a caller that holds
-the window by a handle and not by an address. Each refusal is an `Error` that names its cause.
+`bring_up` takes a plan's steps in order through your window. For `EnableClock` it sets bit 31 of the
+clock's word and reads the word back. For `SelectParent` it replaces the parent field. For
+`DeassertReset` it clears the line's bit in the assert word, then reads the status word at most
+`polls` times until `is_deasserted`. It stops at the first failure and undoes nothing, and its
+`BringUpError` names the step and the cause: a clock that reads back off, a reset that never reads
+released, an identifier outside its domain or a parent too wide. Every step is idempotent, so a
+second call after a fix finishes. `bring_up_gmac0` walks the Ethernet controller's plan across the
+SYS and `AON` windows, and `bring_up_specifiers` walks what a node's `clocks` and `resets` name.
+`examples/entropy_bring_up.rs` prints each access of the TRNG's walk.
+
+A caller that holds the window by address and walks by hand uses `clock_physical_address` and
+`reset_bit_physical_address`, which answer `None` for a word that is not whole inside the window.
+`clock_offset` and `reset_bit` give the same words as offsets.
+
+NetBSD's `jh7110_clkc_reset_set` in [`jh7110_clkc.c`][netbsd-jh7110-clkc] is the one BSD driver
+that waits for a reset, by a count of status reads, and `polls` is that count. OpenBSD's
+[`stfclock.c`][openbsd-stfclock] sets the bits and returns, and leaves the order to each driver.
+Here the order is the plan's, and the walk reads each clock word back, which neither does.
 
 Each domain is a type: `System`, `SystemTopGroup` and `AlwaysOn`. A clock is a `ClockId<D>`, a
 reset a `ResetId<D>`, a step a `Step<D>`, a plan a `Plan<D>`, a window a
@@ -92,10 +100,11 @@ domain as a type parameter instead.
 
 [openbsd-ofw-clock]: https://github.com/openbsd/src/blob/67bfa48e18f3f4f81c6fac4fde6b56b5a5ffc2c1/sys/dev/ofw/ofw_clock.c
 [openbsd-stfclock]: https://github.com/openbsd/src/blob/67bfa48e18f3f4f81c6fac4fde6b56b5a5ffc2c1/sys/arch/riscv64/dev/stfclock.c
+[netbsd-jh7110-clkc]: https://github.com/NetBSD/src/blob/9a62250b4c30ec850d171e8ebbdd8e605c902e13/sys/arch/riscv/starfive/jh7110_clkc.c
 
 ## What is proven
 
-Fifteen Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch under
+Twenty Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch under
 `falsifications/` that makes it fail at its own assertion:
 
 - `ClockWord::with_parent` changes only the clock parent field and `ClockWord::with_divider` only
@@ -128,6 +137,16 @@ Fifteen Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsificati
   one cell, naming its phandle. Host tests cover the other providers and `resets`.
 - `is_deasserted`, `ClockWord::is_enabled` and `ClockWord::divider` read exactly the bit or field
   their definition names, for every word.
+- The walk, over a window whose every read answers any word, for any plan of three STG steps with
+  any identifiers and parents and a bound up to two:
+  - writes every clock word before its first reset write, when the plan ungates before it releases;
+  - writes a parent with the enable bit as found, before it enables that clock, and does the same
+    for the Ethernet transmit clock with either parent;
+  - reads a reset's status word no more than the bound after its write, finishes only on a read
+    that shows the line released, and never finishes with a bound of zero (bounds up to four);
+  - writes once for each step it takes, once more when the step that stopped it wrote, and never
+    after;
+  - writes only the bits its step names: bit 31, the parent field, or the one reset bit.
 
 Each harness has a falsification record at
 `falsifications/<module.path>.<harness>.patch`, and "Running one falsification patch" below shows
@@ -180,7 +199,8 @@ capacity, so a node with nine steps (a PCI Express port) is read whole. OpenBSD 
 walk: `clock_enable_all` and `reset_deassert_all` (in `ofw_clock.h`) pass index -1 to
 `clock_enable_idx` and `reset_deassert_idx` of [`ofw_clock.c`][openbsd-ofw-clock], which act on each
 entry as they read it. OpenBSD's `clock_next_clock` also reads an absent `#clock-cells` as zero
-cells, where this walk refuses it. Here the crate only reads. The driver touches the registers.
+cells, where this walk refuses it. `bring_up_specifiers` acts as OpenBSD does, one specifier at a
+time, so call `validate()` first. It refuses a specifier it makes no step of.
 
 ## Build, test and prove
 
@@ -215,11 +235,13 @@ From empty Cargo and rustup directories the install took 4 seconds and setup 22.
 cargo kani
 ```
 
-The fifteen harnesses take 3 to 5 minutes and peak near 900 megabytes of memory, as
-`/usr/bin/time -v cargo kani` (Linux only; macOS has no `-v`) measured on two x86_64 hosts. Three
-harnesses take almost all of that time, the two that build plans from device-tree specifiers and
-the transmit parent harness; each other harness takes under a second. To run one harness, give its
-full path, because `--exact` refuses a bare name:
+The twenty harnesses take about 25 minutes and peak near 14.5 gigabytes of memory, as
+`/usr/bin/time -v cargo kani` (Linux only; macOS has no `-v`) measured on an x86_64 host. The
+transmit parent harness alone takes about 13 minutes and sets that peak, so run it on a machine
+with 16 gigabytes or more. The harness for the order of the GMAC0 (gigabit media access
+controller 0) bring-up takes about 4 minutes, and each walk harness from 8 seconds to 2.5
+minutes; each other harness takes under half a minute. To run one harness, give its full path,
+because `--exact` refuses a bare name:
 
 ```sh
 cargo kani --harness verification::a_clock_offset_is_one_of_the_domains_own_words --exact
@@ -229,8 +251,8 @@ A passing run prints lines that look alarming and mean nothing. Two are warnings
 unstable feature` for `register_tool`, and `Found the following unsupported constructs`. Some
 checks read `Status: UNREACHABLE`, and some read `internal error: entered unreachable code` with
 `Status: SUCCESS`. Many `aborting path on assume(false)` lines are paths Kani discards on
-purpose. The answer is the last line, `Complete - 15 successfully verified harnesses, 0
-failures, 15 total.`, and `cargo kani` exits 0.
+purpose. The answer is the last line, `Complete - 20 successfully verified harnesses, 0
+failures, 20 total.`, and `cargo kani` exits 0.
 
 ### Running one falsification patch
 
@@ -275,6 +297,10 @@ A pre-release tag, `v0.1.0-pre.2` for one, names a commit that carries its versi
 
 ## BUGS
 
+- Nobody has run the walks on a board. The walk's order is the plan's, and only a board shows that
+  the silicon needs it.
+- The names `RegisterAccess`, `bring_up`, `bring_up_gmac0`, `bring_up_specifiers`, `BringUp`,
+  `BringUpError` and the walk's `Error` variants are provisional.
 - One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
   `inter_integrated_circuit_5_clock_hertz` gives there. The crate makes no claim about any
   other board.
