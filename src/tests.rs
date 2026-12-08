@@ -1631,7 +1631,7 @@ impl core::error::Error for LookupFailed {}
 
 #[test]
 fn each_error_displays_in_lower_case_without_a_closing_period() {
-    let errors: [Error<LookupFailed>; 14] = [
+    let errors: [Error<LookupFailed>; 19] = [
         Error::Lookup {
             source: LookupFailed,
         },
@@ -1665,6 +1665,11 @@ fn each_error_displays_in_lower_case_without_a_closing_period() {
         Error::DividerTooWide {
             divider: 0x0100_0000,
         },
+        Error::ClockNotEnabled { clock_word: 2 },
+        Error::ResetNotReleased { status_word: 0x20 },
+        Error::ClockOutsideDomain { clock: 29 },
+        Error::ResetOutsideDomain { reset: 23 },
+        Error::SpecifierNotAStep { phandle: 9 },
     ];
     let mut seen = std::collections::HashSet::new();
     for error in errors {
