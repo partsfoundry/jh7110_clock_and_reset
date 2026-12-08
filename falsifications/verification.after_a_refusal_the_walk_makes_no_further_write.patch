@@ -1,0 +1,18 @@
+Falsifies `jh7110_clock_and_reset::verification::after_a_refusal_the_walk_makes_no_further_write`.
+
+The defect: a clock that does not read enabled is written back as found before the walk stops.
+That is an undo, and the walk stops at a refusal and leaves every word as its last write left it.
+
+Expected to fail: the count of writes against the steps taken, `assert_eq!(window.writes(), refused.step() + wrote)`.
+
+diff --git a/src/walk.rs b/src/walk.rs
+--- a/src/walk.rs
++++ b/src/walk.rs
+@@ -204,6 +204,7 @@
+             registers.write(offset, found.with_enable(true).to_bits());
+             let read_back = ClockWord::from_bits(registers.read(offset));
+             if !read_back.is_enabled() {
++                registers.write(offset, found.to_bits());
+                 return Err(Error::ClockNotEnabled {
+                     clock_word: read_back.to_bits(),
+                 });
