@@ -1,0 +1,19 @@
+Falsifies `jh7110_clock_and_reset::verification::a_walk_writes_every_clock_before_its_first_reset_write`.
+
+The defect: `bring_up` walks a plan from its last step to its first, so the TRNG's reset is
+released before either of its clocks is enabled, against a gated clock.
+
+Expected to fail: the check that no clock write follows a reset write, `assert!(!reset_written)`.
+
+diff --git a/src/walk.rs b/src/walk.rs
+--- a/src/walk.rs
++++ b/src/walk.rs
+@@ -326,7 +326,7 @@
+     R: RegisterAccess<D> + ?Sized,
+ {
+     let mut progress = Progress::new();
+-    for &step in plan.steps() {
++    for &step in plan.steps().iter().rev() {
+         progress.record(take_step(domain, step, registers, polls))?;
+     }
+     Ok(progress.finish())

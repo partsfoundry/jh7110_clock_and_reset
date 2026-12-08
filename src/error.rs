@@ -2,8 +2,9 @@
 
 use core::convert::Infallible;
 
-/// Why a tree reader, [`RegisterWindow::locate`](crate::RegisterWindow::locate) or a
-/// [`ClockWord`](crate::ClockWord) setter refused.
+/// Why a tree reader, [`RegisterWindow::locate`](crate::RegisterWindow::locate), a
+/// [`ClockWord`](crate::ClockWord) setter or a step of a walk ([`bring_up`](crate::bring_up))
+/// refused.
 ///
 /// One enum for the whole crate. `E` is the error of the caller's phandle lookup, which
 /// [`Error::Lookup`] carries as its `source`; a function that calls no lookup answers
@@ -111,6 +112,41 @@ pub enum Error<E = Infallible> {
         /// The divider asked for.
         divider: u32,
     },
+    /// A walk set a clock's enable bit, and the word read back has bit 31 clear: the window has no
+    /// gate there, or the write did not land.
+    #[non_exhaustive]
+    ClockNotEnabled {
+        /// The clock's word as the walk read it back.
+        clock_word: u32,
+    },
+    /// A walk released a reset, and its status bit did not read released within the walk's bound.
+    /// A clock the line needs is off, or the bound is too short for the line.
+    #[non_exhaustive]
+    ResetNotReleased {
+        /// The last status word the walk read for this line. With a bound of zero, the walk reads
+        /// none after its write, and this is the word it read before.
+        status_word: u32,
+    },
+    /// A plan names a clock past its domain's clocks, so it has no word to write.
+    #[non_exhaustive]
+    ClockOutsideDomain {
+        /// The clock's number.
+        clock: u32,
+    },
+    /// A plan names a reset past its domain's resets, so it has no bit to clear.
+    #[non_exhaustive]
+    ResetOutsideDomain {
+        /// The reset's number.
+        reset: u32,
+    },
+    /// A node names a specifier this crate makes no step of
+    /// ([`DeviceSpecifier::Other`](crate::DeviceSpecifier::Other)): another provider's, or a number
+    /// with no register word.
+    #[non_exhaustive]
+    SpecifierNotAStep {
+        /// The specifier's phandle.
+        phandle: u32,
+    },
 }
 
 impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
@@ -164,6 +200,24 @@ impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
             Error::DividerTooWide { divider } => {
                 write!(f, "divider {divider} does not fit the 24-bit divider field")
             }
+            Error::ClockNotEnabled { clock_word } => write!(
+                f,
+                "the clock word reads {clock_word:#010x} after its enable, with bit 31 clear"
+            ),
+            Error::ResetNotReleased { status_word } => write!(
+                f,
+                "the reset did not read released; its status word last read {status_word:#010x}"
+            ),
+            Error::ClockOutsideDomain { clock } => {
+                write!(f, "clock {clock} is past its domain's clocks")
+            }
+            Error::ResetOutsideDomain { reset } => {
+                write!(f, "reset {reset} is past its domain's resets")
+            }
+            Error::SpecifierNotAStep { phandle } => write!(
+                f,
+                "the specifier of provider {phandle:#x} names no clock or reset this crate can take"
+            ),
         }
     }
 }

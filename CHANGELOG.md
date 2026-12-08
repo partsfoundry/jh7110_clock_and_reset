@@ -3,12 +3,27 @@
 Dates are UTC. One line per release, what changed and why, so a reader of the diff has the
 sentence beside it.
 
-## 0.1.0-pre.2
+## Unreleased
 
+- Added: the crate carries a plan out. `bring_up` walks a `Plan<D>` through a caller's
+  `RegisterAccess<D>`, `bring_up_gmac0` walks `Gmac0BringUp` through the system (SYS) and always-on windows,
+  and `bring_up_specifiers` walks what a node's `clocks` and `resets` name through all three. Each
+  enables each clock and reads its word back, selects each parent, and releases each reset, then
+  reads its status word at most `polls` times. Each stops at the first failure, undoes nothing,
+  and answers `Result<BringUp, BringUpError<E>>`: the steps taken and whether the device was up
+  before the walk, or the step that stopped it and why. Before, every caller walked the plans by
+  hand. The maintainers ruled the six doors of this interface (1231 D1 to D6); the names are
+  provisional.
+- Added: `Error::ClockNotEnabled`, `ResetNotReleased`, `ClockOutsideDomain`, `ResetOutsideDomain`
+  and `SpecifierNotAStep`, the causes a walk names.
+- Added: `examples/entropy_bring_up.rs`, the walk of the true random number generator (TRNG) against a register file in memory.
 - Breaking: `DeviceProperties` is `#[non_exhaustive]` and its fields are private. Build it with
   `DeviceProperties::new().with_clocks(c).with_resets(r)` and read it with `clocks()` and
   `resets()`, each `Option<&[u8]>`. A property the node does not state is one the caller does not
   name. A later property is a new method, not a break. The maintainers ruled this shape (1212 D3).
+
+## 0.1.0-pre.2
+
 - Breaking: `Gmac0BringUp::with_transmit_parent` takes a `TransmitParent`, an enum of the two inputs of
   `gmac0_tx`'s parent multiplexer, in place of any always-on `Step`. `gmac0_transmit_parent` answers
   `Option<TransmitParent>`, `GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX` is a

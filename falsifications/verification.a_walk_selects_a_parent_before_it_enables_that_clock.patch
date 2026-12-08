@@ -1,0 +1,20 @@
+Falsifies `jh7110_clock_and_reset::verification::a_walk_selects_a_parent_before_it_enables_that_clock`.
+
+The defect: selecting a parent also sets the enable bit, so the clock starts on its old parent
+and switches while it runs, the glitch the plan's order exists to avoid.
+
+Expected to fail: the check in `parent_write_then_enable_write` that the parent's write keeps the
+enable bit as read.
+
+diff --git a/src/walk.rs b/src/walk.rs
+--- a/src/walk.rs
++++ b/src/walk.rs
+@@ -220,7 +220,7 @@
+             let Ok(word) = found.with_parent(parent) else {
+                 return Err(Error::ParentTooWide { parent });
+             };
+-            registers.write(offset, word.to_bits());
++            registers.write(offset, word.with_enable(true).to_bits());
+             Ok(word == found)
+         }
+         Step::DeassertReset(reset) => {

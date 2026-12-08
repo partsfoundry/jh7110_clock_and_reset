@@ -631,3 +631,318 @@ fn divider_is_the_low_24_bits_and_nothing_else() {
         assert_eq!(switched.divider(), word.divider());
     }
 }
+
+// ===== The walks =====
+//
+// A walk's harnesses run it against a window whose every read answers a word the solver picks, so
+// each covers every register content and every status a line can show, and record its accesses.
+
+/// How many accesses a harness window records: past the most any harness below makes.
+const ACCESS_LOG_ENTRIES: usize = 24;
+
+/// One access a harness window recorded.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Logged {
+    Read { offset: u32, value: u32 },
+    Write { offset: u32, value: u32 },
+}
+
+/// **A window whose reads answer any word**, recording each access in order.
+struct AnyWindow {
+    log: [Option<Logged>; ACCESS_LOG_ENTRIES],
+    accesses_made: usize,
+}
+
+impl AnyWindow {
+    fn new() -> Self {
+        AnyWindow {
+            log: [None; ACCESS_LOG_ENTRIES],
+            accesses_made: 0,
+        }
+    }
+
+    fn push(&mut self, access: Logged) {
+        if self.accesses_made < ACCESS_LOG_ENTRIES {
+            self.log[self.accesses_made] = Some(access);
+        }
+        self.accesses_made += 1;
+    }
+
+    /// The recorded accesses, after checking none was lost past the log's end.
+    fn accesses(&self) -> &[Option<Logged>] {
+        assert!(self.accesses_made <= ACCESS_LOG_ENTRIES);
+        &self.log[..self.accesses_made]
+    }
+
+    /// How many writes the window took.
+    fn writes(&self) -> usize {
+        let mut writes = 0;
+        for access in self.accesses() {
+            if let Some(Logged::Write { .. }) = access {
+                writes += 1;
+            }
+        }
+        writes
+    }
+}
+
+impl<D> RegisterAccess<D> for AnyWindow {
+    fn read(&mut self, offset: u32) -> u32 {
+        let value = kani::any();
+        self.push(Logged::Read { offset, value });
+        value
+    }
+
+    fn write(&mut self, offset: u32, value: u32) {
+        self.push(Logged::Write { offset, value });
+    }
+}
+
+/// Any step of the STG domain, its identifier and its parent any number at all.
+fn any_step() -> Step<SystemTopGroup> {
+    match kani::any::<u8>() % 3 {
+        0 => Step::EnableClock(ClockId::new(kani::any())),
+        1 => Step::SelectParent {
+            clock: ClockId::new(kani::any()),
+            parent: kani::any(),
+        },
+        _ => Step::DeassertReset(ResetId::new(kani::any())),
+    }
+}
+
+/// Falsification: replayable `falsifications/verification.a_walk_writes_every_clock_before_its_first_reset_write.patch`
+/// **A walk writes every clock word before its first reset write**: for any plan of three STG
+/// steps that ungates before it releases, any bound up to two and any register contents, no write
+/// to a clock word follows a write to the reset assert word. With the harnesses above that prove
+/// every fixed plan ungates before it releases, every walk of a fixed plan does the same.
+#[kani::proof]
+#[kani::unwind(26)]
+fn a_walk_writes_every_clock_before_its_first_reset_write() {
+    let steps = [any_step(), any_step(), any_step()];
+    kani::assume(ungates_before_releasing(&steps, &SYSTEM_TOP_GROUP));
+    let polls: u32 = kani::any();
+    kani::assume(polls <= 2);
+    let mut window = AnyWindow::new();
+    let _ = bring_up(&SYSTEM_TOP_GROUP, Plan::new(&steps), &mut window, polls);
+    let mut reset_written = false;
+    for access in window.accesses() {
+        if let Some(Logged::Write { offset, .. }) = *access {
+            if offset == SYSTEM_TOP_GROUP.reset_assert() {
+                reset_written = true;
+            } else {
+                assert!(!reset_written);
+            }
+        }
+    }
+}
+
+/// Falsification: replayable `falsifications/verification.a_walk_selects_a_parent_before_it_enables_that_clock.patch`
+/// **A walk selects a parent before it enables that clock**: for any STG clock and parent and any
+/// register contents, a plan that selects the parent and then enables the clock writes the parent
+/// with the enable bit as it read it, and only then sets the enable bit. The same holds for
+/// `gmac0`'s transmit clock with either parent, across both of its windows.
+#[kani::proof]
+#[kani::unwind(12)]
+fn a_walk_selects_a_parent_before_it_enables_that_clock() {
+    let clock = ClockId::<SystemTopGroup>::new(kani::any());
+    let parent: u32 = kani::any();
+    let steps = [
+        Step::SelectParent { clock, parent },
+        Step::EnableClock(clock),
+    ];
+    let mut window = AnyWindow::new();
+    if bring_up(&SYSTEM_TOP_GROUP, Plan::new(&steps), &mut window, 0).is_ok() {
+        let offset = SYSTEM_TOP_GROUP.clock_offset(clock).unwrap();
+        parent_write_then_enable_write(window.accesses(), offset, 3);
+    }
+
+    let transmit_parent = if kani::any() {
+        TransmitParent::ReducedMediaIndependentInterfaceRtx
+    } else {
+        TransmitParent::GigabitTransmit
+    };
+    let mut windows = AnyWindows {
+        system: AnyWindow::new(),
+        always_on: AnyWindow::new(),
+    };
+    let plan = GMAC0_BRING_UP.with_transmit_parent(transmit_parent);
+    if bring_up_gmac0(&plan, &mut windows, 0).is_ok() {
+        // The parent's two accesses, then three for each of the two bus clocks, then the transmit
+        // clock's read and its write.
+        let transmit = ALWAYS_ON
+            .clock_offset(ALWAYS_ON_CLOCK_GMAC0_TRANSMIT)
+            .unwrap();
+        parent_write_then_enable_write(windows.always_on.accesses(), transmit, 9);
+    }
+}
+
+/// Checks that `accesses` opens with a parent's read and write of the word at `offset`, which
+/// keep the enable bit as read, and that the write at `enable` is to the same word with the enable
+/// bit set. The positions are fixed, because a walk that finished made every access of its plan;
+/// a search over the log cost the solver more memory than a runner has.
+fn parent_write_then_enable_write(accesses: &[Option<Logged>], offset: u32, enable: usize) {
+    let (
+        Some(Logged::Read {
+            offset: read_at,
+            value: found,
+        }),
+        Some(Logged::Write {
+            offset: parent_at,
+            value: parent_word,
+        }),
+        Some(Logged::Write {
+            offset: enable_at,
+            value: enable_word,
+        }),
+    ) = (accesses[0], accesses[1], accesses[enable])
+    else {
+        panic!("a parent's read and write, and an enable's write");
+    };
+    assert!(read_at == offset && parent_at == offset && enable_at == offset);
+    assert_eq!(parent_word & CLOCK_ENABLE, found & CLOCK_ENABLE);
+    assert_ne!(enable_word & CLOCK_ENABLE, 0);
+}
+
+/// The SYS and always-on windows of `gmac0`'s walk, each answering any word.
+struct AnyWindows {
+    system: AnyWindow,
+    always_on: AnyWindow,
+}
+
+impl RegisterAccess<System> for AnyWindows {
+    fn read(&mut self, offset: u32) -> u32 {
+        RegisterAccess::<System>::read(&mut self.system, offset)
+    }
+    fn write(&mut self, offset: u32, value: u32) {
+        RegisterAccess::<System>::write(&mut self.system, offset, value);
+    }
+}
+
+impl RegisterAccess<AlwaysOn> for AnyWindows {
+    fn read(&mut self, offset: u32) -> u32 {
+        RegisterAccess::<AlwaysOn>::read(&mut self.always_on, offset)
+    }
+    fn write(&mut self, offset: u32, value: u32) {
+        RegisterAccess::<AlwaysOn>::write(&mut self.always_on, offset, value);
+    }
+}
+
+/// Falsification: replayable `falsifications/verification.a_reset_takes_at_most_the_bounds_count_of_status_reads.patch`
+/// **A reset takes at most the bound's count of status reads, so the walk ends**: for any STG
+/// reset, any bound up to four and any status words, the walk reads the status word no more than
+/// the bound after its write to the assert word. It finishes only when the last read shows the
+/// line released, and with a bound of zero it never finishes.
+#[kani::proof]
+#[kani::unwind(26)]
+fn a_reset_takes_at_most_the_bounds_count_of_status_reads() {
+    let reset = ResetId::<SystemTopGroup>::new(kani::any());
+    let polls: u32 = kani::any();
+    kani::assume(polls <= 4);
+    let steps = [Step::DeassertReset(reset)];
+    let mut window = AnyWindow::new();
+    let walked = bring_up(&SYSTEM_TOP_GROUP, Plan::new(&steps), &mut window, polls);
+    let Some(bit) = SYSTEM_TOP_GROUP.reset_bit(reset) else {
+        assert_eq!(window.accesses_made, 0);
+        return;
+    };
+    let accesses = window.accesses();
+    let mut status_reads = 0;
+    let mut written = false;
+    let mut last_status = None;
+    for access in accesses {
+        match *access {
+            Some(Logged::Write { .. }) => written = true,
+            Some(Logged::Read { offset, value }) if written => {
+                assert_eq!(offset, bit.status_offset);
+                status_reads += 1;
+                last_status = Some(value);
+            }
+            _ => {}
+        }
+    }
+    assert!(written);
+    assert!(status_reads <= polls);
+    match walked {
+        Ok(_) => assert!(last_status.is_some_and(|word| is_deasserted(word, bit.mask))),
+        Err(_) => assert_eq!(status_reads, polls),
+    }
+    if polls == 0 {
+        assert!(walked.is_err());
+    }
+}
+
+/// Falsification: replayable `falsifications/verification.after_a_refusal_the_walk_makes_no_further_write.patch`
+/// **After a refusal, the walk makes no further write**: for any plan of three STG steps, with
+/// any identifiers and parents, any bound up to two and any register contents, each step the walk
+/// takes writes once, a refusal after the step's write (a clock not enabled or a reset not
+/// released) adds that one write, any other refusal adds none, and no write follows.
+#[kani::proof]
+#[kani::unwind(26)]
+fn after_a_refusal_the_walk_makes_no_further_write() {
+    let steps = [any_step(), any_step(), any_step()];
+    let polls: u32 = kani::any();
+    kani::assume(polls <= 2);
+    let mut window = AnyWindow::new();
+    match bring_up(&SYSTEM_TOP_GROUP, Plan::new(&steps), &mut window, polls) {
+        Ok(done) => {
+            assert_eq!(done.steps_taken(), 3);
+            assert_eq!(window.writes(), 3);
+        }
+        Err(refused) => {
+            assert!(refused.step() < 3);
+            let wrote = match refused.cause() {
+                Error::ClockNotEnabled { .. } | Error::ResetNotReleased { .. } => 1,
+                _ => 0,
+            };
+            assert_eq!(window.writes(), refused.step() + wrote);
+            let last = window.accesses().last().copied().flatten();
+            if wrote == 1 && polls > 0 {
+                assert!(matches!(last, Some(Logged::Read { .. })));
+            }
+        }
+    }
+}
+
+/// Falsification: replayable `falsifications/verification.each_write_changes_only_the_bits_its_step_names.patch`
+/// **Each write changes only the bits its step names**: for any STG step and any register
+/// contents, an enable writes the word it read with bit 31 set, a parent writes it with only the
+/// parent field changed, and a reset release writes the assert word it read with only the line's
+/// bit cleared.
+#[kani::proof]
+#[kani::unwind(26)]
+fn each_write_changes_only_the_bits_its_step_names() {
+    let step = any_step();
+    let steps = [step];
+    let mut window = AnyWindow::new();
+    let _ = bring_up(&SYSTEM_TOP_GROUP, Plan::new(&steps), &mut window, 1);
+    let accesses = window.accesses();
+    let mut index = 1;
+    while index < accesses.len() {
+        if let (
+            Some(Logged::Read {
+                offset: read_at,
+                value: found,
+            }),
+            Some(Logged::Write { offset, value }),
+        ) = (accesses[index - 1], accesses[index])
+        {
+            assert_eq!(read_at, offset);
+            match step {
+                Step::EnableClock(_) => assert_eq!(value, found | CLOCK_ENABLE),
+                Step::SelectParent { parent, .. } => {
+                    assert_eq!(
+                        value & !CLOCK_MULTIPLEXER_MASK,
+                        found & !CLOCK_MULTIPLEXER_MASK
+                    );
+                    assert_eq!((value & CLOCK_MULTIPLEXER_MASK) >> 24, parent);
+                }
+                Step::DeassertReset(reset) => {
+                    let bit = SYSTEM_TOP_GROUP.reset_bit(reset).unwrap();
+                    assert_eq!(value, found & !bit.mask);
+                }
+            }
+        }
+        index += 1;
+    }
+    assert!(window.writes() <= 1);
+}
