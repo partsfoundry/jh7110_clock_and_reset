@@ -3,7 +3,7 @@ Falsifies `jh7110_clock_and_reset::verification::a_reset_line_is_one_bit_of_one_
 The defect: the bound is off by one (`>` for `>=`), so the id one past the last reset is given a
 word and a bit, a store into a line the domain does not have.
 
-Expected to fail: the harness's `assert!(id < domain.resets())` on a returned reset line.
+Expected to fail: the harness's `assert!(id < domain.reset_count())` on a returned reset line.
 
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
@@ -12,8 +12,8 @@ diff --git a/src/lib.rs b/src/lib.rs
      #[must_use]
      pub const fn reset_bit(&self, reset: ResetId<D>) -> Option<ResetBit> {
          let id = reset.index;
--        if id >= self.resets {
-+        if id > self.resets {
+-        if id >= self.reset_count {
++        if id > self.reset_count {
              return None;
          }
          let word = (id / 32) * WORD_BYTES;

@@ -3,7 +3,7 @@ Falsifies `jh7110_clock_and_reset::verification::after_a_refusal_the_walk_makes_
 The defect: a clock that does not read enabled is written back as found before the walk stops.
 That is an undo, and the walk stops at a refusal and leaves every word as its last write left it.
 
-Expected to fail: the count of writes against the steps taken, `assert_eq!(window.writes(), refused.step() + wrote)`.
+Expected to fail: the count of writes against the steps taken, `assert_eq!(window.writes(), refused.step_index() + wrote)`.
 
 diff --git a/src/walk.rs b/src/walk.rs
 --- a/src/walk.rs

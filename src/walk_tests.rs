@@ -42,9 +42,9 @@ impl Window {
         Window {
             words: [0; WINDOW_WORDS],
             log: Vec::new(),
-            reset_assert: domain.reset_assert(),
-            reset_status: domain.reset_status(),
-            reset_words: domain.resets().div_ceil(32),
+            reset_assert: domain.reset_assert_offset(),
+            reset_status: domain.reset_status_offset(),
+            reset_words: domain.reset_count().div_ceil(32),
             release_after_reads: Some(1),
             dropped_offsets: Vec::new(),
             pending: Vec::new(),
@@ -325,12 +325,18 @@ fn a_reset_that_releases_on_the_first_read_takes_one_status_read() {
 
 #[test]
 fn a_reset_that_releases_on_the_last_read_the_bound_allows_finishes() {
-    for polls in [1, 2, 7] {
+    for maximum_polls in [1, 2, 7] {
         let mut window = Window::held(&SYSTEM_TOP_GROUP);
-        window.release_after_reads = Some(polls);
-        let done = bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut window, polls).unwrap();
+        window.release_after_reads = Some(maximum_polls);
+        let done = bring_up(
+            &SYSTEM_TOP_GROUP,
+            ENTROPY_BRING_UP,
+            &mut window,
+            maximum_polls,
+        )
+        .unwrap();
         assert_eq!(done.steps_taken(), 3);
-        assert_eq!(window.reads_after_last_write(0x78), polls as usize);
+        assert_eq!(window.reads_after_last_write(0x78), maximum_polls as usize);
     }
 }
 
@@ -339,8 +345,8 @@ fn a_reset_one_read_past_the_bound_stops_the_walk_at_its_step() {
     let mut window = Window::held(&SYSTEM_TOP_GROUP);
     window.release_after_reads = Some(4);
     let refused = bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut window, 3).unwrap_err();
-    assert_eq!(refused.step(), 2);
-    assert_eq!(refused.cause(), &Error::ResetNotReleased { status_word: 0 });
+    assert_eq!(refused.step_index(), 2);
+    assert_eq!(refused.error(), &Error::ResetNotReleased { status_word: 0 });
     assert_eq!(window.reads_after_last_write(0x78), 3);
 }
 
@@ -351,9 +357,9 @@ fn a_reset_that_never_releases_stops_the_trng_walk_at_step_2_after_its_two_clock
     // Another line of the same status word reads released, and the error carries that word.
     window.set(0x78, 1 << 5);
     let refused = bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut window, 1000).unwrap_err();
-    assert_eq!(refused.step(), 2);
+    assert_eq!(refused.step_index(), 2);
     assert_eq!(
-        refused.into_cause(),
+        refused.into_error(),
         Error::ResetNotReleased {
             status_word: 1 << 5
         }
@@ -367,8 +373,8 @@ fn a_reset_that_never_releases_stops_the_trng_walk_at_step_2_after_its_two_clock
 fn a_bound_of_zero_reads_no_status_after_the_write_and_reports_the_reset_not_released() {
     let mut window = Window::held(&SYSTEM_TOP_GROUP);
     let refused = bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut window, 0).unwrap_err();
-    assert_eq!(refused.step(), 2);
-    assert_eq!(refused.cause(), &Error::ResetNotReleased { status_word: 0 });
+    assert_eq!(refused.step_index(), 2);
+    assert_eq!(refused.error(), &Error::ResetNotReleased { status_word: 0 });
     assert_eq!(window.log.last(), Some(&Write(0x74, !(1 << 3))));
 }
 
@@ -378,8 +384,8 @@ fn a_clock_that_drops_its_write_stops_the_walk_before_the_reset() {
     window.dropped_offsets.push(0x40);
     window.set(0x40, 0x0000_0002);
     let refused = bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut window, 1000).unwrap_err();
-    assert_eq!(refused.step(), 1);
-    assert_eq!(refused.cause(), &Error::ClockNotEnabled { clock_word: 2 });
+    assert_eq!(refused.step_index(), 1);
+    assert_eq!(refused.error(), &Error::ClockNotEnabled { clock_word: 2 });
     // The walk wrote clock 15 and clock 16, read clock 16 back, and touched the reset not at all.
     assert_eq!(
         window.writes(),
@@ -393,7 +399,7 @@ fn a_second_walk_after_the_fault_is_fixed_takes_the_same_steps_and_finishes() {
     let mut window = Window::held(&SYSTEM_TOP_GROUP);
     window.dropped_offsets.push(0x40);
     let refused = bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut window, 1000).unwrap_err();
-    assert_eq!(refused.step(), 1);
+    assert_eq!(refused.step_index(), 1);
 
     // The gate starts taking writes. The walk did not gate clock 15 on its way out, and the
     // second walk finds it running and writes it again, which changes nothing.
@@ -415,7 +421,7 @@ fn a_second_walk_after_the_fault_is_fixed_takes_the_same_steps_and_finishes() {
     let mut window = Window::held(&SYSTEM_TOP_GROUP);
     window.release_after_reads = None;
     let refused = bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut window, 5).unwrap_err();
-    assert_eq!(refused.step(), 2);
+    assert_eq!(refused.step_index(), 2);
     window.release_after_reads = Some(1);
     let done = bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut window, 5).unwrap();
     assert_eq!(done.steps_taken(), 3);
@@ -433,8 +439,8 @@ fn a_parent_too_wide_stops_the_walk_after_its_read_and_before_any_write() {
     ]);
     let mut window = Window::held(&ALWAYS_ON);
     let refused = bring_up(&ALWAYS_ON, PLAN, &mut window, 10).unwrap_err();
-    assert_eq!(refused.step(), 1);
-    assert_eq!(refused.cause(), &Error::ParentTooWide { parent: 64 });
+    assert_eq!(refused.step_index(), 1);
+    assert_eq!(refused.error(), &Error::ParentTooWide { parent: 64 });
     assert_eq!(window.writes(), [(0x08, CLOCK_ENABLE)]);
     assert_eq!(window.log.last(), Some(&Read(0x14)));
 }
@@ -476,12 +482,12 @@ fn a_parent_already_selected_is_reported_up_and_a_switched_one_is_not() {
 fn an_identifier_outside_its_domain_stops_the_walk_before_any_access_for_it() {
     let past_clock = [
         Step::EnableClock(ClockId::new(15)),
-        Step::EnableClock(ClockId::new(SYSTEM_TOP_GROUP.clocks())),
+        Step::EnableClock(ClockId::new(SYSTEM_TOP_GROUP.clock_count())),
     ];
     let mut window = Window::held(&SYSTEM_TOP_GROUP);
     let refused = bring_up(&SYSTEM_TOP_GROUP, Plan::new(&past_clock), &mut window, 1).unwrap_err();
-    assert_eq!(refused.step(), 1);
-    assert_eq!(refused.cause(), &Error::ClockOutsideDomain { clock: 29 });
+    assert_eq!(refused.step_index(), 1);
+    assert_eq!(refused.error(), &Error::ClockOutsideDomain { clock: 29 });
     assert_eq!(window.log.len(), 3);
 
     let past_parent = [Step::SelectParent {
@@ -490,15 +496,15 @@ fn an_identifier_outside_its_domain_stops_the_walk_before_any_access_for_it() {
     }];
     let mut window = Window::held(&ALWAYS_ON);
     let refused = bring_up(&ALWAYS_ON, Plan::new(&past_parent), &mut window, 1).unwrap_err();
-    assert_eq!(refused.step(), 0);
-    assert_eq!(refused.cause(), &Error::ClockOutsideDomain { clock: 14 });
+    assert_eq!(refused.step_index(), 0);
+    assert_eq!(refused.error(), &Error::ClockOutsideDomain { clock: 14 });
     assert!(window.log.is_empty());
 
     let past_reset = [Step::DeassertReset(ResetId::new(126))];
     let mut window = Window::held(&SYSTEM);
     let refused = bring_up(&SYSTEM, Plan::new(&past_reset), &mut window, 1).unwrap_err();
-    assert_eq!(refused.step(), 0);
-    assert_eq!(refused.cause(), &Error::ResetOutsideDomain { reset: 126 });
+    assert_eq!(refused.step_index(), 0);
+    assert_eq!(refused.error(), &Error::ResetOutsideDomain { reset: 126 });
     assert!(window.log.is_empty());
 }
 
@@ -552,28 +558,28 @@ fn gmac0s_step_index_counts_across_both_domains() {
     let mut windows = Windows::held();
     windows.always_on.release_after_reads = None;
     let refused = bring_up_gmac0(&GMAC0_BRING_UP, &mut windows, 3).unwrap_err();
-    assert_eq!(refused.step(), 6);
-    assert!(matches!(refused.cause(), Error::ResetNotReleased { .. }));
+    assert_eq!(refused.step_index(), 6);
+    assert!(matches!(refused.error(), Error::ResetNotReleased { .. }));
 
     let mut windows = Windows::held();
     windows.always_on.release_after_reads = None;
-    let plan = GMAC0_BRING_UP
-        .with_transmit_parent(GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX);
+    let plan =
+        GMAC0_BRING_UP.with_transmit_parent(TransmitParent::ReducedMediaIndependentInterfaceRtx);
     let refused = bring_up_gmac0(&plan, &mut windows, 3).unwrap_err();
-    assert_eq!(refused.step(), 7);
+    assert_eq!(refused.step_index(), 7);
 
     let mut windows = Windows::held();
     windows.system.dropped_offsets.push(0x1b4);
     let refused = bring_up_gmac0(&GMAC0_BRING_UP, &mut windows, 3).unwrap_err();
-    assert_eq!(refused.step(), 2);
-    assert_eq!(refused.cause(), &Error::ClockNotEnabled { clock_word: 0 });
+    assert_eq!(refused.step_index(), 2);
+    assert_eq!(refused.error(), &Error::ClockNotEnabled { clock_word: 0 });
     assert!(windows.always_on.log.is_empty());
 
     let mut windows = Windows::held();
     windows.always_on.set(0x3c, 1);
     windows.always_on.release_after_reads = None;
     let refused = bring_up_gmac0(&GMAC0_BRING_UP, &mut windows, 3).unwrap_err();
-    assert_eq!(refused.step(), 7);
+    assert_eq!(refused.step_index(), 7);
 }
 
 #[test]
@@ -701,8 +707,8 @@ fn a_specifier_of_another_provider_stops_the_node_walk_at_its_index() {
         10,
     )
     .unwrap_err();
-    assert_eq!(refused.step(), 1);
-    assert_eq!(refused.cause(), &Error::SpecifierNotAStep { phandle: 9 });
+    assert_eq!(refused.step_index(), 1);
+    assert_eq!(refused.error(), &Error::SpecifierNotAStep { phandle: 9 });
     assert_eq!(windows.system.writes(), [(0x23c, CLOCK_ENABLE)]);
 
     // A JH7110 number with no register word, the vendor tree's virtual clock 298, is refused the same way.
@@ -713,8 +719,8 @@ fn a_specifier_of_another_provider_stops_the_node_walk_at_its_index() {
         10,
     )
     .unwrap_err();
-    assert_eq!(refused.step(), 0);
-    assert_eq!(refused.cause(), &Error::SpecifierNotAStep { phandle: 4 });
+    assert_eq!(refused.step_index(), 0);
+    assert_eq!(refused.error(), &Error::SpecifierNotAStep { phandle: 4 });
 }
 
 #[test]
@@ -726,9 +732,9 @@ fn a_failed_lookup_or_a_cut_property_stops_the_node_walk_at_its_index() {
         10,
     )
     .unwrap_err();
-    assert_eq!(refused.step(), 1);
+    assert_eq!(refused.step_index(), 1);
     assert_eq!(
-        refused.cause(),
+        refused.error(),
         &Error::Lookup {
             source: "phandle 13 is not in the tree"
         }
@@ -744,9 +750,9 @@ fn a_failed_lookup_or_a_cut_property_stops_the_node_walk_at_its_index() {
         10,
     )
     .unwrap_err();
-    assert_eq!(refused.step(), 1);
+    assert_eq!(refused.step_index(), 1);
     assert!(matches!(
-        refused.cause(),
+        refused.error(),
         Error::PartialSpecifier {
             property: "resets",
             length_bytes: 6,
@@ -782,8 +788,8 @@ fn a_node_walk_names_a_clock_without_a_gate_as_not_enabled() {
         10,
     )
     .unwrap_err();
-    assert_eq!(refused.step(), 0);
-    assert_eq!(refused.cause(), &Error::ClockNotEnabled { clock_word: 0 });
+    assert_eq!(refused.step_index(), 0);
+    assert_eq!(refused.error(), &Error::ClockNotEnabled { clock_word: 0 });
 }
 
 #[test]
@@ -827,6 +833,6 @@ fn each_walk_cause_says_what_held_and_a_walk_error_names_its_step_and_source() {
     );
     assert_eq!(
         refused.source().map(ToString::to_string),
-        Some(refused.cause().to_string())
+        Some(refused.error().to_string())
     );
 }

@@ -3,7 +3,7 @@ Falsifies `jh7110_clock_and_reset::verification::a_reset_takes_at_most_the_bound
 The defect: the wait reads the status word once more than the bound allows, so a bound of zero
 still reads and a caller's count is never the most reads the walk makes.
 
-Expected to fail: `assert!(status_reads <= polls)`.
+Expected to fail: `assert!(status_reads <= maximum_polls)`.
 
 diff --git a/src/walk.rs b/src/walk.rs
 --- a/src/walk.rs
@@ -12,8 +12,8 @@ diff --git a/src/walk.rs b/src/walk.rs
              let found = is_deasserted(status_word, bit.mask);
              let assert_word = registers.read(bit.assert_offset);
              registers.write(bit.assert_offset, assert_word & !bit.mask);
--            for _ in 0..polls {
-+            for _ in 0..=polls {
+-            for _ in 0..maximum_polls {
++            for _ in 0..=maximum_polls {
                  status_word = registers.read(bit.status_offset);
                  if is_deasserted(status_word, bit.mask) {
                      return Ok(found);
