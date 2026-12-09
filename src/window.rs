@@ -4,7 +4,7 @@ use crate::*;
 
 /// **Where the domain `D`'s registers are**, as [`RegisterWindow::locate`] read from a tree or as
 /// [`RegisterWindow::fallback`] gives it. Only a window of `D` makes one, and nothing changes it
-/// after, so [`Domain::clock_physical_address`] and [`Domain::reset_bit_physical_address`] add an
+/// after, so [`Domain::clock_physical_address`] and [`Domain::reset_bit_physical_addresses`] add an
 /// offset to a base of the same domain.
 ///
 /// # Examples
@@ -250,7 +250,7 @@ impl<D> RegisterWindow<D> {
     ///
     /// - [`Error::SpellingOfAnotherWindow`] when `spelling` is not one of
     ///   [`RegisterWindow::spellings`], so another domain's spelling cannot make a location of `D`.
-    /// - [`Error::NoRegisterEntries`] when the node has no `reg` entry.
+    /// - [`Error::RegisterEntriesAbsent`] when the node has no `reg` entry.
     /// - [`Error::RegisterNamesAbsent`] when a multi-window spelling's node has no `reg-names`.
     /// - [`Error::RegisterNameNotFound`] when its `reg-names` lacks the entry.
     /// - [`Error::RegisterNamePastEntries`] when its `reg-names` names one past the end of `reg`.
@@ -283,7 +283,7 @@ impl<D> RegisterWindow<D> {
             return Err(Error::SpellingOfAnotherWindow);
         }
         if regions.is_empty() {
-            return Err(Error::NoRegisterEntries);
+            return Err(Error::RegisterEntriesAbsent);
         }
         let index = match spelling.window {
             None => 0,

@@ -15,8 +15,8 @@ diff --git a/src/lib.rs b/src/lib.rs
              }
 -            _ => {
 -                return Err(Error::TransmitParentNotAnInput {
--                    phandle: parent.phandle,
--                    id: parent.id,
+-                    pointer_handle: parent.pointer_handle,
+-                    clock: parent.id,
 -                });
 -            }
 +            _ => TransmitParent::GigabitTransmit,

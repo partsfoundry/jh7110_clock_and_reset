@@ -93,8 +93,9 @@ pub enum DeviceSpecifier<'a> {
     /// numbers in the same list). The caller sees it and
     /// decides what it costs.
     Other {
-        /// The provider's phandle.
-        phandle: u32,
+        /// The provider's pointer handle, the device tree `phandle`.
+        #[doc(alias = "phandle")]
+        pointer_handle: u32,
         /// The specifier's cells after the phandle, as many as the provider's `#clock-cells` or
         /// `#reset-cells` says, read in place from the property.
         cells: &'a [u8],
@@ -365,20 +366,28 @@ where
             property,
             length_bytes,
         };
-        let Some((phandle, rest)) = list.split_first_chunk::<4>() else {
+        let Some((pointer_handle, rest)) = list.split_first_chunk::<4>() else {
             return Err(partial);
         };
-        let phandle = u32::from_be_bytes(*phandle);
+        let pointer_handle = u32::from_be_bytes(*pointer_handle);
         let provider = &mut self.provider;
         let mut lookup =
-            |name: &[u8]| provider(phandle, name).map_err(|source| Error::Lookup { source });
+            |name: &[u8]| provider(pointer_handle, name).map_err(|source| Error::Lookup { source });
         let cell_count = match lookup(cells_name)? {
             Some(&[a, b, c, d]) => u32::from_be_bytes([a, b, c, d]),
-            _ => return Err(Error::ProviderCellsUnreadable { property, phandle }),
+            _ => {
+                return Err(Error::ProviderCellsUnreadable {
+                    property,
+                    pointer_handle,
+                });
+            }
         };
         let numbering = lookup(b"compatible")?.and_then(|c| numbering(c, is_clock));
         if numbering.is_some() && cell_count != 1 {
-            return Err(Error::ProviderNotOneCell { property, phandle });
+            return Err(Error::ProviderNotOneCell {
+                property,
+                pointer_handle,
+            });
         }
         let Some(cells_length) = usize::try_from(cell_count)
             .ok()
@@ -393,7 +402,10 @@ where
         } else {
             self.resets = after;
         }
-        let other = DeviceSpecifier::Other { phandle, cells };
+        let other = DeviceSpecifier::Other {
+            pointer_handle,
+            cells,
+        };
         let (Some(numbering), &[a, b, c, d]) = (numbering, cells) else {
             return Ok(other);
         };

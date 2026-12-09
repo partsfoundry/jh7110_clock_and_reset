@@ -9,12 +9,12 @@ Expected to fail: the harness's `assert_eq!` that the walk is refused as
 diff --git a/src/specifiers.rs b/src/specifiers.rs
 --- a/src/specifiers.rs
 +++ b/src/specifiers.rs
-@@ -288,7 +288,7 @@ where
-             _ => return Err(Error::ProviderCellsUnreadable { property, phandle }),
+@@ -383,7 +383,7 @@ where
+             }
          };
          let numbering = lookup(b"compatible")?.and_then(|c| numbering(c, is_clock));
 -        if numbering.is_some() && cell_count != 1 {
 +        if numbering.is_some() && cell_count == 0 {
-             return Err(Error::ProviderNotOneCell { property, phandle });
-         }
-         let Some(cells_length) = usize::try_from(cell_count)
+             return Err(Error::ProviderNotOneCell {
+                 property,
+                 pointer_handle,

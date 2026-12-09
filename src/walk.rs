@@ -137,7 +137,7 @@ impl BringUp {
 /// let refused = bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut Stuck([0; 64]), 1000)
 ///     .expect_err("the status word never sets bit 3");
 /// assert_eq!(refused.step_index(), 2);
-/// assert!(matches!(refused.error(), Error::ResetNotReleased { status_word: 0, .. }));
+/// assert!(matches!(refused.error(), Error::ResetNotDeasserted { status_word: 0, .. }));
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BringUpError<E = Infallible> {
@@ -188,7 +188,7 @@ fn take_step<D, R, E>(
     domain: &Domain<D>,
     step: Step<D>,
     registers: &mut R,
-    maximum_polls: u32,
+    maximum_status_reads: u32,
 ) -> Result<bool, Error<E>>
 where
     R: RegisterAccess<D> + ?Sized,
@@ -233,13 +233,13 @@ where
             let found = is_deasserted(status_word, bit.mask);
             let assert_word = registers.read(bit.assert_offset);
             registers.write(bit.assert_offset, assert_word & !bit.mask);
-            for _ in 0..maximum_polls {
+            for _ in 0..maximum_status_reads {
                 status_word = registers.read(bit.status_offset);
                 if is_deasserted(status_word, bit.mask) {
                     return Ok(found);
                 }
             }
-            Err(Error::ResetNotReleased { status_word })
+            Err(Error::ResetNotDeasserted { status_word })
         }
     }
 }
@@ -289,8 +289,8 @@ impl Progress {
 ///   back. A word that reads back with bit 31 clear, as a word with no gate does, stops the walk.
 /// - [`Step::SelectParent`] reads the clock's word and writes it with the parent field replaced.
 /// - [`Step::DeassertReset`] reads the status word, clears the line's bit in the assert word by a
-///   read and a write, then reads the status word at most `maximum_polls` times until the line reads
-///   released ([`is_deasserted`]). With a `maximum_polls` of zero it reads no status after its write and
+///   read and a write, then reads the status word at most `maximum_status_reads` times until the line reads
+///   released ([`is_deasserted`]). With a `maximum_status_reads` of zero it reads no status after its write and
 ///   reports the line not released.
 ///
 /// The bound is a count of reads, as NetBSD's `JH7110_RESET_RETRIES` is (1000 reads,
@@ -309,8 +309,8 @@ impl Progress {
 ///   `domain`'s counts, before any access for that step;
 /// - [`Error::ParentTooWide`] for a parent past the six-bit field, after the read and before the
 ///   write;
-/// - [`Error::ClockNotEnabled`] with the word read back, or [`Error::ResetNotReleased`] with the
-///   last status word read (with a `maximum_polls` of zero, the one read before the write).
+/// - [`Error::ClockNotEnabled`] with the word read back, or [`Error::ResetNotDeasserted`] with the
+///   last status word read (with a `maximum_status_reads` of zero, the one read before the write).
 ///
 /// # Examples
 ///
@@ -321,14 +321,14 @@ pub fn bring_up<D, R>(
     domain: &Domain<D>,
     plan: Plan<'_, D>,
     registers: &mut R,
-    maximum_polls: u32,
+    maximum_status_reads: u32,
 ) -> Result<BringUp, BringUpError>
 where
     R: RegisterAccess<D> + ?Sized,
 {
     let mut progress = Progress::new();
     for &step in plan.steps() {
-        progress.record(take_step(domain, step, registers, maximum_polls))?;
+        progress.record(take_step(domain, step, registers, maximum_status_reads))?;
     }
     Ok(progress.finish())
 }
@@ -346,7 +346,7 @@ where
 pub fn bring_up_gmac0<R>(
     plan: &Gmac0BringUp,
     registers: &mut R,
-    maximum_polls: u32,
+    maximum_status_reads: u32,
 ) -> Result<BringUp, BringUpError>
 where
     R: RegisterAccess<System> + RegisterAccess<AlwaysOn> + ?Sized,
@@ -354,8 +354,10 @@ where
     let mut progress = Progress::new();
     for step in plan.steps() {
         let taken = match step {
-            Gmac0Step::System(step) => take_step(&SYSTEM, step, registers, maximum_polls),
-            Gmac0Step::AlwaysOn(step) => take_step(&ALWAYS_ON, step, registers, maximum_polls),
+            Gmac0Step::System(step) => take_step(&SYSTEM, step, registers, maximum_status_reads),
+            Gmac0Step::AlwaysOn(step) => {
+                take_step(&ALWAYS_ON, step, registers, maximum_status_reads)
+            }
         };
         progress.record(taken)?;
     }
@@ -403,7 +405,7 @@ where
 pub fn bring_up_specifiers<'a, 't, E, P, R>(
     specifiers: DeviceSpecifiers<'a, P>,
     registers: &mut R,
-    maximum_polls: u32,
+    maximum_status_reads: u32,
 ) -> Result<BringUp, BringUpError<E>>
 where
     P: FnMut(u32, &[u8]) -> Result<Option<&'t [u8]>, E>,
@@ -413,14 +415,18 @@ where
     for specifier in specifiers {
         let taken = match specifier {
             Err(cause) => Err(cause),
-            Ok(DeviceSpecifier::System(step)) => take_step(&SYSTEM, step, registers, maximum_polls),
+            Ok(DeviceSpecifier::System(step)) => {
+                take_step(&SYSTEM, step, registers, maximum_status_reads)
+            }
             Ok(DeviceSpecifier::SystemTopGroup(step)) => {
-                take_step(&SYSTEM_TOP_GROUP, step, registers, maximum_polls)
+                take_step(&SYSTEM_TOP_GROUP, step, registers, maximum_status_reads)
             }
             Ok(DeviceSpecifier::AlwaysOn(step)) => {
-                take_step(&ALWAYS_ON, step, registers, maximum_polls)
+                take_step(&ALWAYS_ON, step, registers, maximum_status_reads)
             }
-            Ok(DeviceSpecifier::Other { phandle, .. }) => Err(Error::SpecifierNotAStep { phandle }),
+            Ok(DeviceSpecifier::Other { pointer_handle, .. }) => {
+                Err(Error::SpecifierNotAStep { pointer_handle })
+            }
         };
         progress.record(taken)?;
     }
