@@ -14,6 +14,6 @@ diff --git a/src/walk.rs b/src/walk.rs
              let assert_word = registers.read(bit.assert_offset);
 -            registers.write(bit.assert_offset, assert_word & !bit.mask);
 +            registers.write(bit.assert_offset, !bit.mask);
-             for _ in 0..maximum_polls {
+             for _ in 0..maximum_status_reads {
                  status_word = registers.read(bit.status_offset);
                  if is_deasserted(status_word, bit.mask) {

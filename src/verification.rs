@@ -94,10 +94,10 @@ fn system_provider(_phandle: u32, name: &[u8]) -> Result<Option<&'static [u8]>, 
 /// The phandle lookup for an assigned-clocks list: an even phandle is `aoncrg` and an odd one
 /// `syscrg`, both with one cell. The other answers (another provider, a different cell count, an
 /// error) are covered by the host tests, not proved.
-fn split_provider(phandle: u32, name: &[u8]) -> Result<Option<&'static [u8]>, ()> {
+fn split_provider(pointer_handle: u32, name: &[u8]) -> Result<Option<&'static [u8]>, ()> {
     if name != b"compatible" {
         Ok(Some(&[0, 0, 0, 1]))
-    } else if phandle.is_multiple_of(2) {
+    } else if pointer_handle.is_multiple_of(2) {
         Ok(Some(COMPATIBLE_ALWAYS_ON_CLOCK_AND_RESET_GENERATOR))
     } else {
         Ok(Some(COMPATIBLE_SYSTEM_CLOCK_AND_RESET_GENERATOR))
@@ -312,8 +312,8 @@ fn transmit_parent_is_an_input(
     parent_phandle: u32,
     parent_id: u32,
 ) {
-    let specifier = |phandle: u32, id: u32| {
-        let ([p0, p1, p2, p3], [i0, i1, i2, i3]) = (phandle.to_be_bytes(), id.to_be_bytes());
+    let specifier = |pointer_handle: u32, id: u32| {
+        let ([p0, p1, p2, p3], [i0, i1, i2, i3]) = (pointer_handle.to_be_bytes(), id.to_be_bytes());
         [p0, p1, p2, p3, i0, i1, i2, i3]
     };
     let clocks = specifier(clock_phandle, clock_id);
@@ -495,19 +495,25 @@ fn a_provider_without_one_cell_is_refused() {
     let properties = DeviceProperties::new().with_clocks(&specifier[..]);
     let result = first_error_of_three(DeviceSpecifiers::new(properties, provider));
     let [p0, p1, p2, p3, ..] = specifier;
-    let phandle = u32::from_be_bytes([p0, p1, p2, p3]);
+    let pointer_handle = u32::from_be_bytes([p0, p1, p2, p3]);
     let property = "clocks";
     if !has_cells {
         assert_eq!(
             result,
-            Some(Error::ProviderCellsUnreadable { property, phandle })
+            Some(Error::ProviderCellsUnreadable {
+                property,
+                pointer_handle
+            })
         );
     } else if cells == [0, 0, 0, 1] {
         assert_eq!(result, None);
     } else {
         assert_eq!(
             result,
-            Some(Error::ProviderNotOneCell { property, phandle })
+            Some(Error::ProviderNotOneCell {
+                property,
+                pointer_handle
+            })
         );
     }
 }
@@ -556,7 +562,7 @@ fn a_clock_physical_address_is_one_whole_word_of_the_window() {
     check_clock_physical_address(&SYSTEM);
 }
 
-fn check_reset_bit_physical_address<D>(domain: &Domain<D>) {
+fn check_reset_bit_physical_addresses<D>(domain: &Domain<D>) {
     let location = any_location::<D>();
     let reset = ResetId::new(kani::any());
     let expected = match domain.reset_bit(reset) {
@@ -565,7 +571,7 @@ fn check_reset_bit_physical_address<D>(domain: &Domain<D>) {
             word_physical_address_without_wrapping(&location, bit.status_offset),
         ) {
             (Some(assert_physical_address), Some(status_physical_address)) => {
-                Some(ResetBitPhysicalAddress {
+                Some(ResetBitPhysicalAddresses {
                     assert_physical_address,
                     status_physical_address,
                     mask: bit.mask,
@@ -576,21 +582,21 @@ fn check_reset_bit_physical_address<D>(domain: &Domain<D>) {
         None => None,
     };
     assert_eq!(
-        domain.reset_bit_physical_address(&location, reset),
+        domain.reset_bit_physical_addresses(&location, reset),
         expected
     );
 }
 
-/// Falsification: replayable `falsifications/verification.a_reset_bit_physical_address_is_two_whole_words_of_the_window.patch`
+/// Falsification: replayable `falsifications/verification.a_reset_bit_physical_addresses_is_two_whole_words_of_the_window.patch`
 /// **A reset's addresses are two whole words of the window**: for every domain, location and
-/// index, `reset_bit_physical_address` answers the assert and status words' addresses with the line's mask,
+/// index, `reset_bit_physical_addresses` answers the assert and status words' addresses with the line's mask,
 /// exactly when the domain has the reset and both words are inside the window, addressable and
 /// aligned.
 #[kani::proof]
-fn a_reset_bit_physical_address_is_two_whole_words_of_the_window() {
-    check_reset_bit_physical_address(&SYSTEM_TOP_GROUP);
-    check_reset_bit_physical_address(&ALWAYS_ON);
-    check_reset_bit_physical_address(&SYSTEM);
+fn a_reset_bit_physical_addresses_is_two_whole_words_of_the_window() {
+    check_reset_bit_physical_addresses(&SYSTEM_TOP_GROUP);
+    check_reset_bit_physical_addresses(&ALWAYS_ON);
+    check_reset_bit_physical_addresses(&SYSTEM);
 }
 
 /// Falsification: replayable `falsifications/verification.is_deasserted_reads_the_bit_the_mask_names.patch`
@@ -720,14 +726,14 @@ fn any_step() -> Step<SystemTopGroup> {
 fn a_walk_writes_every_clock_before_its_first_reset_write() {
     let steps = [any_step(), any_step(), any_step()];
     kani::assume(ungates_before_releasing(&steps, &SYSTEM_TOP_GROUP));
-    let maximum_polls: u32 = kani::any();
-    kani::assume(maximum_polls <= 2);
+    let maximum_status_reads: u32 = kani::any();
+    kani::assume(maximum_status_reads <= 2);
     let mut window = AnyWindow::new();
     let _ = bring_up(
         &SYSTEM_TOP_GROUP,
         Plan::new(&steps),
         &mut window,
-        maximum_polls,
+        maximum_status_reads,
     );
     let mut reset_written = false;
     for access in window.accesses() {
@@ -841,15 +847,15 @@ impl RegisterAccess<AlwaysOn> for AnyWindows {
 #[kani::unwind(26)]
 fn a_reset_takes_at_most_the_bounds_count_of_status_reads() {
     let reset = ResetId::<SystemTopGroup>::new(kani::any());
-    let maximum_polls: u32 = kani::any();
-    kani::assume(maximum_polls <= 4);
+    let maximum_status_reads: u32 = kani::any();
+    kani::assume(maximum_status_reads <= 4);
     let steps = [Step::DeassertReset(reset)];
     let mut window = AnyWindow::new();
     let walked = bring_up(
         &SYSTEM_TOP_GROUP,
         Plan::new(&steps),
         &mut window,
-        maximum_polls,
+        maximum_status_reads,
     );
     let Some(bit) = SYSTEM_TOP_GROUP.reset_bit(reset) else {
         assert_eq!(window.accesses_made, 0);
@@ -871,12 +877,12 @@ fn a_reset_takes_at_most_the_bounds_count_of_status_reads() {
         }
     }
     assert!(written);
-    assert!(status_reads <= maximum_polls);
+    assert!(status_reads <= maximum_status_reads);
     match walked {
         Ok(_) => assert!(last_status.is_some_and(|word| is_deasserted(word, bit.mask))),
-        Err(_) => assert_eq!(status_reads, maximum_polls),
+        Err(_) => assert_eq!(status_reads, maximum_status_reads),
     }
-    if maximum_polls == 0 {
+    if maximum_status_reads == 0 {
         assert!(walked.is_err());
     }
 }
@@ -890,14 +896,14 @@ fn a_reset_takes_at_most_the_bounds_count_of_status_reads() {
 #[kani::unwind(26)]
 fn after_a_refusal_the_walk_makes_no_further_write() {
     let steps = [any_step(), any_step(), any_step()];
-    let maximum_polls: u32 = kani::any();
-    kani::assume(maximum_polls <= 2);
+    let maximum_status_reads: u32 = kani::any();
+    kani::assume(maximum_status_reads <= 2);
     let mut window = AnyWindow::new();
     match bring_up(
         &SYSTEM_TOP_GROUP,
         Plan::new(&steps),
         &mut window,
-        maximum_polls,
+        maximum_status_reads,
     ) {
         Ok(done) => {
             assert_eq!(done.steps_taken(), 3);
@@ -906,12 +912,12 @@ fn after_a_refusal_the_walk_makes_no_further_write() {
         Err(refused) => {
             assert!(refused.step_index() < 3);
             let wrote = match refused.error() {
-                Error::ClockNotEnabled { .. } | Error::ResetNotReleased { .. } => 1,
+                Error::ClockNotEnabled { .. } | Error::ResetNotDeasserted { .. } => 1,
                 _ => 0,
             };
             assert_eq!(window.writes(), refused.step_index() + wrote);
             let last = window.accesses().last().copied().flatten();
-            if wrote == 1 && maximum_polls > 0 {
+            if wrote == 1 && maximum_status_reads > 0 {
                 assert!(matches!(last, Some(Logged::Read { .. })));
             }
         }

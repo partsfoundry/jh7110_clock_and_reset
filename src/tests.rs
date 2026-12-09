@@ -625,7 +625,7 @@ fn the_card_clock_of_a_visionfive_2_comes_to_the_trees_rate_from_below() {
 fn specifiers(pairs: &[(u32, u32)]) -> Vec<u8> {
     pairs
         .iter()
-        .flat_map(|&(phandle, id)| [phandle.to_be_bytes(), id.to_be_bytes()])
+        .flat_map(|&(pointer_handle, id)| [pointer_handle.to_be_bytes(), id.to_be_bytes()])
         .flatten()
         .collect()
 }
@@ -636,10 +636,10 @@ fn specifiers(pairs: &[(u32, u32)]) -> Vec<u8> {
 /// provider naming no `compatible`, 7 the upstream tree's `stgcrg`, and 8 a `syscrg` that
 /// declares two cells.
 #[allow(clippy::unnecessary_wraps)]
-fn provider(phandle: u32, name: &[u8]) -> Result<Option<&'static [u8]>, ()> {
+fn provider(pointer_handle: u32, name: &[u8]) -> Result<Option<&'static [u8]>, ()> {
     const ONE: &[u8] = &[0, 0, 0, 1];
     const TWO: &[u8] = &[0, 0, 0, 2];
-    Ok(match (phandle, name) {
+    Ok(match (pointer_handle, name) {
         (1 | 4 | 6 | 7, b"#clock-cells") | (1 | 4 | 7, b"#reset-cells") => Some(ONE),
         (2, b"#clock-cells") | (3, b"#reset-cells") => Some(ONE),
         (5 | 8, b"#clock-cells" | b"#reset-cells") => Some(TWO),
@@ -688,7 +688,7 @@ fn a_vendor_shaped_node_surfaces_the_virtual_clock_and_keeps_its_one_gate_and_on
         walk(&clocks, &resets, provider),
         [
             Ok(DeviceSpecifier::Other {
-                phandle: 2,
+                pointer_handle: 2,
                 cells: &298_u32.to_be_bytes(),
             }),
             sys(POWER_MANAGEMENT_CHIP_BUS_BRING_UP.steps()[0]),
@@ -738,8 +738,18 @@ fn the_vendor_numbering_splits_into_the_three_domains_at_their_group_starts() {
         (3, 167),
         (3, 168),
     ]);
-    let other = |cells: &'static [u8]| Ok(DeviceSpecifier::Other { phandle: 2, cells });
-    let other_reset = |cells: &'static [u8]| Ok(DeviceSpecifier::Other { phandle: 3, cells });
+    let other = |cells: &'static [u8]| {
+        Ok(DeviceSpecifier::Other {
+            pointer_handle: 2,
+            cells,
+        })
+    };
+    let other_reset = |cells: &'static [u8]| {
+        Ok(DeviceSpecifier::Other {
+            pointer_handle: 3,
+            cells,
+        })
+    };
     let stg_clock = |i| {
         Ok(DeviceSpecifier::SystemTopGroup(Step::EnableClock(
             ClockId::new(i),
@@ -796,23 +806,23 @@ fn foreign_specifiers_are_surfaced_with_their_cells_and_not_dropped() {
         walk(&clocks, &resets, provider),
         [
             Ok(DeviceSpecifier::Other {
-                phandle: 5,
+                pointer_handle: 5,
                 cells: &[0, 0, 0, 7, 0, 0, 0, 9],
             }),
             Ok(DeviceSpecifier::Other {
-                phandle: 6,
+                pointer_handle: 6,
                 cells: &[0, 0, 0, 3],
             }),
             Ok(DeviceSpecifier::AlwaysOn(Step::EnableClock(
                 ALWAYS_ON_CLOCK_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE
             ))),
             Ok(DeviceSpecifier::Other {
-                phandle: 1,
+                pointer_handle: 1,
                 cells: &[0, 0, 0, 190],
             }),
             sys(Step::EnableClock(SYSCLK_I2C5_APB)),
             Ok(DeviceSpecifier::Other {
-                phandle: 1,
+                pointer_handle: 1,
                 cells: &[0, 0, 0, 126],
             }),
             Ok(DeviceSpecifier::AlwaysOn(Step::DeassertReset(
@@ -868,11 +878,11 @@ fn the_upstream_gmac0_node_yields_what_it_names_and_not_the_plan() {
 
 #[test]
 fn a_foreign_provider_of_zero_cells_is_surfaced_with_no_cells() {
-    let zero_cells = |phandle: u32, name: &[u8]| -> Result<Option<&'static [u8]>, ()> {
-        match (phandle, name) {
+    let zero_cells = |pointer_handle: u32, name: &[u8]| -> Result<Option<&'static [u8]>, ()> {
+        match (pointer_handle, name) {
             (9, b"#clock-cells") => Ok(Some(&[0, 0, 0, 0])),
             (9, _) => Ok(None),
-            _ => provider(phandle, name),
+            _ => provider(pointer_handle, name),
         }
     };
     let mut clocks = 9_u32.to_be_bytes().to_vec();
@@ -881,7 +891,7 @@ fn a_foreign_provider_of_zero_cells_is_surfaced_with_no_cells() {
         walk(&clocks, &[], zero_cells),
         [
             Ok(DeviceSpecifier::Other {
-                phandle: 9,
+                pointer_handle: 9,
                 cells: &[],
             }),
             sys(Step::EnableClock(SYSCLK_I2C5_APB)),
@@ -903,7 +913,7 @@ fn a_cell_count_that_is_not_one_word_is_unreadable() {
             walk(&clocks, &[], short),
             [Err(Error::ProviderCellsUnreadable {
                 property: "clocks",
-                phandle: 9,
+                pointer_handle: 9,
             })],
             "{answer:?}"
         );
@@ -1021,7 +1031,7 @@ fn validate_refuses_a_malformed_fifth_specifier_before_any_step_is_acted_on() {
         refused,
         Err(Error::ProviderNotOneCell {
             property: "clocks",
-            phandle: 8,
+            pointer_handle: 8,
         })
     );
     assert_eq!(acted, 0, "nothing was acted on");
@@ -1050,9 +1060,9 @@ fn a_partial_specifier_is_refused_and_ends_the_walk() {
         ]
     );
     let mut lookups = 0;
-    let counting = |phandle: u32, name: &[u8]| {
+    let counting = |pointer_handle: u32, name: &[u8]| {
         lookups += 1;
-        provider(phandle, name)
+        provider(pointer_handle, name)
     };
     assert_eq!(
         walk(&short[..4], &[], counting),
@@ -1083,7 +1093,7 @@ fn a_provider_without_a_readable_cell_count_or_with_two_cells_is_refused() {
             vec![(1, 81), (2, 81)],
             Error::ProviderCellsUnreadable {
                 property: "resets",
-                phandle: 2,
+                pointer_handle: 2,
             },
         ),
         (
@@ -1091,7 +1101,7 @@ fn a_provider_without_a_readable_cell_count_or_with_two_cells_is_refused() {
             vec![(6, 81)],
             Error::ProviderCellsUnreadable {
                 property: "resets",
-                phandle: 6,
+                pointer_handle: 6,
             },
         ),
         (
@@ -1099,7 +1109,7 @@ fn a_provider_without_a_readable_cell_count_or_with_two_cells_is_refused() {
             vec![],
             Error::ProviderCellsUnreadable {
                 property: "clocks",
-                phandle: 0x99,
+                pointer_handle: 0x99,
             },
         ),
         (
@@ -1107,7 +1117,7 @@ fn a_provider_without_a_readable_cell_count_or_with_two_cells_is_refused() {
             vec![],
             Error::ProviderNotOneCell {
                 property: "clocks",
-                phandle: 8,
+                pointer_handle: 8,
             },
         ),
     ] {
@@ -1176,7 +1186,7 @@ fn a_single_window_node_answers_with_its_one_register_property() {
     );
     assert_eq!(
         SYSTEM_TOP_GROUP_WINDOW.locate(&SYSTEM_TOP_GROUP_WINDOW.spellings()[0], &[], None),
-        Err(Error::NoRegisterEntries)
+        Err(Error::RegisterEntriesAbsent)
     );
 }
 
@@ -1270,7 +1280,7 @@ fn a_multi_window_node_refuses_rather_than_guesses() {
     // No `reg` at all is refused whatever `reg-names` says.
     assert_eq!(
         SYSTEM_TOP_GROUP_WINDOW.locate(vendor, &[], Some(b"stg\0")),
-        Err(Error::NoRegisterEntries)
+        Err(Error::RegisterEntriesAbsent)
     );
 }
 
@@ -1354,8 +1364,8 @@ fn a_physical_address_is_the_windows_base_plus_the_offset() {
         Some(0x1302_0014)
     );
     assert_eq!(
-        SYSTEM.reset_bit_physical_address(&location, ResetId::new(110)),
-        Some(ResetBitPhysicalAddress {
+        SYSTEM.reset_bit_physical_addresses(&location, ResetId::new(110)),
+        Some(ResetBitPhysicalAddresses {
             assert_physical_address: 0x1302_0304,
             status_physical_address: 0x1302_0314,
             mask: 1 << 14,
@@ -1366,7 +1376,7 @@ fn a_physical_address_is_the_windows_base_plus_the_offset() {
         None
     );
     assert_eq!(
-        SYSTEM.reset_bit_physical_address(&location, ResetId::new(126)),
+        SYSTEM.reset_bit_physical_addresses(&location, ResetId::new(126)),
         None
     );
 }
@@ -1396,7 +1406,7 @@ fn a_word_past_the_window_or_the_last_physical_address_is_refused() {
     }
     // The assert word ends at 0x78 and the status word at 0x7c.
     let physical_address =
-        |base, size| SYSTEM_TOP_GROUP.reset_bit_physical_address(&at(base, size), reset);
+        |base, size| SYSTEM_TOP_GROUP.reset_bit_physical_addresses(&at(base, size), reset);
     assert!(physical_address(0x1023_0000, 0x7c).is_some());
     assert_eq!(physical_address(0x1023_0000, 0x7b), None);
     assert_eq!(physical_address(0x1023_0000, 0x77), None);
@@ -1413,7 +1423,7 @@ fn a_domain_whose_words_overflow_is_refused() {
     assert_eq!(past.reset_bit(ResetId::new(32)), None);
     let location = at(0x1302_0000, u64::MAX);
     assert_eq!(
-        past.reset_bit_physical_address(&location, ResetId::new(32)),
+        past.reset_bit_physical_addresses(&location, ResetId::new(32)),
         None
     );
     let status_past: Domain<System> = Domain::new(0, u32::MAX - 3, 64, 0);
@@ -1563,13 +1573,13 @@ fn a_malformed_assignment_is_refused() {
     );
     // A provider the lookup does not know, the binding's "leave this one" phandle 0 and a
     // two-cell provider.
-    for phandle in [0x99, 0, 5] {
+    for pointer_handle in [0x99, 0, 5] {
         refused(
             &gmac0_transmit,
-            &specifiers(&[(phandle, 4)]),
+            &specifiers(&[(pointer_handle, 4)]),
             Error::ProviderNotOneCell {
                 property: "assigned-clock-parents",
-                phandle,
+                pointer_handle,
             },
         );
     }
@@ -1578,13 +1588,13 @@ fn a_malformed_assignment_is_refused() {
         &rmii,
         Error::ProviderNotOneCell {
             property: "assigned-clocks",
-            phandle: 5,
+            pointer_handle: 5,
         },
     );
     // A parent that is neither of the mux's inputs: a one-cell provider that is neither
     // generator (giving the system generator's gigabit clock id, which is no parent unless
     // syscrg answers it), the always-on generator's clock 3 and the system generator's clock 4.
-    for (phandle, id) in [
+    for (pointer_handle, id) in [
         (6, 4),
         (2, SYSCLK_GMAC0_GTXCLK.index()),
         (ALWAYS_ON_PHANDLE, 3),
@@ -1592,8 +1602,11 @@ fn a_malformed_assignment_is_refused() {
     ] {
         refused(
             &gmac0_transmit,
-            &specifiers(&[(phandle, id)]),
-            Error::TransmitParentNotAnInput { phandle, id },
+            &specifiers(&[(pointer_handle, id)]),
+            Error::TransmitParentNotAnInput {
+                pointer_handle,
+                clock: id,
+            },
         );
     }
     // gmac0_transmit assigned twice.
@@ -1642,20 +1655,23 @@ fn each_error_displays_in_lower_case_without_a_closing_period() {
         },
         Error::ProviderNotOneCell {
             property: "resets",
-            phandle: 5,
+            pointer_handle: 5,
         },
         Error::ProviderCellsUnreadable {
             property: "clocks",
-            phandle: 6,
+            pointer_handle: 6,
         },
         Error::MoreParentsThanClocks {
             clock_count: 1,
             parent_count: 2,
         },
         Error::TransmitClockAssignedTwice,
-        Error::TransmitParentNotAnInput { phandle: 4, id: 3 },
+        Error::TransmitParentNotAnInput {
+            pointer_handle: 4,
+            clock: 3,
+        },
         Error::SpellingOfAnotherWindow,
-        Error::NoRegisterEntries,
+        Error::RegisterEntriesAbsent,
         Error::RegisterNamesAbsent,
         Error::RegisterNameNotFound,
         Error::RegisterNamePastEntries {
@@ -1667,10 +1683,10 @@ fn each_error_displays_in_lower_case_without_a_closing_period() {
             divider: 0x0100_0000,
         },
         Error::ClockNotEnabled { clock_word: 2 },
-        Error::ResetNotReleased { status_word: 0x20 },
+        Error::ResetNotDeasserted { status_word: 0x20 },
         Error::ClockOutsideDomain { clock: 29 },
         Error::ResetOutsideDomain { reset: 23 },
-        Error::SpecifierNotAStep { phandle: 9 },
+        Error::SpecifierNotAStep { pointer_handle: 9 },
     ];
     let mut seen = std::collections::HashSet::new();
     for error in errors {
@@ -1689,7 +1705,7 @@ fn each_error_displays_in_lower_case_without_a_closing_period() {
     );
     assert_eq!(
         Error::Lookup { source: 7u8 }.to_string(),
-        "the phandle lookup failed: 7"
+        "the pointer_handle lookup failed: 7"
     );
 }
 
@@ -1703,7 +1719,7 @@ fn only_a_lookup_error_has_a_source() {
         lookup.source().map(ToString::to_string).as_deref(),
         Some("lookup failed")
     );
-    let refused: Error<LookupFailed> = Error::NoRegisterEntries;
+    let refused: Error<LookupFailed> = Error::RegisterEntriesAbsent;
     assert!(refused.source().is_none());
 }
 
@@ -1873,11 +1889,11 @@ fn a_one_cell_provider_naming_a_foreign_compatible_is_not_read_as_the_vendor_num
         walk(&specifiers(&[(9, 143)]), &specifiers(&[(9, 81)]), foreign),
         [
             Ok(DeviceSpecifier::Other {
-                phandle: 9,
+                pointer_handle: 9,
                 cells: &[0, 0, 0, 143],
             }),
             Ok(DeviceSpecifier::Other {
-                phandle: 9,
+                pointer_handle: 9,
                 cells: &[0, 0, 0, 81],
             }),
         ]

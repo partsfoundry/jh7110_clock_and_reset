@@ -52,8 +52,9 @@ pub enum Error<E = Infallible> {
     ProviderNotOneCell {
         /// The property's name in the tree.
         property: &'static str,
-        /// The provider's phandle.
-        phandle: u32,
+        /// The provider's pointer handle, the device tree `phandle`.
+        #[doc(alias = "phandle")]
+        pointer_handle: u32,
     },
     /// A provider answered no one-word `#clock-cells` or `#reset-cells`, so how long its
     /// specifier is, and where the next one starts, is unknown.
@@ -61,8 +62,9 @@ pub enum Error<E = Infallible> {
     ProviderCellsUnreadable {
         /// The property's name in the tree.
         property: &'static str,
-        /// The provider's phandle.
-        phandle: u32,
+        /// The provider's pointer handle, the device tree `phandle`.
+        #[doc(alias = "phandle")]
+        pointer_handle: u32,
     },
     /// `assigned-clock-parents` has more entries than `assigned-clocks`, so a parent pairs with no
     /// clock.
@@ -78,15 +80,16 @@ pub enum Error<E = Infallible> {
     /// The parent assigned to `gmac0_tx` is neither of its multiplexer's two inputs.
     #[non_exhaustive]
     TransmitParentNotAnInput {
-        /// The parent specifier's phandle.
-        phandle: u32,
+        /// The parent specifier's pointer handle, the device tree `phandle`.
+        #[doc(alias = "phandle")]
+        pointer_handle: u32,
         /// The parent specifier's clock identifier.
-        id: u32,
+        clock: u32,
     },
     /// The spelling handed over is not one of the window's own, so it names another window.
     SpellingOfAnotherWindow,
     /// The matched node has no `reg` entry.
-    NoRegisterEntries,
+    RegisterEntriesAbsent,
     /// The matched node carries several windows and no `reg-names`, so no window can be picked by
     /// name.
     RegisterNamesAbsent,
@@ -122,7 +125,7 @@ pub enum Error<E = Infallible> {
     /// A walk released a reset, and its status bit did not read released within the walk's bound.
     /// A clock the line needs is off, or the bound is too short for the line.
     #[non_exhaustive]
-    ResetNotReleased {
+    ResetNotDeasserted {
         /// The last status word the walk read for this line. With a bound of zero, the walk reads
         /// none after its write, and this is the word it read before.
         status_word: u32,
@@ -144,15 +147,16 @@ pub enum Error<E = Infallible> {
     /// with no register word.
     #[non_exhaustive]
     SpecifierNotAStep {
-        /// The specifier's phandle.
-        phandle: u32,
+        /// The specifier's pointer handle, the device tree `phandle`.
+        #[doc(alias = "phandle")]
+        pointer_handle: u32,
     },
 }
 
 impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Error::Lookup { source } => write!(f, "the phandle lookup failed: {source}"),
+            Error::Lookup { source } => write!(f, "the pointer_handle lookup failed: {source}"),
             Error::PartialSpecifier {
                 property,
                 length_bytes,
@@ -160,13 +164,19 @@ impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
                 f,
                 "property {property} is {length_bytes} bytes, not a whole number of specifiers"
             ),
-            Error::ProviderNotOneCell { property, phandle } => write!(
+            Error::ProviderNotOneCell {
+                property,
+                pointer_handle,
+            } => write!(
                 f,
-                "the provider {phandle:#x} of property {property} does not have exactly one cell"
+                "the provider {pointer_handle:#x} of property {property} does not have exactly one cell"
             ),
-            Error::ProviderCellsUnreadable { property, phandle } => write!(
+            Error::ProviderCellsUnreadable {
+                property,
+                pointer_handle,
+            } => write!(
                 f,
-                "the provider {phandle:#x} of property {property} gives no one-word cell count"
+                "the provider {pointer_handle:#x} of property {property} gives no one-word cell count"
             ),
             Error::MoreParentsThanClocks {
                 clock_count,
@@ -178,14 +188,17 @@ impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
             Error::TransmitClockAssignedTwice => {
                 f.write_str("the transmit clock of gmac0 is assigned twice")
             }
-            Error::TransmitParentNotAnInput { phandle, id } => write!(
+            Error::TransmitParentNotAnInput {
+                pointer_handle,
+                clock,
+            } => write!(
                 f,
-                "clock {id} of provider {phandle:#x} is not an input of the transmit clock of gmac0"
+                "clock {clock} of provider {pointer_handle:#x} is not an input of the transmit clock of gmac0"
             ),
             Error::SpellingOfAnotherWindow => {
                 f.write_str("the spelling is not one of the window's own")
             }
-            Error::NoRegisterEntries => f.write_str("the node has no reg entry"),
+            Error::RegisterEntriesAbsent => f.write_str("the node has no reg entry"),
             Error::RegisterNamesAbsent => {
                 f.write_str("the node carries several windows and no reg-names")
             }
@@ -207,7 +220,7 @@ impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
                 f,
                 "the clock word reads {clock_word:#010x} after its enable, with bit 31 clear"
             ),
-            Error::ResetNotReleased { status_word } => write!(
+            Error::ResetNotDeasserted { status_word } => write!(
                 f,
                 "the reset did not read released; its status word last read {status_word:#010x}"
             ),
@@ -217,9 +230,9 @@ impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
             Error::ResetOutsideDomain { reset } => {
                 write!(f, "reset {reset} is past its domain's resets")
             }
-            Error::SpecifierNotAStep { phandle } => write!(
+            Error::SpecifierNotAStep { pointer_handle } => write!(
                 f,
-                "the specifier of provider {phandle:#x} names no clock or reset this crate can take"
+                "the specifier of provider {pointer_handle:#x} names no clock or reset this crate can take"
             ),
         }
     }

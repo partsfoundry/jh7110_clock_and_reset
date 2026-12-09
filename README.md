@@ -39,7 +39,7 @@ fn main() -> Result<(), &'static str> {
     assert_eq!(ENTROPY_BRING_UP.steps()[2], Step::DeassertReset(ResetId::new(3)));
     assert_eq!(SYSTEM_TOP_GROUP.clock_physical_address(&location, ClockId::new(15)), Some(0x1023_003c));
     let reset = SYSTEM_TOP_GROUP
-        .reset_bit_physical_address(&location, ResetId::new(3))
+        .reset_bit_physical_addresses(&location, ResetId::new(3))
         .ok_or("reset 3 is inside the window")?;
     assert_eq!((reset.assert_physical_address, reset.status_physical_address), (0x1023_0074, 0x1023_0078));
     assert!(is_deasserted(0b1000, reset.mask));
@@ -70,7 +70,7 @@ fn main() -> Result<(), &'static str> {
 `bring_up` takes a plan's steps in order through your window. For `EnableClock` it sets bit 31 of the
 clock's word and reads the word back. For `SelectParent` it replaces the parent field. For
 `DeassertReset` it clears the line's bit in the assert word, then reads the status word at most
-`maximum_polls` times until `is_deasserted`. It stops at the first failure and undoes nothing. Its
+`maximum_status_reads` times until `is_deasserted`. It stops at the first failure and undoes nothing. Its
 `BringUpError` names the step index and the error: a clock that reads back off, a reset that never reads
 released, an identifier outside its domain or a parent too wide. Every step is idempotent, so a
 second call after a fix finishes. `bring_up_gmac0` walks the Ethernet controller's plan across the
@@ -78,11 +78,11 @@ SYS and `AON` windows, and `bring_up_specifiers` walks what a node's `clocks` an
 `examples/entropy_bring_up.rs` prints each access of the TRNG's walk.
 
 A caller that holds the window by address and walks by hand uses `clock_physical_address` and
-`reset_bit_physical_address`, which answer `None` for a word that is not whole inside the window.
+`reset_bit_physical_addresses`, which answer `None` for a word that is not whole inside the window.
 `clock_offset` and `reset_bit` give the same words as offsets.
 
 NetBSD's `jh7110_clkc_reset_set` in [`jh7110_clkc.c`][netbsd-jh7110-clkc] is the one BSD driver
-that waits for a reset, by a count of status reads, and `maximum_polls` is that count. OpenBSD's
+that waits for a reset, by a count of status reads, and `maximum_status_reads` is that count. OpenBSD's
 [`stfclock.c`][openbsd-stfclock] sets the bits and returns, and leaves the order to each driver.
 Here the order is the plan's, and the walk reads each clock word back, which neither does.
 
@@ -114,7 +114,7 @@ Twenty Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsificatio
   counts. Otherwise they answer a word-aligned offset inside the domain, a reset mask of exactly one
   bit, and assert and status words the same distance from their first words.
 - For every domain, every index and a window at any base of any size, `clock_physical_address` and
-  `reset_bit_physical_address` answer the base plus those offsets. They do so exactly when each word is whole
+  `reset_bit_physical_addresses` answer the base plus those offsets. They do so exactly when each word is whole
   inside the window, below the end of the 64-bit address space and word-aligned, and answer `None`
   otherwise.
 - Every fixed plan holds only ids in its domain, enables every clock before it releases any reset,
@@ -176,7 +176,7 @@ JH7110.
 
 `DeviceSpecifiers` walks a node's `clocks` and then its `resets` (a `DeviceProperties`, built by `DeviceProperties::new().with_clocks(c).with_resets(r)`) in place,
 calling back for each phandle's `#clock-cells`, `#reset-cells` and `compatible`. Each item is a
-`Result`: a typed step of one domain, or `DeviceSpecifier::Other` with the phandle and raw cells of
+`Result`: a typed step of one domain, or `DeviceSpecifier::Other` with the pointer handle (`phandle`) and raw cells of
 a specifier this crate makes no step of. Such a specifier names another provider, or an id past the
 domain's bounds, such as the vendor tree's virtual clock 298.
 `DeviceSpecifier` is `#[non_exhaustive]`, and a catch-all arm must refuse, as for an `Other` the
@@ -304,7 +304,7 @@ A pre-release tag, `v0.1.0-pre.4` for one, names a commit that carries its versi
 - One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
   `inter_integrated_circuit_5_clock_hertz` gives there. The crate makes no claim about any
   other board.
-- `Step`, `Error`, `DeviceSpecifier`, `ResetBit`, `ResetBitPhysicalAddress` and `WindowSpelling` are
+- `Step`, `Error`, `DeviceSpecifier`, `ResetBit`, `ResetBitPhysicalAddresses` and `WindowSpelling` are
   `#[non_exhaustive]`, so a later release can add a step kind, an error, a domain or a field without
   a breaking change. Match a `Step`, an `Error` or a `DeviceSpecifier` with a wildcard arm.
 - The names `TransmitParent`, `ReducedMediaIndependentInterfaceRtx` and `GigabitTransmit` are

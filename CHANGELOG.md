@@ -3,6 +3,22 @@
 Dates are UTC. One line per release, what changed and why, so a reader of the diff has the
 sentence beside it.
 
+## 0.1.0-pre.5
+
+- Breaking: the release names round. `Error::ResetNotReleased` is `ResetNotDeasserted`,
+  `Error::NoRegisterEntries` is `RegisterEntriesAbsent`, `ResetBitPhysicalAddress` is
+  `ResetBitPhysicalAddresses`, and `Domain::reset_bit_physical_address` is
+  `reset_bit_physical_addresses`; the fields keep their names. The maintainers ruled these names
+  (2026-12-09).
+- Breaking: every public field named `phandle` is `pointer_handle` (`Error::ProviderNotOneCell`,
+  `ProviderCellsUnreadable`, `SpecifierNotAStep`, `TransmitParentNotAnInput` and
+  `DeviceSpecifier::Other`), with `#[doc(alias = "phandle")]` so the specification term stays
+  findable, and the `id` field of `Error::TransmitParentNotAnInput` is `clock`. The maintainers
+  ruled these names (2026-12-09).
+- Breaking: the `maximum_polls` parameter of `bring_up`, `bring_up_gmac0` and `bring_up_specifiers`
+  is `maximum_status_reads`. The name is provisional.
+- No aliases for the old spellings: the crate has no release yet. Display texts keep their wording.
+
 ## 0.1.0-pre.4
 
 - Breaking: the names round. `Domain::reset_assert` and `reset_status` are `reset_assert_offset` and

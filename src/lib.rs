@@ -915,7 +915,7 @@ enum AssignedClockProvider {
 #[derive(Clone, Copy)]
 struct AssignedClock {
     provider: AssignedClockProvider,
-    phandle: u32,
+    pointer_handle: u32,
     id: u32,
 }
 
@@ -938,11 +938,14 @@ fn assigned_clock<'t, E>(
     specifier: &[u8; 8],
     provider: &mut impl FnMut(u32, &[u8]) -> Result<Option<&'t [u8]>, E>,
 ) -> Result<AssignedClock, Error<E>> {
-    let (phandle, id) = split_specifier(specifier);
+    let (pointer_handle, id) = split_specifier(specifier);
     let mut lookup =
-        |name: &[u8]| provider(phandle, name).map_err(|source| Error::Lookup { source });
+        |name: &[u8]| provider(pointer_handle, name).map_err(|source| Error::Lookup { source });
     if lookup(b"#clock-cells")? != Some(ONE_CELL) {
-        return Err(Error::ProviderNotOneCell { property, phandle });
+        return Err(Error::ProviderNotOneCell {
+            property,
+            pointer_handle,
+        });
     }
     let names = |compatible: &[u8], want: &[u8]| compatible.split(|&b| b == 0).any(|c| c == want);
     let kind = match lookup(b"compatible")? {
@@ -956,7 +959,7 @@ fn assigned_clock<'t, E>(
     };
     Ok(AssignedClock {
         provider: kind,
-        phandle,
+        pointer_handle,
         id,
     })
 }
@@ -1035,8 +1038,8 @@ pub fn gmac0_transmit_parent<'t, E>(
             }
             _ => {
                 return Err(Error::TransmitParentNotAnInput {
-                    phandle: parent.phandle,
-                    id: parent.id,
+                    pointer_handle: parent.pointer_handle,
+                    clock: parent.id,
                 });
             }
         };
@@ -1076,10 +1079,10 @@ pub struct ResetBit {
 }
 
 /// **Where one reset line is written and watched**, as physical addresses, and which bit of each
-/// word it is. [`Domain::reset_bit_physical_address`] answers it; [`ResetBit`] is the same line as offsets.
+/// word it is. [`Domain::reset_bit_physical_addresses`] answers it; [`ResetBit`] is the same line as offsets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub struct ResetBitPhysicalAddress {
+pub struct ResetBitPhysicalAddresses {
     /// Physical address of the assert word, where clearing the bit releases the line.
     pub assert_physical_address: u64,
     /// Physical address of the status word, where the bit reads as [`is_deasserted`] once it has.
@@ -1770,7 +1773,7 @@ impl<D> Domain<D> {
     ///
     /// let location = SYSTEM_TOP_GROUP_WINDOW.fallback();
     /// let reset = SYSTEM_TOP_GROUP
-    ///     .reset_bit_physical_address(&location, ResetId::new(3))
+    ///     .reset_bit_physical_addresses(&location, ResetId::new(3))
     ///     .expect("the STG domain has 23 resets");
     /// assert_eq!(reset.assert_physical_address, 0x1023_0074);
     /// assert_eq!(reset.status_physical_address, 0x1023_0078);
@@ -1783,14 +1786,14 @@ impl<D> Domain<D> {
     /// use jh7110_clock_and_reset::{ResetId, SYSTEM_TOP_GROUP, SYSTEM_WINDOW};
     ///
     /// let location = SYSTEM_WINDOW.fallback();
-    /// let _ = SYSTEM_TOP_GROUP.reset_bit_physical_address(&location, ResetId::new(3));
+    /// let _ = SYSTEM_TOP_GROUP.reset_bit_physical_addresses(&location, ResetId::new(3));
     /// ```
     #[must_use]
-    pub const fn reset_bit_physical_address(
+    pub const fn reset_bit_physical_addresses(
         &self,
         location: &WindowLocation<D>,
         reset: ResetId<D>,
-    ) -> Option<ResetBitPhysicalAddress> {
+    ) -> Option<ResetBitPhysicalAddresses> {
         let Some(bit) = self.reset_bit(reset) else {
             return None;
         };
@@ -1800,7 +1803,7 @@ impl<D> Domain<D> {
         ) else {
             return None;
         };
-        Some(ResetBitPhysicalAddress {
+        Some(ResetBitPhysicalAddresses {
             assert_physical_address,
             status_physical_address,
             mask: bit.mask,

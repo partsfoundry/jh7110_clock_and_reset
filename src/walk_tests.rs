@@ -325,18 +325,21 @@ fn a_reset_that_releases_on_the_first_read_takes_one_status_read() {
 
 #[test]
 fn a_reset_that_releases_on_the_last_read_the_bound_allows_finishes() {
-    for maximum_polls in [1, 2, 7] {
+    for maximum_status_reads in [1, 2, 7] {
         let mut window = Window::held(&SYSTEM_TOP_GROUP);
-        window.release_after_reads = Some(maximum_polls);
+        window.release_after_reads = Some(maximum_status_reads);
         let done = bring_up(
             &SYSTEM_TOP_GROUP,
             ENTROPY_BRING_UP,
             &mut window,
-            maximum_polls,
+            maximum_status_reads,
         )
         .unwrap();
         assert_eq!(done.steps_taken(), 3);
-        assert_eq!(window.reads_after_last_write(0x78), maximum_polls as usize);
+        assert_eq!(
+            window.reads_after_last_write(0x78),
+            maximum_status_reads as usize
+        );
     }
 }
 
@@ -346,7 +349,10 @@ fn a_reset_one_read_past_the_bound_stops_the_walk_at_its_step() {
     window.release_after_reads = Some(4);
     let refused = bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut window, 3).unwrap_err();
     assert_eq!(refused.step_index(), 2);
-    assert_eq!(refused.error(), &Error::ResetNotReleased { status_word: 0 });
+    assert_eq!(
+        refused.error(),
+        &Error::ResetNotDeasserted { status_word: 0 }
+    );
     assert_eq!(window.reads_after_last_write(0x78), 3);
 }
 
@@ -360,7 +366,7 @@ fn a_reset_that_never_releases_stops_the_trng_walk_at_step_2_after_its_two_clock
     assert_eq!(refused.step_index(), 2);
     assert_eq!(
         refused.into_error(),
-        Error::ResetNotReleased {
+        Error::ResetNotDeasserted {
             status_word: 1 << 5
         }
     );
@@ -374,7 +380,10 @@ fn a_bound_of_zero_reads_no_status_after_the_write_and_reports_the_reset_not_rel
     let mut window = Window::held(&SYSTEM_TOP_GROUP);
     let refused = bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut window, 0).unwrap_err();
     assert_eq!(refused.step_index(), 2);
-    assert_eq!(refused.error(), &Error::ResetNotReleased { status_word: 0 });
+    assert_eq!(
+        refused.error(),
+        &Error::ResetNotDeasserted { status_word: 0 }
+    );
     assert_eq!(window.log.last(), Some(&Write(0x74, !(1 << 3))));
 }
 
@@ -559,7 +568,7 @@ fn gmac0s_step_index_counts_across_both_domains() {
     windows.always_on.release_after_reads = None;
     let refused = bring_up_gmac0(&GMAC0_BRING_UP, &mut windows, 3).unwrap_err();
     assert_eq!(refused.step_index(), 6);
-    assert!(matches!(refused.error(), Error::ResetNotReleased { .. }));
+    assert!(matches!(refused.error(), Error::ResetNotDeasserted { .. }));
 
     let mut windows = Windows::held();
     windows.always_on.release_after_reads = None;
@@ -594,9 +603,9 @@ fn gmac0_found_up_is_reported_up() {
 fn specifiers(pairs: &[(u32, u32)]) -> Vec<u8> {
     pairs
         .iter()
-        .flat_map(|&(phandle, id)| {
+        .flat_map(|&(pointer_handle, id)| {
             let mut bytes = [0; 8];
-            bytes[..4].copy_from_slice(&phandle.to_be_bytes());
+            bytes[..4].copy_from_slice(&pointer_handle.to_be_bytes());
             bytes[4..].copy_from_slice(&id.to_be_bytes());
             bytes
         })
@@ -606,14 +615,14 @@ fn specifiers(pairs: &[(u32, u32)]) -> Vec<u8> {
 /// The upstream tree's providers: `syscrg` at phandle 1, `stgcrg` at 2, `aoncrg` at 3, the vendor
 /// `clkgen` at 4 and `rstgen` at 5, each of one cell; phandle 9 is another provider of one cell,
 /// and phandle 13 fails to look up.
-fn provider(phandle: u32, name: &[u8]) -> Result<Option<&'static [u8]>, &'static str> {
-    if phandle == 13 {
-        return Err("phandle 13 is not in the tree");
+fn provider(pointer_handle: u32, name: &[u8]) -> Result<Option<&'static [u8]>, &'static str> {
+    if pointer_handle == 13 {
+        return Err("pointer_handle 13 is not in the tree");
     }
     if name != b"compatible" {
         return Ok(Some(&[0, 0, 0, 1]));
     }
-    Ok(Some(match phandle {
+    Ok(Some(match pointer_handle {
         1 => b"starfive,jh7110-syscrg\0",
         2 => b"starfive,jh7110-stgcrg\0",
         3 => b"starfive,jh7110-aoncrg\0",
@@ -708,7 +717,10 @@ fn a_specifier_of_another_provider_stops_the_node_walk_at_its_index() {
     )
     .unwrap_err();
     assert_eq!(refused.step_index(), 1);
-    assert_eq!(refused.error(), &Error::SpecifierNotAStep { phandle: 9 });
+    assert_eq!(
+        refused.error(),
+        &Error::SpecifierNotAStep { pointer_handle: 9 }
+    );
     assert_eq!(windows.system.writes(), [(0x23c, CLOCK_ENABLE)]);
 
     // A JH7110 number with no register word, the vendor tree's virtual clock 298, is refused the same way.
@@ -720,7 +732,10 @@ fn a_specifier_of_another_provider_stops_the_node_walk_at_its_index() {
     )
     .unwrap_err();
     assert_eq!(refused.step_index(), 0);
-    assert_eq!(refused.error(), &Error::SpecifierNotAStep { phandle: 4 });
+    assert_eq!(
+        refused.error(),
+        &Error::SpecifierNotAStep { pointer_handle: 4 }
+    );
 }
 
 #[test]
@@ -736,7 +751,7 @@ fn a_failed_lookup_or_a_cut_property_stops_the_node_walk_at_its_index() {
     assert_eq!(
         refused.error(),
         &Error::Lookup {
-            source: "phandle 13 is not in the tree"
+            source: "pointer_handle 13 is not in the tree"
         }
     );
 
@@ -803,7 +818,7 @@ fn each_walk_cause_says_what_held_and_a_walk_error_names_its_step_and_source() {
             "the clock word reads 0x00000002 after its enable, with bit 31 clear",
         ),
         (
-            Error::ResetNotReleased { status_word: 0x20 },
+            Error::ResetNotDeasserted { status_word: 0x20 },
             "the reset did not read released; its status word last read 0x00000020",
         ),
         (
@@ -815,7 +830,7 @@ fn each_walk_cause_says_what_held_and_a_walk_error_names_its_step_and_source() {
             "reset 23 is past its domain's resets",
         ),
         (
-            Error::SpecifierNotAStep { phandle: 9 },
+            Error::SpecifierNotAStep { pointer_handle: 9 },
             "the specifier of provider 0x9 names no clock or reset this crate can take",
         ),
     ];
