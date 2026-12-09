@@ -70,7 +70,7 @@ fn main() -> Result<(), &'static str> {
 `bring_up` takes a plan's steps in order through your window. For `EnableClock` it sets bit 31 of the
 clock's word and reads the word back. For `SelectParent` it replaces the parent field. For
 `DeassertReset` it clears the line's bit in the assert word, then reads the status word at most
-`maximum_polls` times until `is_deasserted`. It stops at the first failure and undoes nothing, and its
+`maximum_polls` times until `is_deasserted`. It stops at the first failure and undoes nothing. Its
 `BringUpError` names the step index and the error: a clock that reads back off, a reset that never reads
 released, an identifier outside its domain or a parent too wide. Every step is idempotent, so a
 second call after a fix finishes. `bring_up_gmac0` walks the Ethernet controller's plan across the
