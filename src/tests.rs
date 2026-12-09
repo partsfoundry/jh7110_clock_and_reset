@@ -24,11 +24,14 @@ fn inter_integrated_circuit_5s_clock_and_reset_land_where_the_manual_puts_them()
 #[test]
 fn the_system_domains_last_clock_word_does_not_reach_its_reset_words() {
     let last = SYSTEM
-        .clock_offset(ClockId::new(SYSTEM.clocks() - 1))
+        .clock_offset(ClockId::new(SYSTEM.clock_count() - 1))
         .unwrap();
     assert_eq!(last, 0x2f4);
-    assert!(last + 4 <= SYSTEM.reset_assert());
-    assert_eq!(SYSTEM.clock_offset(ClockId::new(SYSTEM.clocks())), None);
+    assert!(last + 4 <= SYSTEM.reset_assert_offset());
+    assert_eq!(
+        SYSTEM.clock_offset(ClockId::new(SYSTEM.clock_count())),
+        None
+    );
     assert_eq!(
         SYSTEM.clock_offset(ClockId::new(298)),
         None,
@@ -63,10 +66,10 @@ fn a_reset_word_past_the_first_multiplies_the_word_index_by_four() {
     let big: Domain<System> = Domain::new(0x10, 0x20, 128, 0);
     assert_eq!(
         (
-            big.reset_assert(),
-            big.reset_status(),
-            big.resets(),
-            big.clocks()
+            big.reset_assert_offset(),
+            big.reset_status_offset(),
+            big.reset_count(),
+            big.clock_count()
         ),
         (0x10, 0x20, 128, 0)
     );
@@ -144,9 +147,9 @@ fn the_last_clock_word_does_not_reach_the_reset_words() {
     // off-by-one in `clocks` would write an enable bit into a reset word: a stuck-on clock
     // would be the *good* outcome, and resetting the STG matrix mid-boot the bad one.
     let last = SYSTEM_TOP_GROUP
-        .clock_offset(ClockId::new(SYSTEM_TOP_GROUP.clocks() - 1))
+        .clock_offset(ClockId::new(SYSTEM_TOP_GROUP.clock_count() - 1))
         .unwrap();
-    assert!(last + 4 <= SYSTEM_TOP_GROUP.reset_assert());
+    assert!(last + 4 <= SYSTEM_TOP_GROUP.reset_assert_offset());
 }
 
 #[test]
@@ -280,7 +283,7 @@ fn gmac0s_plan_ungates_every_clock_before_either_reset_and_leaves_the_parent_to_
         Gmac0Step::AlwaysOn(Step::EnableClock(ALWAYS_ON_CLOCK_GMAC0_TRANSMIT))
     );
     let Step::SelectParent { clock, parent } =
-        GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX.step()
+        TransmitParent::ReducedMediaIndependentInterfaceRtx.step()
     else {
         panic!("the v1.3B parent is a parent step");
     };
@@ -288,13 +291,13 @@ fn gmac0s_plan_ungates_every_clock_before_either_reset_and_leaves_the_parent_to_
     assert!(ALWAYS_ON.clock_offset(clock).is_some());
     assert_eq!(parent, 1);
     // With a parent, it is the fourth step: after the SYS clocks, before the always-on gates.
-    let with_parent = GMAC0_BRING_UP
-        .with_transmit_parent(GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX);
+    let with_parent =
+        GMAC0_BRING_UP.with_transmit_parent(TransmitParent::ReducedMediaIndependentInterfaceRtx);
     let steps = gmac0_steps(&with_parent);
     assert_eq!(steps.len(), 9);
     assert_eq!(
         steps[3],
-        Gmac0Step::AlwaysOn(GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX.step())
+        Gmac0Step::AlwaysOn(TransmitParent::ReducedMediaIndependentInterfaceRtx.step())
     );
     // Every identifier is inside its domain, so no step can be rejected.
     for s in steps {
@@ -1261,7 +1264,7 @@ fn a_multi_window_node_refuses_rather_than_guesses() {
         SYSTEM_TOP_GROUP_WINDOW.locate(vendor, &regions, Some(b"sys\0aon\0stg\0")),
         Err(Error::RegisterNamePastEntries {
             index: 2,
-            entries: 2,
+            entry_count: 2,
         })
     );
     // No `reg` at all is refused whatever `reg-names` says.
@@ -1479,9 +1482,7 @@ fn a_v1_3b_tree_assigns_gmac0_transmit_the_rmii_clock() {
     let parents = specifiers(&[(ALWAYS_ON_PHANDLE, 4)]);
     assert_eq!(
         gmac0_transmit_parent(Some(&clocks), Some(&parents), provider),
-        Ok(Some(
-            GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX
-        ))
+        Ok(Some(TransmitParent::ReducedMediaIndependentInterfaceRtx))
     );
 }
 
@@ -1556,8 +1557,8 @@ fn a_malformed_assignment_is_refused() {
         &gmac0_transmit,
         &specifiers(&[(ALWAYS_ON_PHANDLE, 4), (ALWAYS_ON_PHANDLE, 4)]),
         Error::MoreParentsThanClocks {
-            clocks: 1,
-            parents: 2,
+            clock_count: 1,
+            parent_count: 2,
         },
     );
     // A provider the lookup does not know, the binding's "leave this one" phandle 0 and a
@@ -1648,8 +1649,8 @@ fn each_error_displays_in_lower_case_without_a_closing_period() {
             phandle: 6,
         },
         Error::MoreParentsThanClocks {
-            clocks: 1,
-            parents: 2,
+            clock_count: 1,
+            parent_count: 2,
         },
         Error::TransmitClockAssignedTwice,
         Error::TransmitParentNotAnInput { phandle: 4, id: 3 },
@@ -1659,7 +1660,7 @@ fn each_error_displays_in_lower_case_without_a_closing_period() {
         Error::RegisterNameNotFound,
         Error::RegisterNamePastEntries {
             index: 2,
-            entries: 2,
+            entry_count: 2,
         },
         Error::ParentTooWide { parent: 64 },
         Error::DividerTooWide {
@@ -1843,7 +1844,7 @@ fn domains_are_equal_only_when_all_four_numbers_agree() {
     }
     assert_eq!(
         std::format!("{domain:?}"),
-        "Domain { reset_assert: 1, reset_status: 2, resets: 3, clocks: 4 }"
+        "Domain { reset_assert_offset: 1, reset_status_offset: 2, reset_count: 3, clock_count: 4 }"
     );
 }
 

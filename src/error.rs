@@ -69,9 +69,9 @@ pub enum Error<E = Infallible> {
     #[non_exhaustive]
     MoreParentsThanClocks {
         /// How many specifiers `assigned-clocks` holds.
-        clocks: usize,
+        clock_count: usize,
         /// How many specifiers `assigned-clock-parents` holds.
-        parents: usize,
+        parent_count: usize,
     },
     /// `assigned-clocks` names `gmac0_tx` twice.
     TransmitClockAssignedTwice,
@@ -98,7 +98,7 @@ pub enum Error<E = Infallible> {
         /// The window's position in `reg-names`.
         index: usize,
         /// How many `reg` entries the node has.
-        entries: usize,
+        entry_count: usize,
     },
     /// A clock parent wider than the six-bit multiplexer field.
     #[non_exhaustive]
@@ -168,9 +168,12 @@ impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
                 f,
                 "the provider {phandle:#x} of property {property} gives no one-word cell count"
             ),
-            Error::MoreParentsThanClocks { clocks, parents } => write!(
+            Error::MoreParentsThanClocks {
+                clock_count,
+                parent_count,
+            } => write!(
                 f,
-                "assigned-clock-parents has {parents} entries for {clocks} assigned clocks"
+                "assigned-clock-parents has {parent_count} entries for {clock_count} assigned clocks"
             ),
             Error::TransmitClockAssignedTwice => {
                 f.write_str("the transmit clock of gmac0 is assigned twice")
@@ -187,9 +190,9 @@ impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
                 f.write_str("the node carries several windows and no reg-names")
             }
             Error::RegisterNameNotFound => f.write_str("reg-names does not name the window"),
-            Error::RegisterNamePastEntries { index, entries } => write!(
+            Error::RegisterNamePastEntries { index, entry_count } => write!(
                 f,
-                "reg-names puts the window at position {index}, past the {entries} reg entries"
+                "reg-names puts the window at position {index}, past the {entry_count} reg entries"
             ),
             Error::ParentTooWide { parent } => {
                 write!(

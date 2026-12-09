@@ -293,7 +293,7 @@ impl<D> RegisterWindow<D> {
                 if index >= regions.len() {
                     return Err(Error::RegisterNamePastEntries {
                         index,
-                        entries: regions.len(),
+                        entry_count: regions.len(),
                     });
                 }
                 index

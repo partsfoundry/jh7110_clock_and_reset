@@ -21,8 +21,8 @@ impl RegisterAccess<SystemTopGroup> for Memory {
     fn write(&mut self, offset: u32, value: u32) {
         println!("write {offset:#05x} <- {value:#010x}");
         self.words[offset as usize / 4] = value;
-        if offset == SYSTEM_TOP_GROUP.reset_assert() {
-            self.words[SYSTEM_TOP_GROUP.reset_status() as usize / 4] = !value;
+        if offset == SYSTEM_TOP_GROUP.reset_assert_offset() {
+            self.words[SYSTEM_TOP_GROUP.reset_status_offset() as usize / 4] = !value;
         }
     }
 }
@@ -30,7 +30,7 @@ impl RegisterAccess<SystemTopGroup> for Memory {
 fn main() -> Result<(), jh7110_clock_and_reset::BringUpError> {
     let mut window = Memory { words: [0; 64] };
     // Every line held in reset, as the chip leaves them.
-    window.words[SYSTEM_TOP_GROUP.reset_assert() as usize / 4] = u32::MAX;
+    window.words[SYSTEM_TOP_GROUP.reset_assert_offset() as usize / 4] = u32::MAX;
 
     let done = bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut window, 1000)?;
     println!(

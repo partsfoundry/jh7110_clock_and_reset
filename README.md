@@ -70,8 +70,8 @@ fn main() -> Result<(), &'static str> {
 `bring_up` takes a plan's steps in order through your window. For `EnableClock` it sets bit 31 of the
 clock's word and reads the word back. For `SelectParent` it replaces the parent field. For
 `DeassertReset` it clears the line's bit in the assert word, then reads the status word at most
-`polls` times until `is_deasserted`. It stops at the first failure and undoes nothing, and its
-`BringUpError` names the step and the cause: a clock that reads back off, a reset that never reads
+`maximum_polls` times until `is_deasserted`. It stops at the first failure and undoes nothing, and its
+`BringUpError` names the step index and the error: a clock that reads back off, a reset that never reads
 released, an identifier outside its domain or a parent too wide. Every step is idempotent, so a
 second call after a fix finishes. `bring_up_gmac0` walks the Ethernet controller's plan across the
 SYS and `AON` windows, and `bring_up_specifiers` walks what a node's `clocks` and `resets` name.
@@ -82,7 +82,7 @@ A caller that holds the window by address and walks by hand uses `clock_physical
 `clock_offset` and `reset_bit` give the same words as offsets.
 
 NetBSD's `jh7110_clkc_reset_set` in [`jh7110_clkc.c`][netbsd-jh7110-clkc] is the one BSD driver
-that waits for a reset, by a count of status reads, and `polls` is that count. OpenBSD's
+that waits for a reset, by a count of status reads, and `maximum_polls` is that count. OpenBSD's
 [`stfclock.c`][openbsd-stfclock] sets the bits and returns, and leaves the order to each driver.
 Here the order is the plan's, and the walk reads each clock word back, which neither does.
 
@@ -266,7 +266,7 @@ cargo kani --harness verification::a_clock_offset_is_one_of_the_domains_own_word
 git checkout -- src
 ```
 
-The failing run prints `Failed Checks: assertion failed: index < domain.clocks` and
+The failing run prints `Failed Checks: assertion failed: index < domain.clock_count` and
 `VERIFICATION:- FAILED`. It ends with `Complete - 0 successfully verified harnesses, 1 failures, 1
 total.`, and `cargo kani` exits 1. Each patch's opening lines name the assertion it expects to
 fail; the transmit parent patch fails inside `transmit_parent_is_an_input`, the helper its harness
@@ -293,7 +293,7 @@ to a commit of this repository and never to a branch:
 jh7110_clock_and_reset = { git = "https://github.com/partsfoundry/jh7110_clock_and_reset", rev = "<full commit hash>" }
 ```
 
-A pre-release tag, `v0.1.0-pre.3` for one, names a commit that carries its version; `tag = "v0.1.0-pre.3"` may stand in for `rev`.
+A pre-release tag, `v0.1.0-pre.4` for one, names a commit that carries its version; `tag = "v0.1.0-pre.4"` may stand in for `rev`.
 
 ## BUGS
 
@@ -313,7 +313,7 @@ A pre-release tag, `v0.1.0-pre.3` for one, names a commit that carries its versi
   memory access (DMA) engine, so the crate offers no assert.
 - Some items describe one board and not the chip: the PMIC bus plan and the I2C5 clock chain follow
   the VisionFive 2's `AXP15060` wiring.
-- `GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX` is the VisionFive 2
+- `TransmitParent::ReducedMediaIndependentInterfaceRtx` is the VisionFive 2
   v1.3B board's choice of Ethernet transmit clock parent. The chip's own plan holds no parent
   step, and `gmac0_transmit_parent` reads the parent from a tree's assignment instead.
 - A caller's own domain, from `Domain::new`, has offsets and no addresses: only this crate makes a

@@ -151,11 +151,12 @@ impl DescribedDomain {
     /// How many clocks or resets this domain has.
     const fn count(self, is_clock: bool) -> u32 {
         let (clocks, resets) = match self {
-            DescribedDomain::System => (SYSTEM.clocks(), SYSTEM.resets()),
-            DescribedDomain::SystemTopGroup => {
-                (SYSTEM_TOP_GROUP.clocks(), SYSTEM_TOP_GROUP.resets())
-            }
-            DescribedDomain::AlwaysOn => (ALWAYS_ON.clocks(), ALWAYS_ON.resets()),
+            DescribedDomain::System => (SYSTEM.clock_count(), SYSTEM.reset_count()),
+            DescribedDomain::SystemTopGroup => (
+                SYSTEM_TOP_GROUP.clock_count(),
+                SYSTEM_TOP_GROUP.reset_count(),
+            ),
+            DescribedDomain::AlwaysOn => (ALWAYS_ON.clock_count(), ALWAYS_ON.reset_count()),
         };
         if is_clock { clocks } else { resets }
     }

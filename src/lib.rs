@@ -668,12 +668,12 @@ pub(crate) const SYSCLK_GMAC0_GTXC: ClockId<System> = ClockId::new(111);
 ///
 /// ```
 /// use jh7110_clock_and_reset::{
-///     Gmac0BringUp, GMAC0_BRING_UP, GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX,
+///     Gmac0BringUp, GMAC0_BRING_UP, TransmitParent,
 /// };
 ///
 /// // A VisionFive 2 v1.3B's choice of parent:
 /// const PLAN: Gmac0BringUp = GMAC0_BRING_UP
-///     .with_transmit_parent(GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX);
+///     .with_transmit_parent(TransmitParent::ReducedMediaIndependentInterfaceRtx);
 /// assert_eq!(PLAN.steps().count(), GMAC0_BRING_UP.steps().count() + 1);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -729,10 +729,10 @@ impl Gmac0BringUp {
     ///
     /// ```
     /// use jh7110_clock_and_reset::{
-    ///     GMAC0_BRING_UP, GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX as PARENT,
-    ///     Gmac0Step,
+    ///     GMAC0_BRING_UP, Gmac0Step, TransmitParent,
     /// };
     ///
+    /// const PARENT: TransmitParent = TransmitParent::ReducedMediaIndependentInterfaceRtx;
     /// let plan = GMAC0_BRING_UP.with_transmit_parent(PARENT);
     /// assert_eq!(plan.steps().nth(3), Some(Gmac0Step::AlwaysOn(PARENT.step())));
     /// ```
@@ -822,31 +822,6 @@ pub const GMAC0_BRING_UP: Gmac0BringUp = Gmac0BringUp {
     ),
 };
 
-/// **`gmac0_tx` fed from `gmac0_rmii_rtx`**: the transmit parent that is the reduced
-/// media-independent interface (RMII) clock, which feeds both the transmit and the receive
-/// selectors of Ethernet port 0. No source expands `RTX`, so the name keeps it as written.
-///
-/// It is the parent the upstream VisionFive 2 v1.3B tree assigns,
-/// `jh7110-starfive-visionfive-2-v1.3b.dts` (\[v1.3b-dts\]):
-///
-/// ```text
-/// &gmac0 {
-///     starfive,tx-use-rgmii-clk;
-///     assigned-clocks = <&aoncrg JH7110_AONCLK_GMAC0_TX>;
-///     assigned-clock-parents = <&aoncrg JH7110_AONCLK_GMAC0_RMII_RTX>;
-/// };
-/// ```
-///
-/// [`gmac0_transmit_parent`] answers this parent for that tree. It is the value for a caller that
-/// has no tree to read, and a board whose electrically erasable programmable read-only memory (EEPROM) reports printed circuit board (PCB) revision `0xb2` is a v1.3B. The
-/// v1.2A board file describes no `gmac0`, so it assigns no parent.
-///
-/// [v1.3b-dts]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/contrib/device-tree/src/riscv/starfive/jh7110-starfive-visionfive-2-v1.3b.dts
-#[doc(alias = "rmii")]
-#[doc(alias = "gmac0_rmii_rtx")]
-pub const GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX: TransmitParent =
-    TransmitParent::ReducedMediaIndependentInterfaceRtx;
-
 /// **One of the two inputs of `gmac0_tx`'s parent multiplexer**, the only values
 /// [`Gmac0BringUp::with_transmit_parent`] takes.
 ///
@@ -884,7 +859,26 @@ pub const GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX: Transmi
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TransmitParent {
     /// Input 1, `gmac0_rmii_rtx`: `JH7110_AONCLK_GMAC0_RMII_RTX`, the reduced media-independent
-    /// interface (RMII) reference clock.
+    /// interface (RMII) reference clock, which feeds both the transmit and the receive selectors
+    /// of Ethernet port 0. No source expands `RTX`, so the name keeps it as written.
+    ///
+    /// It is the parent the upstream VisionFive 2 v1.3B tree assigns,
+    /// `jh7110-starfive-visionfive-2-v1.3b.dts` (\[v1.3b-dts\]):
+    ///
+    /// ```text
+    /// &gmac0 {
+    ///     starfive,tx-use-rgmii-clk;
+    ///     assigned-clocks = <&aoncrg JH7110_AONCLK_GMAC0_TX>;
+    ///     assigned-clock-parents = <&aoncrg JH7110_AONCLK_GMAC0_RMII_RTX>;
+    /// };
+    /// ```
+    ///
+    /// [`gmac0_transmit_parent`] answers this parent for that tree. It is the value for a caller
+    /// that has no tree to read, and a board whose electrically erasable programmable read-only
+    /// memory (EEPROM) reports printed circuit board (PCB) revision `0xb2` is a v1.3B. The v1.2A
+    /// board file describes no `gmac0`, so it assigns no parent.
+    ///
+    /// [v1.3b-dts]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/contrib/device-tree/src/riscv/starfive/jh7110-starfive-visionfive-2-v1.3b.dts
     #[doc(alias = "gmac0_rmii_rtx")]
     ReducedMediaIndependentInterfaceRtx,
     /// Input 0, `gmac0_gtxclk`: `JH7110_SYSCLK_GMAC0_GTXCLK`, the SYS domain's gigabit transmit
@@ -1014,8 +1008,8 @@ pub fn gmac0_transmit_parent<'t, E>(
     let parents = whole_specifiers("assigned-clock-parents", parents)?;
     if parents.len() > clocks.len() {
         return Err(Error::MoreParentsThanClocks {
-            clocks: clocks.len(),
-            parents: parents.len(),
+            clock_count: clocks.len(),
+            parent_count: parents.len(),
         });
     }
     let mut found = None;
@@ -1106,10 +1100,10 @@ const WORD_BYTES: u32 = 4;
 ///
 /// [vendor-dts]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/arch/riscv/dts/jh7110.dtsi
 pub struct Domain<D> {
-    reset_assert: u32,
-    reset_status: u32,
-    resets: u32,
-    clocks: u32,
+    reset_assert_offset: u32,
+    reset_status_offset: u32,
+    reset_count: u32,
+    clock_count: u32,
     domain: PhantomData<fn() -> D>,
 }
 
@@ -1606,15 +1600,15 @@ impl<D> Copy for Domain<D> {}
 impl<D> PartialEq for Domain<D> {
     fn eq(&self, other: &Self) -> bool {
         (
-            self.reset_assert,
-            self.reset_status,
-            self.resets,
-            self.clocks,
+            self.reset_assert_offset,
+            self.reset_status_offset,
+            self.reset_count,
+            self.clock_count,
         ) == (
-            other.reset_assert,
-            other.reset_status,
-            other.resets,
-            other.clocks,
+            other.reset_assert_offset,
+            other.reset_status_offset,
+            other.reset_count,
+            other.clock_count,
         )
     }
 }
@@ -1624,10 +1618,10 @@ impl<D> Eq for Domain<D> {}
 impl<D> core::fmt::Debug for Domain<D> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Domain")
-            .field("reset_assert", &self.reset_assert)
-            .field("reset_status", &self.reset_status)
-            .field("resets", &self.resets)
-            .field("clocks", &self.clocks)
+            .field("reset_assert_offset", &self.reset_assert_offset)
+            .field("reset_status_offset", &self.reset_status_offset)
+            .field("reset_count", &self.reset_count)
+            .field("clock_count", &self.clock_count)
             .finish()
     }
 }
@@ -1638,39 +1632,44 @@ impl<D> Domain<D> {
     /// identifiers and plans; a caller describing a domain this crate does not declares a type of
     /// its own for it.
     #[must_use]
-    pub const fn new(reset_assert: u32, reset_status: u32, resets: u32, clocks: u32) -> Self {
+    pub const fn new(
+        reset_assert_offset: u32,
+        reset_status_offset: u32,
+        reset_count: u32,
+        clock_count: u32,
+    ) -> Self {
         Domain {
-            reset_assert,
-            reset_status,
-            resets,
-            clocks,
+            reset_assert_offset,
+            reset_status_offset,
+            reset_count,
+            clock_count,
             domain: PhantomData,
         }
     }
 
     /// Byte offset from the base of the first reset-assert word.
     #[must_use]
-    pub const fn reset_assert(&self) -> u32 {
-        self.reset_assert
+    pub const fn reset_assert_offset(&self) -> u32 {
+        self.reset_assert_offset
     }
 
     /// Byte offset from the base of the first reset-status word.
     #[must_use]
-    pub const fn reset_status(&self) -> u32 {
-        self.reset_status
+    pub const fn reset_status_offset(&self) -> u32 {
+        self.reset_status_offset
     }
 
     /// How many resets this domain has. Bounds [`Domain::reset_bit`], so an out-of-range id
     /// cannot become a write to whatever word the arithmetic lands on.
     #[must_use]
-    pub const fn resets(&self) -> u32 {
-        self.resets
+    pub const fn reset_count(&self) -> u32 {
+        self.reset_count
     }
 
     /// How many clocks this domain has, bounding [`Domain::clock_offset`] for the same reason.
     #[must_use]
-    pub const fn clocks(&self) -> u32 {
-        self.clocks
+    pub const fn clock_count(&self) -> u32 {
+        self.clock_count
     }
 
     /// The byte offset of `clock`'s word, or `None` if this domain has no such clock.
@@ -1681,7 +1680,7 @@ impl<D> Domain<D> {
     /// past this domain's clocks rather than answer an offset into another register.
     #[must_use]
     pub const fn clock_offset(&self, clock: ClockId<D>) -> Option<u32> {
-        if clock.index >= self.clocks {
+        if clock.index >= self.clock_count {
             return None;
         }
         clock.index.checked_mul(WORD_BYTES)
@@ -1699,13 +1698,13 @@ impl<D> Domain<D> {
     #[must_use]
     pub const fn reset_bit(&self, reset: ResetId<D>) -> Option<ResetBit> {
         let id = reset.index;
-        if id >= self.resets {
+        if id >= self.reset_count {
             return None;
         }
         let word = (id / 32) * WORD_BYTES;
         let (Some(assert_offset), Some(status_offset)) = (
-            self.reset_assert.checked_add(word),
-            self.reset_status.checked_add(word),
+            self.reset_assert_offset.checked_add(word),
+            self.reset_status_offset.checked_add(word),
         ) else {
             return None;
         };

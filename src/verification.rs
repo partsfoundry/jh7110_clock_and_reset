@@ -171,13 +171,13 @@ fn clock_offset_is_an_own_word<D>(domain: &Domain<D>) {
     let index: u32 = kani::any();
     match domain.clock_offset(ClockId::new(index)) {
         None => {
-            assert!(index >= domain.clocks());
+            assert!(index >= domain.clock_count());
         }
         Some(offset) => {
-            assert!(index < domain.clocks());
+            assert!(index < domain.clock_count());
             assert_eq!(offset % 4, 0);
-            assert!(offset < 4 * domain.clocks());
-            assert!(offset + 4 <= domain.reset_assert());
+            assert!(offset < 4 * domain.clock_count());
+            assert!(offset + 4 <= domain.reset_assert_offset());
         }
     }
 }
@@ -201,14 +201,14 @@ fn reset_line_is_an_own_bit<D>(domain: &Domain<D>) {
     let id: u32 = kani::any();
     match domain.reset_bit(ResetId::new(id)) {
         None => {
-            assert!(id >= domain.resets());
+            assert!(id >= domain.reset_count());
         }
         Some(bit) => {
-            assert!(id < domain.resets());
+            assert!(id < domain.reset_count());
             assert_eq!(bit.assert_offset % 4, 0);
             assert_eq!(bit.status_offset % 4, 0);
-            let word = bit.assert_offset - domain.reset_assert();
-            assert_eq!(word, bit.status_offset - domain.reset_status());
+            let word = bit.assert_offset - domain.reset_assert_offset();
+            assert_eq!(word, bit.status_offset - domain.reset_status_offset());
             assert_eq!(word, (id / 32) * 4);
             assert_eq!(bit.mask, 1u32 << (id % 32));
             assert!(bit.mask.is_power_of_two());
@@ -259,8 +259,8 @@ fn every_fixed_plan_ungates_its_clocks_before_releasing_a_reset() {
 fn gmac0_takes_its_system_clocks_first_and_ungates_before_releasing() {
     let plan = GMAC0_BRING_UP;
     assert!(is_gmac0_in_order(&plan));
-    let plan = GMAC0_BRING_UP
-        .with_transmit_parent(GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX);
+    let plan =
+        GMAC0_BRING_UP.with_transmit_parent(TransmitParent::ReducedMediaIndependentInterfaceRtx);
     assert!(is_gmac0_in_order(&plan));
     let plan = GMAC0_BRING_UP.with_transmit_parent(TransmitParent::GigabitTransmit);
     assert!(is_gmac0_in_order(&plan));
@@ -720,14 +720,19 @@ fn any_step() -> Step<SystemTopGroup> {
 fn a_walk_writes_every_clock_before_its_first_reset_write() {
     let steps = [any_step(), any_step(), any_step()];
     kani::assume(ungates_before_releasing(&steps, &SYSTEM_TOP_GROUP));
-    let polls: u32 = kani::any();
-    kani::assume(polls <= 2);
+    let maximum_polls: u32 = kani::any();
+    kani::assume(maximum_polls <= 2);
     let mut window = AnyWindow::new();
-    let _ = bring_up(&SYSTEM_TOP_GROUP, Plan::new(&steps), &mut window, polls);
+    let _ = bring_up(
+        &SYSTEM_TOP_GROUP,
+        Plan::new(&steps),
+        &mut window,
+        maximum_polls,
+    );
     let mut reset_written = false;
     for access in window.accesses() {
         if let Some(Logged::Write { offset, .. }) = *access {
-            if offset == SYSTEM_TOP_GROUP.reset_assert() {
+            if offset == SYSTEM_TOP_GROUP.reset_assert_offset() {
                 reset_written = true;
             } else {
                 assert!(!reset_written);
@@ -836,11 +841,16 @@ impl RegisterAccess<AlwaysOn> for AnyWindows {
 #[kani::unwind(26)]
 fn a_reset_takes_at_most_the_bounds_count_of_status_reads() {
     let reset = ResetId::<SystemTopGroup>::new(kani::any());
-    let polls: u32 = kani::any();
-    kani::assume(polls <= 4);
+    let maximum_polls: u32 = kani::any();
+    kani::assume(maximum_polls <= 4);
     let steps = [Step::DeassertReset(reset)];
     let mut window = AnyWindow::new();
-    let walked = bring_up(&SYSTEM_TOP_GROUP, Plan::new(&steps), &mut window, polls);
+    let walked = bring_up(
+        &SYSTEM_TOP_GROUP,
+        Plan::new(&steps),
+        &mut window,
+        maximum_polls,
+    );
     let Some(bit) = SYSTEM_TOP_GROUP.reset_bit(reset) else {
         assert_eq!(window.accesses_made, 0);
         return;
@@ -861,12 +871,12 @@ fn a_reset_takes_at_most_the_bounds_count_of_status_reads() {
         }
     }
     assert!(written);
-    assert!(status_reads <= polls);
+    assert!(status_reads <= maximum_polls);
     match walked {
         Ok(_) => assert!(last_status.is_some_and(|word| is_deasserted(word, bit.mask))),
-        Err(_) => assert_eq!(status_reads, polls),
+        Err(_) => assert_eq!(status_reads, maximum_polls),
     }
-    if polls == 0 {
+    if maximum_polls == 0 {
         assert!(walked.is_err());
     }
 }
@@ -880,23 +890,28 @@ fn a_reset_takes_at_most_the_bounds_count_of_status_reads() {
 #[kani::unwind(26)]
 fn after_a_refusal_the_walk_makes_no_further_write() {
     let steps = [any_step(), any_step(), any_step()];
-    let polls: u32 = kani::any();
-    kani::assume(polls <= 2);
+    let maximum_polls: u32 = kani::any();
+    kani::assume(maximum_polls <= 2);
     let mut window = AnyWindow::new();
-    match bring_up(&SYSTEM_TOP_GROUP, Plan::new(&steps), &mut window, polls) {
+    match bring_up(
+        &SYSTEM_TOP_GROUP,
+        Plan::new(&steps),
+        &mut window,
+        maximum_polls,
+    ) {
         Ok(done) => {
             assert_eq!(done.steps_taken(), 3);
             assert_eq!(window.writes(), 3);
         }
         Err(refused) => {
-            assert!(refused.step() < 3);
-            let wrote = match refused.cause() {
+            assert!(refused.step_index() < 3);
+            let wrote = match refused.error() {
                 Error::ClockNotEnabled { .. } | Error::ResetNotReleased { .. } => 1,
                 _ => 0,
             };
-            assert_eq!(window.writes(), refused.step() + wrote);
+            assert_eq!(window.writes(), refused.step_index() + wrote);
             let last = window.accesses().last().copied().flatten();
-            if wrote == 1 && polls > 0 {
+            if wrote == 1 && maximum_polls > 0 {
                 assert!(matches!(last, Some(Logged::Read { .. })));
             }
         }

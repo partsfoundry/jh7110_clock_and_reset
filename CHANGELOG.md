@@ -3,6 +3,21 @@
 Dates are UTC. One line per release, what changed and why, so a reader of the diff has the
 sentence beside it.
 
+## 0.1.0-pre.4
+
+- Breaking: the names round. `Domain::reset_assert` and `reset_status` are `reset_assert_offset` and
+  `reset_status_offset`, and `Domain::resets` and `clocks` are `reset_count` and `clock_count`;
+  `Domain::new` takes its parameters under the same names. `BringUpError::step` is `step_index`,
+  and `BringUpError::cause` and `into_cause` are `error` and `into_error`, as
+  `std::io::IntoInnerError` names its own (and the inherent method no longer shadows the
+  deprecated `core::error::Error::cause`). The maintainers ruled these names (2026-12-09).
+- Breaking: the `polls` parameter of `bring_up`, `bring_up_gmac0` and `bring_up_specifiers` is
+  `maximum_polls`; `Error::MoreParentsThanClocks` carries `clock_count` and `parent_count`, and
+  `Error::RegisterNamePastEntries` carries `entry_count`. The names are provisional.
+- Breaking: the constant `GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX` is gone,
+  since it duplicated `TransmitParent::ReducedMediaIndependentInterfaceRtx`; use the variant.
+  The removal is provisional.
+
 ## 0.1.0-pre.3
 
 - Added: the crate carries a plan out. `bring_up` walks a `Plan<D>` through a caller's

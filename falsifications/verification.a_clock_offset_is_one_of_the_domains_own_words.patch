@@ -3,7 +3,7 @@ Falsifies `jh7110_clock_and_reset::verification::a_clock_offset_is_one_of_the_do
 The defect: the bound is off by one (`>` for `>=`), so the index one past the last clock is given
 an offset, which is the first word of whatever follows the clock words.
 
-Expected to fail: the harness's `assert!(index < domain.clocks())` on a returned offset.
+Expected to fail: the harness's `assert!(index < domain.clock_count())` on a returned offset.
 
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
@@ -12,8 +12,8 @@ diff --git a/src/lib.rs b/src/lib.rs
      /// past this domain's clocks rather than answer an offset into another register.
      #[must_use]
      pub const fn clock_offset(&self, clock: ClockId<D>) -> Option<u32> {
--        if clock.index >= self.clocks {
-+        if clock.index > self.clocks {
+-        if clock.index >= self.clock_count {
++        if clock.index > self.clock_count {
              return None;
          }
          clock.index.checked_mul(WORD_BYTES)
