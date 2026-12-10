@@ -295,20 +295,25 @@ jh7110_clock_and_reset = { git = "https://github.com/partsfoundry/jh7110_clock_a
 
 A pre-release tag, `v0.1.0-pre.4` for one, names a commit that carries its version; `tag = "v0.1.0-pre.4"` may stand in for `rev`.
 
+## Hardware evidence
+
+Version 0.1.0-pre.5 (tag `v0.1.0-pre.5`, commit `bef6a0c`) has run on a VisionFive 2 (JH7110). The
+TRNG's clocks 15 and 16 were gated and its reset 3 held asserted. `bring_up` of `ENTROPY_BRING_UP`
+over the STG window then answered `BringUp { steps_taken: 3, was_already_up: false }`. Both clock
+words read `0x80000000` after the walk, the reset's status bit read released, and the TRNG then
+gave 32 bytes.
+
 ## BUGS
 
-- Nobody has run the walks on a board. The walk's order is the plan's, and only a board shows that
-  the silicon needs it.
-- The names `RegisterAccess`, `bring_up`, `bring_up_gmac0`, `bring_up_specifiers`, `BringUp`,
-  `BringUpError` and the walk's `Error` variants are provisional.
+- One plan has run with the walk on a board: the TRNG's, at the commit above. No other plan, and
+  no other commit, has. The walk's order is the plan's, and only a board shows that the silicon
+  needs it.
 - One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
   `inter_integrated_circuit_5_clock_hertz` gives there. The crate makes no claim about any
   other board.
 - `Step`, `Error`, `DeviceSpecifier`, `ResetBit`, `ResetBitPhysicalAddresses` and `WindowSpelling` are
   `#[non_exhaustive]`, so a later release can add a step kind, an error, a domain or a field without
   a breaking change. Match a `Step`, an `Error` or a `DeviceSpecifier` with a wildcard arm.
-- The names `TransmitParent`, `ReducedMediaIndependentInterfaceRtx` and `GigabitTransmit` are
-  provisional.
 - The reset `SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS` also resets the direct
   memory access (DMA) engine, so the crate offers no assert.
 - Some items describe one board and not the chip: the PMIC bus plan and the I2C5 clock chain follow
