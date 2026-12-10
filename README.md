@@ -1,5 +1,7 @@
 # jh7110_clock_and_reset
 
+[![crates.io](https://img.shields.io/crates/v/jh7110_clock_and_reset.svg)](https://crates.io/crates/jh7110_clock_and_reset)
+[![docs.rs](https://img.shields.io/docsrs/jh7110_clock_and_reset)](https://docs.rs/jh7110_clock_and_reset)
 [![check](https://github.com/partsfoundry/jh7110_clock_and_reset/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/partsfoundry/jh7110_clock_and_reset/actions/workflows/ci.yml?query=branch%3Amain)
 [![proofs](https://github.com/partsfoundry/jh7110_clock_and_reset/actions/workflows/proofs.yml/badge.svg?branch=main)](https://github.com/partsfoundry/jh7110_clock_and_reset/actions/workflows/proofs.yml?query=branch%3Amain)
 [![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/partsfoundry/jh7110_clock_and_reset#license)
@@ -285,15 +287,18 @@ Repeat the last line for the other two targets. The proofs use Kani's own toolch
 
 ## Using it
 
-The project has not published this crate, and publishing is on hold. Depend on it by git, pinned
-to a commit of this repository and never to a branch:
+Add the crate to a project:
+
+```sh
+cargo add jh7110_clock_and_reset
+```
+
+or name it in `Cargo.toml`:
 
 ```toml
 [dependencies]
-jh7110_clock_and_reset = { git = "https://github.com/partsfoundry/jh7110_clock_and_reset", rev = "<full commit hash>" }
+jh7110_clock_and_reset = "0.1"
 ```
-
-A pre-release tag, `v0.1.0-pre.4` for one, names a commit that carries its version; `tag = "v0.1.0-pre.4"` may stand in for `rev`.
 
 ## Hardware evidence
 

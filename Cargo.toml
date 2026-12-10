@@ -1,6 +1,6 @@
 [package]
 name = "jh7110_clock_and_reset"
-version = "0.1.0-pre.5"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
 description = "StarFive JH7110 clock and reset generator logic: register offsets, bring-up plans and both device trees' bindings"
@@ -11,7 +11,6 @@ documentation = "https://docs.rs/jh7110_clock_and_reset"
 keywords = ["no-std", "kani", "driver", "jh7110", "starfive"]
 categories = ["no-std", "no-std::no-alloc", "embedded", "hardware-support"]
 include = ["/src/**", "/README.md", "/CHANGELOG.md", "/LICENSE-*", "/clippy.toml", "/falsifications/**"]
-publish = false     # stays false until the release that publishes this crate
 
 [package.metadata.docs.rs]
 targets = ["riscv64gc-unknown-linux-gnu"]
