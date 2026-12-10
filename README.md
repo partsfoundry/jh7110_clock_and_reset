@@ -1,7 +1,5 @@
 # jh7110_clock_and_reset
 
-[![crates.io](https://img.shields.io/crates/v/jh7110_clock_and_reset.svg)](https://crates.io/crates/jh7110_clock_and_reset)
-[![docs.rs](https://img.shields.io/docsrs/jh7110_clock_and_reset)](https://docs.rs/jh7110_clock_and_reset)
 [![check](https://github.com/partsfoundry/jh7110_clock_and_reset/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/partsfoundry/jh7110_clock_and_reset/actions/workflows/ci.yml?query=branch%3Amain)
 [![proofs](https://github.com/partsfoundry/jh7110_clock_and_reset/actions/workflows/proofs.yml/badge.svg?branch=main)](https://github.com/partsfoundry/jh7110_clock_and_reset/actions/workflows/proofs.yml?query=branch%3Amain)
 [![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/partsfoundry/jh7110_clock_and_reset#license)
