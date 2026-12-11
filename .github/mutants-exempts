@@ -6,3 +6,7 @@ src/lib.rs: replace | with ^ in ClockWord::with_parent # word & !CLOCK_MULTIPLEX
 src/lib.rs: replace | with ^ in ClockWord::with_divider # word & !CLOCK_DIVIDER_MASK and a divider already refused past 24 bits are disjoint, so | equals ^
 src/lib.rs: replace < with <= in sd_card_divider_for # the branch returns 1, and at divider == 1 the value returned below is also 1
 src/lib.rs: replace > with >= in sd_card_divider_for # the branch returns MAXIMUM_SD_CARD_DIVIDER, and at divider == MAXIMUM_SD_CARD_DIVIDER the value returned below is the same
+src/rate.rs: replace < with <= in selected_parent # a table gives each multiplexer the smallest width that holds every input, so a field value equal to the parent count is unreachable
+src/rate.rs: replace < with <= in fill_parents # the first bound, `index < N`, stops at N or sooner and N is at most four, so the changed second bound never reaches index four
+src/rate.rs: replace < with <= in root_hertz # every `BoardClock` variant has an index below `COUNT`, so the out-of-range branch is unreachable
+src/rate.rs: replace -= with /= in clock_hertz # the mutant loops forever and a test process cannot fail a hang; every rate test covers the unmutated loop

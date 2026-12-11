@@ -967,3 +967,84 @@ fn each_write_changes_only_the_bits_its_step_names() {
     }
     assert!(window.writes() <= 1);
 }
+
+/// Falsification: replayable `falsifications/verification.clock_rate_is_total.patch`
+/// **Every clock's rate is a value**: `axi_cfg0`'s two words symbolic, its chain answers a rate no
+/// greater than the largest root; a clock past any table answers zero rather than indexing past it.
+/// The host test `every_clock_in_every_tree_reaches_a_root_within_the_bound` walks every clock.
+#[kani::proof]
+#[kani::unwind(3)]
+fn clock_rate_is_total() {
+    let rates = ClockSourceRates {
+        oscillator_hertz: 24_000_000,
+        phase_locked_loop_0_hertz: 1_000_000_000,
+        phase_locked_loop_1_hertz: 1_000_000_000,
+        phase_locked_loop_2_hertz: 1_188_000_000,
+        board_hertz: [50_000_000; BoardClock::COUNT],
+    };
+    let mut system =
+        [0u32; SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0.index() as usize + 1];
+    system[SYSTEM_CLOCK_BUS_ROOT.index() as usize] = kani::any();
+    system[SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0.index() as usize] =
+        kani::any();
+    let words = ClockWords::new(&system, &[], &[]);
+    let hertz = clock_hertz(
+        RateClock::system(SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0),
+        &words,
+        &rates,
+    );
+    assert!(hertz <= 1_188_000_000);
+    assert_eq!(
+        clock_hertz(
+            RateClock::System(SYSTEM_CLOCK_TREE.len() as u32),
+            &words,
+            &rates
+        ),
+        0
+    );
+    assert_eq!(
+        clock_hertz(
+            RateClock::SystemTopGroup(SYSTEM_TOP_GROUP_CLOCK_TREE.len() as u32),
+            &words,
+            &rates
+        ),
+        0
+    );
+    assert_eq!(
+        clock_hertz(
+            RateClock::AlwaysOn(ALWAYS_ON_CLOCK_TREE.len() as u32),
+            &words,
+            &rates
+        ),
+        0
+    );
+}
+
+/// Falsification: replayable `falsifications/verification.a_zero_divider_field_divides_by_one.patch`
+/// **A divider field that reads zero divides by one**: for any `bus_root` word, the rate of
+/// `axi_cfg0` with a zero divider field is exactly `bus_root`'s rate.
+#[kani::proof]
+#[kani::unwind(3)]
+fn a_zero_divider_field_divides_by_one() {
+    let bus_root: u32 = kani::any();
+    let mut system =
+        [0u32; SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0.index() as usize + 1];
+    system[SYSTEM_CLOCK_BUS_ROOT.index() as usize] = bus_root;
+    system[SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0.index() as usize] = 0;
+    let words = ClockWords::new(&system, &[], &[]);
+    let rates = ClockSourceRates {
+        oscillator_hertz: 24_000_000,
+        phase_locked_loop_0_hertz: 1_000_000_000,
+        phase_locked_loop_1_hertz: 1_000_000_000,
+        phase_locked_loop_2_hertz: 1_188_000_000,
+        board_hertz: [50_000_000; BoardClock::COUNT],
+    };
+    assert_eq!(
+        clock_hertz(
+            RateClock::system(SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0),
+            &words,
+            &rates,
+        ),
+        clock_hertz(RateClock::system(SYSTEM_CLOCK_BUS_ROOT), &words, &rates,)
+    );
+}
