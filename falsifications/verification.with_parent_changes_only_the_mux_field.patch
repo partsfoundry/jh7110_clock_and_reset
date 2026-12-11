@@ -9,7 +9,7 @@ Expected to fail: the harness's `assert!(parent <= 0x3f)` on an accepted parent.
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -477,7 +477,7 @@ impl ClockWord {
+@@ -486,7 +486,7 @@ impl ClockWord {
      ///
      /// [`Error::ParentTooWide`] when `parent` does not fit the six-bit field.
      pub const fn with_parent(self, parent: u32) -> Result<Self, Error> {

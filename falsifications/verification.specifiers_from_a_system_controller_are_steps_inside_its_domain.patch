@@ -8,7 +8,7 @@ Expected to fail: the harness's `assert!(!released)` on a clock step.
 diff --git a/src/specifiers.rs b/src/specifiers.rs
 --- a/src/specifiers.rs
 +++ b/src/specifiers.rs
-@@ -356,10 +356,10 @@ where
+@@ -458,10 +458,10 @@ where
          if self.failed {
              return None;
          }

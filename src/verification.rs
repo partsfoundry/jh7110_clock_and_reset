@@ -159,10 +159,12 @@ fn with_divider_changes_only_the_divider_field() {
 /// `4 * clocks`, which ends before the domain's first reset word.
 #[kani::proof]
 fn a_clock_offset_is_one_of_the_domains_own_words() {
-    match kani::any::<u8>() % 3 {
+    match kani::any::<u8>() % 5 {
         0 => clock_offset_is_an_own_word(&SYSTEM_TOP_GROUP),
         1 => clock_offset_is_an_own_word(&ALWAYS_ON),
-        _ => clock_offset_is_an_own_word(&SYSTEM),
+        2 => clock_offset_is_an_own_word(&SYSTEM),
+        3 => clock_offset_is_an_own_word(&IMAGE_SIGNAL_PROCESSING),
+        _ => clock_offset_is_an_own_word(&VIDEO_OUTPUT),
     }
 }
 
@@ -189,10 +191,12 @@ fn clock_offset_is_an_own_word<D>(domain: &Domain<D>) {
 /// `id / 32` at most, and a mask of exactly one bit, the bit `id % 32`.
 #[kani::proof]
 fn a_reset_line_is_one_bit_of_one_of_the_domains_own_words() {
-    match kani::any::<u8>() % 3 {
+    match kani::any::<u8>() % 5 {
         0 => reset_line_is_an_own_bit(&SYSTEM_TOP_GROUP),
         1 => reset_line_is_an_own_bit(&ALWAYS_ON),
-        _ => reset_line_is_an_own_bit(&SYSTEM),
+        2 => reset_line_is_an_own_bit(&SYSTEM),
+        3 => reset_line_is_an_own_bit(&IMAGE_SIGNAL_PROCESSING),
+        _ => reset_line_is_an_own_bit(&VIDEO_OUTPUT),
     }
 }
 
@@ -218,11 +222,12 @@ fn reset_line_is_an_own_bit<D>(domain: &Domain<D>) {
 
 /// Falsification: replayable `falsifications/verification.every_fixed_plan_ungates_its_clocks_before_releasing_a_reset.patch`
 /// **Every fixed plan ungates its clocks before it releases a reset**: the TRNG's, the PMIC
-/// bus's, both SD/MMC slots' and the PCI Express ports' plans hold only ids inside their own
+/// bus's, both SD/MMC slots', the PCI Express ports', the ISP controller's and CSI receiver's,
+/// and the VOUT controller's and display controller's plans hold only ids inside their own
 /// domain, put every clock step ahead of every reset release, and choose a clock's parent before
 /// enabling that clock. The Ethernet controller's two-domain plan has a harness of its own below.
 #[kani::proof]
-#[kani::unwind(10)]
+#[kani::unwind(18)]
 fn every_fixed_plan_ungates_its_clocks_before_releasing_a_reset() {
     assert!(ungates_before_releasing(
         ENTROPY_BRING_UP.steps(),
@@ -245,6 +250,22 @@ fn every_fixed_plan_ungates_its_clocks_before_releasing_a_reset() {
     assert!(ungates_before_releasing(
         PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP[1].steps(),
         &SYSTEM_TOP_GROUP
+    ));
+    assert!(ungates_before_releasing(
+        IMAGE_SIGNAL_PROCESSING_SYSTEM_BRING_UP.steps(),
+        &SYSTEM
+    ));
+    assert!(ungates_before_releasing(
+        MIPI_CSI_RECEIVER_BRING_UP.steps(),
+        &IMAGE_SIGNAL_PROCESSING
+    ));
+    assert!(ungates_before_releasing(
+        VIDEO_OUTPUT_SYSTEM_BRING_UP.steps(),
+        &SYSTEM
+    ));
+    assert!(ungates_before_releasing(
+        DISPLAY_CONTROLLER_BRING_UP.steps(),
+        &VIDEO_OUTPUT
     ));
 }
 
@@ -560,6 +581,8 @@ fn a_clock_physical_address_is_one_whole_word_of_the_window() {
     check_clock_physical_address(&SYSTEM_TOP_GROUP);
     check_clock_physical_address(&ALWAYS_ON);
     check_clock_physical_address(&SYSTEM);
+    check_clock_physical_address(&IMAGE_SIGNAL_PROCESSING);
+    check_clock_physical_address(&VIDEO_OUTPUT);
 }
 
 fn check_reset_bit_physical_addresses<D>(domain: &Domain<D>) {
@@ -597,6 +620,8 @@ fn a_reset_bit_physical_addresses_is_two_whole_words_of_the_window() {
     check_reset_bit_physical_addresses(&SYSTEM_TOP_GROUP);
     check_reset_bit_physical_addresses(&ALWAYS_ON);
     check_reset_bit_physical_addresses(&SYSTEM);
+    check_reset_bit_physical_addresses(&IMAGE_SIGNAL_PROCESSING);
+    check_reset_bit_physical_addresses(&VIDEO_OUTPUT);
 }
 
 /// Falsification: replayable `falsifications/verification.is_deasserted_reads_the_bit_the_mask_names.patch`
