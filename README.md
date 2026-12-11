@@ -285,15 +285,18 @@ Repeat the last line for the other two targets. The proofs use Kani's own toolch
 
 ## Using it
 
-The project has not published this crate, and publishing is on hold. Depend on it by git, pinned
-to a commit of this repository and never to a branch:
+Add the crate to a project:
+
+```sh
+cargo add jh7110_clock_and_reset
+```
+
+or name it in `Cargo.toml`:
 
 ```toml
 [dependencies]
-jh7110_clock_and_reset = { git = "https://github.com/partsfoundry/jh7110_clock_and_reset", rev = "<full commit hash>" }
+jh7110_clock_and_reset = "0.1"
 ```
-
-A pre-release tag, `v0.1.0-pre.4` for one, names a commit that carries its version; `tag = "v0.1.0-pre.4"` may stand in for `rev`.
 
 ## Hardware evidence
 
