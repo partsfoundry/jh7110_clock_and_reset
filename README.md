@@ -300,6 +300,29 @@ or name it in `Cargo.toml`:
 jh7110_clock_and_reset = "0.1"
 ```
 
+## Clock and reset traits
+
+The crate implements no clock or reset trait and has no feature for one. A caller that already
+speaks such a trait writes a small adapter over the public pieces: `clock_offset`, `reset_bit`, a
+`RegisterAccess` of its own, and `bring_up`.
+
+The traits a driver might name do not fit today:
+
+- embedded-hal 1.0 defines no clock or reset trait, so there is nothing there to implement.
+- `rdif-clk` 0.5's `Interface` requires `get_rate` and `set_rate` for every clock id. This crate
+  computes the rate of two chains, and issue #36 tracks the rest. The trait also returns a `Vec`
+  from one provided method, so it would carry `alloc` into this crate's graph.
+- `rdif-reset` 0.2's `Interface` requires `assert` as well as `deassert`. This crate offers no
+  assert, on purpose: one shared reset line also resets the direct memory access (DMA) engine.
+  A trait that demands the assert is one this crate cannot implement honestly.
+- FreeBSD's `clknode` and `hwreset` and Linux's common clock and reset frameworks are C interfaces
+  to a kernel's own provider registry, not Rust traits.
+
+No consumer has asked for an adapter. An adapter waits for two changes first: `get_rate` answers
+for every clock, and an assert has a safe answer. It then belongs behind a feature named for the
+dependency and its version, or in a separate crate if it needs `alloc`. The default build keeps no
+dependency.
+
 ## Hardware evidence
 
 Version 0.1.0-pre.5 (tag `v0.1.0-pre.5`, commit `bef6a0c`) has run on a VisionFive 2 (JH7110). The

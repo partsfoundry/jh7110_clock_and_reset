@@ -3,6 +3,13 @@
 Dates are UTC. One line per release, what changed and why, so a reader of the diff has the
 sentence beside it.
 
+## Unreleased
+
+- Docs: the README states that the crate implements no clock or reset trait, and why.
+  `rdif-clk` requires `get_rate` and `set_rate` for every clock, `rdif-reset` requires `assert`,
+  and embedded-hal 1.0 defines neither. The question comes back when a driver outside the crate
+  wants an adapter.
+
 ## 0.1.0 (2026-12-10)
 
 - First version. The register offsets, bit fields and bring-up plans of the JH7110's clock and
