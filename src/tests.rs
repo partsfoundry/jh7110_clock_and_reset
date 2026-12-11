@@ -8,9 +8,14 @@ fn inter_integrated_circuit_5s_clock_and_reset_land_where_the_manual_puts_them()
     // The manual's "U5 Clock I2C APB" word at 0x23c (SYS CRG table 144), and the OpenSBI of a
     // VisionFive 2, `0x13020228 + 5 * 4`, for the same gate: two derivations of 0x23c. The reset is
     // the manual's `rstn_u5_i2c_rstn_apb`, bit 17 of the selector at 0x300 (table 193).
-    assert_eq!(SYSTEM.clock_offset(SYSCLK_I2C5_APB), Some(0x23c));
+    assert_eq!(
+        SYSTEM.clock_offset(SYSTEM_CLOCK_INTER_INTEGRATED_CIRCUIT_5_ADVANCED_PERIPHERAL_BUS),
+        Some(0x23c)
+    );
     assert_eq!(0x228 + 5 * 4, 0x23c);
-    let r = SYSTEM.reset_bit(SYSRST_I2C5_APB).unwrap();
+    let r = SYSTEM
+        .reset_bit(SYSTEM_RESET_INTER_INTEGRATED_CIRCUIT_5_ADVANCED_PERIPHERAL_BUS)
+        .unwrap();
     assert_eq!(
         (r.assert_offset, r.status_offset, r.mask),
         (0x300, 0x310, 1 << 17)
@@ -111,11 +116,11 @@ fn the_two_trees_agree_on_the_identifiers() {
 
     assert_eq!(
         VENDOR_SECURITY_HCLK - VENDOR_SYSTEM_TOP_GROUP_CLOCK_BASE,
-        STGCLK_SECURITY_AHB.index()
+        SYSTEM_TOP_GROUP_CLOCK_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS.index()
     );
     assert_eq!(
         VENDOR_SECURITY_MISCAHB_CLK - VENDOR_SYSTEM_TOP_GROUP_CLOCK_BASE,
-        STGCLK_SECURITY_MISC_AHB.index()
+        SYSTEM_TOP_GROUP_CLOCK_SECURITY_MISCELLANEOUS_ADVANCED_HIGH_PERFORMANCE_BUS.index()
     );
     assert_eq!(
         VENDOR_SECURITY_TOP_HRESETN - VENDOR_SYSTEM_TOP_GROUP_RESET_BASE,
@@ -127,11 +132,14 @@ fn the_two_trees_agree_on_the_identifiers() {
 fn clock_words_are_one_per_index_and_bounded() {
     assert_eq!(SYSTEM_TOP_GROUP.clock_offset(ClockId::new(0)), Some(0x00));
     assert_eq!(
-        SYSTEM_TOP_GROUP.clock_offset(STGCLK_SECURITY_AHB),
+        SYSTEM_TOP_GROUP
+            .clock_offset(SYSTEM_TOP_GROUP_CLOCK_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
         Some(0x3c)
     );
     assert_eq!(
-        SYSTEM_TOP_GROUP.clock_offset(STGCLK_SECURITY_MISC_AHB),
+        SYSTEM_TOP_GROUP.clock_offset(
+            SYSTEM_TOP_GROUP_CLOCK_SECURITY_MISCELLANEOUS_ADVANCED_HIGH_PERFORMANCE_BUS
+        ),
         Some(0x40)
     );
     // 29 clocks, so 28 is the last. An identifier from another domain gets nothing rather
@@ -263,9 +271,11 @@ fn gmac0s_plan_ungates_every_clock_before_either_reset_and_leaves_the_parent_to_
     assert_eq!(
         steps[..3],
         [
-            Gmac0Step::System(Step::EnableClock(SYSCLK_GMAC0_GTXCLK)),
-            Gmac0Step::System(Step::EnableClock(SYSCLK_GMAC0_GTXC)),
-            Gmac0Step::System(Step::EnableClock(SYSCLK_GMAC0_PTP)),
+            Gmac0Step::System(Step::EnableClock(SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_CLOCK)),
+            Gmac0Step::System(Step::EnableClock(SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT)),
+            Gmac0Step::System(Step::EnableClock(
+                SYSTEM_CLOCK_GMAC0_PRECISION_TIME_PROTOCOL
+            )),
         ],
         "the parent of gtxc before gtxc"
     );
@@ -332,7 +342,10 @@ fn the_word_offsets_match_the_vendor_u_boots_own_constants() {
             .mask,
         1 << 1
     );
-    assert_eq!(SYSTEM.clock_offset(SYSCLK_GMAC0_GTXC), Some(0x1bc));
+    assert_eq!(
+        SYSTEM.clock_offset(SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT),
+        Some(0x1bc)
+    );
 }
 
 #[test]
@@ -775,7 +788,7 @@ fn the_vendor_numbering_splits_into_the_three_domains_at_their_group_starts() {
         [
             sys(Step::EnableClock(ClockId::new(189))),
             stg_clock(0),
-            stg_clock(STGCLK_SECURITY_AHB.index()),
+            stg_clock(SYSTEM_TOP_GROUP_CLOCK_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS.index()),
             stg_clock(28),
             aon_clock(0),
             aon_clock(ALWAYS_ON_CLOCK_GMAC0_TRANSMIT.index()),
@@ -820,7 +833,9 @@ fn foreign_specifiers_are_surfaced_with_their_cells_and_not_dropped() {
                 pointer_handle: 1,
                 cells: &[0, 0, 0, 190],
             }),
-            sys(Step::EnableClock(SYSCLK_I2C5_APB)),
+            sys(Step::EnableClock(
+                SYSTEM_CLOCK_INTER_INTEGRATED_CIRCUIT_5_ADVANCED_PERIPHERAL_BUS
+            )),
             Ok(DeviceSpecifier::Other {
                 pointer_handle: 1,
                 cells: &[0, 0, 0, 126],
@@ -850,11 +865,13 @@ fn the_upstream_gmac0_node_yields_what_it_names_and_not_the_plan() {
             aon(Step::EnableClock(
                 ALWAYS_ON_CLOCK_GMAC0_ADVANCED_HIGH_PERFORMANCE_BUS
             )),
-            sys(Step::EnableClock(SYSCLK_GMAC0_PTP)),
+            sys(Step::EnableClock(
+                SYSTEM_CLOCK_GMAC0_PRECISION_TIME_PROTOCOL
+            )),
             // The inverter's word has no gate: a caller acting on this sets a bit that is not
             // one, and the transmit gate (5) and the parent of `gtxc` (108) are never named.
             aon(Step::EnableClock(ClockId::new(6))),
-            sys(Step::EnableClock(SYSCLK_GMAC0_GTXC)),
+            sys(Step::EnableClock(SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT)),
             aon(Step::DeassertReset(
                 ALWAYS_ON_RESET_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE
             )),
@@ -866,14 +883,16 @@ fn the_upstream_gmac0_node_yields_what_it_names_and_not_the_plan() {
     let enables_transmit = Ok(DeviceSpecifier::AlwaysOn(Step::EnableClock(
         ALWAYS_ON_CLOCK_GMAC0_TRANSMIT,
     )));
-    let enables_source = sys(Step::EnableClock(SYSCLK_GMAC0_GTXCLK));
+    let enables_source = sys(Step::EnableClock(SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_CLOCK));
     assert!(!items.contains(&enables_transmit) && !items.contains(&enables_source));
     // The fixed plan names both.
     let plan = gmac0_steps(&GMAC0_BRING_UP);
     assert!(plan.contains(&Gmac0Step::AlwaysOn(Step::EnableClock(
         ALWAYS_ON_CLOCK_GMAC0_TRANSMIT
     ))));
-    assert!(plan.contains(&Gmac0Step::System(Step::EnableClock(SYSCLK_GMAC0_GTXCLK))));
+    assert!(plan.contains(&Gmac0Step::System(Step::EnableClock(
+        SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_CLOCK
+    ))));
 }
 
 #[test]
@@ -894,7 +913,9 @@ fn a_foreign_provider_of_zero_cells_is_surfaced_with_no_cells() {
                 pointer_handle: 9,
                 cells: &[],
             }),
-            sys(Step::EnableClock(SYSCLK_I2C5_APB)),
+            sys(Step::EnableClock(
+                SYSTEM_CLOCK_INTER_INTEGRATED_CIRCUIT_5_ADVANCED_PERIPHERAL_BUS
+            )),
         ]
     );
 }
@@ -1051,8 +1072,12 @@ fn a_partial_specifier_is_refused_and_ends_the_walk() {
     assert_eq!(
         walk(&whole, &short, provider),
         [
-            sys(Step::EnableClock(SYSCLK_I2C5_APB)),
-            sys(Step::DeassertReset(SYSRST_I2C5_APB)),
+            sys(Step::EnableClock(
+                SYSTEM_CLOCK_INTER_INTEGRATED_CIRCUIT_5_ADVANCED_PERIPHERAL_BUS
+            )),
+            sys(Step::DeassertReset(
+                SYSTEM_RESET_INTER_INTEGRATED_CIRCUIT_5_ADVANCED_PERIPHERAL_BUS
+            )),
             Err(Error::PartialSpecifier {
                 property: "resets",
                 length_bytes: 11,
@@ -1596,7 +1621,7 @@ fn a_malformed_assignment_is_refused() {
     // syscrg answers it), the always-on generator's clock 3 and the system generator's clock 4.
     for (pointer_handle, id) in [
         (6, 4),
-        (2, SYSCLK_GMAC0_GTXCLK.index()),
+        (2, SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_CLOCK.index()),
         (ALWAYS_ON_PHANDLE, 3),
         (SYSTEM_PHANDLE, 4),
     ] {

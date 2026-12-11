@@ -13,8 +13,8 @@ diff --git a/src/lib.rs b/src/lib.rs
  /// ```
  pub const ENTROPY_BRING_UP: Plan<'static, SystemTopGroup> = Plan::new(&[
 +    Step::DeassertReset(SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
-     Step::EnableClock(STGCLK_SECURITY_AHB),
-     Step::EnableClock(STGCLK_SECURITY_MISC_AHB),
+     Step::EnableClock(SYSTEM_TOP_GROUP_CLOCK_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
+     Step::EnableClock(SYSTEM_TOP_GROUP_CLOCK_SECURITY_MISCELLANEOUS_ADVANCED_HIGH_PERFORMANCE_BUS),
 -    Step::DeassertReset(SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
  ]);
  
