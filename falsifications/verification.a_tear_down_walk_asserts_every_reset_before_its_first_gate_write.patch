@@ -1,0 +1,20 @@
+Falsifies `jh7110_clock_and_reset::verification.a_tear_down_walk_asserts_every_reset_before_its_first_gate_write`.
+
+The defect: `tear_down` walks a plan from its last step to its first, so a teardown plan's clocks
+are gated before its resets are asserted.
+
+Expected to fail: the check that no assert write follows a gate write, `assert!(!gate_written)`.
+
+diff --git a/src/walk.rs b/src/walk.rs
+index 339fec4..dbc061c 100644
+--- a/src/walk.rs
++++ b/src/walk.rs
+@@ -503,7 +503,7 @@ where
+     R: RegisterAccess<D> + ?Sized,
+ {
+     let mut progress = Progress::new(Walk::TearDown);
+-    for &step in plan.steps() {
++    for &step in plan.steps().iter().rev() {
+         progress.record(take_step(domain, step, registers, maximum_status_reads))?;
+     }
+     Ok(progress.finish_tear_down())

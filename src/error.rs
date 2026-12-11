@@ -122,10 +122,25 @@ pub enum Error<E = Infallible> {
         /// The clock's word as the walk read it back.
         clock_word: u32,
     },
+    /// A walk cleared a clock's enable bit, and the word read back still has bit 31 set: the write
+    /// did not land.
+    #[non_exhaustive]
+    ClockNotGated {
+        /// The clock's word as the walk read it back.
+        clock_word: u32,
+    },
     /// A walk released a reset, and its status bit did not read released within the walk's bound.
     /// A clock the line needs is off, or the bound is too short for the line.
     #[non_exhaustive]
     ResetNotDeasserted {
+        /// The last status word the walk read for this line. With a bound of zero, the walk reads
+        /// none after its write, and this is the word it read before.
+        status_word: u32,
+    },
+    /// A walk asserted a reset, and its status bit did not read asserted within the walk's bound.
+    /// The bound is too short for the line.
+    #[non_exhaustive]
+    ResetNotAsserted {
         /// The last status word the walk read for this line. With a bound of zero, the walk reads
         /// none after its write, and this is the word it read before.
         status_word: u32,
@@ -220,9 +235,17 @@ impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
                 f,
                 "the clock word reads {clock_word:#010x} after its enable, with bit 31 clear"
             ),
+            Error::ClockNotGated { clock_word } => write!(
+                f,
+                "the clock word reads {clock_word:#010x} after its gate, with bit 31 set"
+            ),
             Error::ResetNotDeasserted { status_word } => write!(
                 f,
                 "the reset did not read released; its status word last read {status_word:#010x}"
+            ),
+            Error::ResetNotAsserted { status_word } => write!(
+                f,
+                "the reset did not read asserted; its status word last read {status_word:#010x}"
             ),
             Error::ClockOutsideDomain { clock } => {
                 write!(f, "clock {clock} is past its domain's clocks")

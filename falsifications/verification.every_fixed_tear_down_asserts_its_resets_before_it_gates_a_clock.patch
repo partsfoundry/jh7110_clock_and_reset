@@ -1,0 +1,21 @@
+Falsifies `jh7110_clock_and_reset::verification.every_fixed_tear_down_asserts_its_resets_before_it_gates_a_clock`.
+
+The defect: the TRNG's teardown gates its first clock before it asserts its reset, so a teardown
+walk stops a clock while the device is still out of reset.
+
+Expected to fail: `assert!(asserts_before_gating(ENTROPY_TEAR_DOWN.steps(), &SYSTEM_TOP_GROUP))`.
+
+diff --git a/src/teardown.rs b/src/teardown.rs
+index 5f4e0dc..0a6cd12 100644
+--- a/src/teardown.rs
++++ b/src/teardown.rs
+@@ -36,8 +36,8 @@ use crate::*;
+ /// ```
+ #[doc(alias = "tear down")]
+ pub const ENTROPY_TEAR_DOWN: Plan<'static, SystemTopGroup> = Plan::new(&[
+-    Step::AssertReset(SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
+     Step::GateClock(STGCLK_SECURITY_MISC_AHB),
++    Step::AssertReset(SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
+     Step::GateClock(STGCLK_SECURITY_AHB),
+ ]);
+ 

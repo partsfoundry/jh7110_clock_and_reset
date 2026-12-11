@@ -10,11 +10,12 @@ VisionFive 2. It holds the register offsets and bit fields of the STG (System-To
 (always-on) and SYS (system) domains, and what each of the chip's two device trees calls the
 controllers. It holds the bring-up plans that the TRNG (true random number generator), the Ethernet
 controller, both Secure Digital (SD) and MultiMediaCard (MMC) controllers and the I2C bus of the
-PMIC (power management integrated circuit) need. It also holds the Ethernet transmit clock's parent
-as a tree assigns it, and the I2C input-clock arithmetic. It carries a plan out in one call, and
-waits for each reset within a bound you give. It never maps a register: you map the window and
-implement `RegisterAccess` with volatile accesses, and the walk says which word, which bit and in
-what order. It is `no_std`, depends on nothing, and its tests run on the host.
+PMIC (power management integrated circuit) need. It holds a teardown plan for each of them. It also
+holds the Ethernet transmit clock's parent as a tree assigns it, and the I2C input-clock arithmetic.
+It carries a plan out in one call, in either direction, and waits for each reset within a bound you
+give. It never maps a register: you map
+the window and implement `RegisterAccess` with volatile accesses, and the walk says which word, which
+bit and in what order. It is `no_std`, depends on nothing, and its tests run on the host.
 
 ## EXAMPLES
 
@@ -77,6 +78,15 @@ second call after a fix finishes. `bring_up_gmac0` walks the Ethernet controller
 SYS and `AON` windows, and `bring_up_specifiers` walks what a node's `clocks` and `resets` name.
 `examples/entropy_bring_up.rs` prints each access of the TRNG's walk.
 
+`tear_down` is the other direction: `GateClock` clears bit 31 and reads the word back, and
+`AssertReset` sets the line's bit and waits for the status word to read asserted. Each fixed plan has
+a teardown plan that reverses its steps, so it asserts every reset before it gates its clocks:
+`ENTROPY_TEAR_DOWN`, `POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN`, `SD_IO_TEAR_DOWN`,
+`PCI_EXPRESS_SYSTEM_TEAR_DOWN`, `PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN` and `GMAC0_TEAR_DOWN`.
+`tear_down_gmac0` walks the Ethernet controller's teardown across both windows. The TRNG's reset also
+resets the crypto engine and its direct memory access (DMA) engine, so `ENTROPY_TEAR_DOWN` is safe
+only for a caller that owns every device on the line.
+
 A caller that holds the window by address and walks by hand uses `clock_physical_address` and
 `reset_bit_physical_addresses`, which answer `None` for a word that is not whole inside the window.
 `clock_offset` and `reset_bit` give the same words as offsets.
@@ -104,7 +114,7 @@ domain as a type parameter instead.
 
 ## What is proven
 
-Twenty Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch under
+Twenty-four Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch under
 `falsifications/` that makes it fail at its own assertion:
 
 - `ClockWord::with_parent` changes only the clock parent field and `ClockWord::with_divider` only
@@ -120,9 +130,15 @@ Twenty Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsificatio
 - Every fixed plan holds only ids in its domain, enables every clock before it releases any reset,
   and picks a clock's parent before enabling that clock. The fixed plans are the TRNG's, the PMIC
   bus's, both SD/MMC slots' and the PCI (Peripheral Component Interconnect) Express ports'.
+- Every fixed teardown holds only ids in its domain, asserts every reset before it gates any clock,
+  and holds no bring-up step. Each is the reverse of its bring-up plan. The fixed teardowns are the
+  same devices'.
 - The Ethernet controller's plan, in the order `Gmac0BringUp::steps` exports, takes its three SYS
   clocks first and its always-on steps after. It holds to the same rules in each domain, with no
   transmit parent and with either of the two.
+- The Ethernet controller's teardown, in the order `Gmac0TearDown::steps` exports, takes its two
+  always-on resets first, then its always-on clocks, then its SYS clocks, so every reset assert comes
+  before the first gate.
 - A transmit parent read from a tree's `assigned-clocks` and `assigned-clock-parents` selects one of
   the Ethernet transmit clock's two inputs and no other clock. Placed in `Gmac0BringUp` by
   `with_transmit_parent`, it keeps that plan's order and picks the parent while the clock is still off.
@@ -147,6 +163,11 @@ Twenty Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsificatio
   - writes once for each step it takes, once more when the step that stopped it wrote, and never
     after;
   - writes only the bits its step names: bit 31, the parent field, or the one reset bit.
+- The teardown walk, over the same kind of window, for any plan of three STG teardown steps with any
+  identifiers and a bound up to two:
+  - asserts every reset before its first gate write, when the plan asserts before it gates;
+  - reads a reset's status word no more than the bound after its write, finishes only on a read
+    that shows the line asserted, and never finishes with a bound of zero (bounds up to four).
 
 Each harness has a falsification record at
 `falsifications/<module.path>.<harness>.patch`, and "Running one falsification patch" below shows
@@ -235,7 +256,7 @@ From empty Cargo and rustup directories the install took 4 seconds and setup 22.
 cargo kani
 ```
 
-The twenty harnesses take about 25 minutes and peak near 14.5 gigabytes of memory, as
+The twenty-four harnesses take about 25 minutes and peak near 14.5 gigabytes of memory, as
 `/usr/bin/time -v cargo kani` (Linux only; macOS has no `-v`) measured on an x86_64 host. The
 transmit parent harness alone takes about 13 minutes and sets that peak, so run it on a machine
 with 16 gigabytes or more. The harness for the order of the GMAC0 (gigabit media access
@@ -251,8 +272,8 @@ A passing run prints lines that look alarming and mean nothing. Two are warnings
 unstable feature` for `register_tool`, and `Found the following unsupported constructs`. Some
 checks read `Status: UNREACHABLE`, and some read `internal error: entered unreachable code` with
 `Status: SUCCESS`. Many `aborting path on assume(false)` lines are paths Kani discards on
-purpose. The answer is the last line, `Complete - 20 successfully verified harnesses, 0
-failures, 20 total.`, and `cargo kani` exits 0.
+purpose. The answer is the last line, `Complete - 24 successfully verified harnesses, 0
+failures, 24 total.`, and `cargo kani` exits 0.
 
 ### Running one falsification patch
 
@@ -299,8 +320,9 @@ A pre-release tag, `v0.1.0-pre.4` for one, names a commit that carries its versi
 
 - Nobody has run the walks on a board. The walk's order is the plan's, and only a board shows that
   the silicon needs it.
-- The names `RegisterAccess`, `bring_up`, `bring_up_gmac0`, `bring_up_specifiers`, `BringUp`,
-  `BringUpError` and the walk's `Error` variants are provisional.
+- The names `RegisterAccess`, `bring_up`, `bring_up_gmac0`, `bring_up_specifiers`, `tear_down`,
+  `tear_down_gmac0`, `BringUp`, `TearDown`, `BringUpError` and the walk's `Error` variants are
+  provisional.
 - One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
   `inter_integrated_circuit_5_clock_hertz` gives there. The crate makes no claim about any
   other board.
@@ -310,7 +332,8 @@ A pre-release tag, `v0.1.0-pre.4` for one, names a commit that carries its versi
 - The names `TransmitParent`, `ReducedMediaIndependentInterfaceRtx` and `GigabitTransmit` are
   provisional.
 - The reset `SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS` also resets the direct
-  memory access (DMA) engine, so the crate offers no assert.
+  memory access (DMA) engine, so `ENTROPY_TEAR_DOWN` is safe only for a caller that owns every device
+  on the line, or has stopped them.
 - Some items describe one board and not the chip: the PMIC bus plan and the I2C5 clock chain follow
   the VisionFive 2's `AXP15060` wiring.
 - `TransmitParent::ReducedMediaIndependentInterfaceRtx` is the VisionFive 2

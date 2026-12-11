@@ -143,6 +143,16 @@ impl<D> RegisterAccess<D> for Window {
         self.log.push(Write(offset, value));
         if !self.dropped_offsets.contains(&offset) {
             self.set(offset, value);
+            // A line whose assert bit is set reads asserted: clear its status bit. A line whose
+            // bit is clear is released, and `answer_status` sets its status bit after its reads.
+            if let Some(word) = offset
+                .checked_sub(self.reset_assert)
+                .map(|bytes| bytes / 4)
+                .filter(|&word| word < self.reset_words)
+            {
+                let status_offset = self.reset_status + 4 * word;
+                self.set(status_offset, self.word(status_offset) & !value);
+            }
         }
     }
 }
@@ -249,6 +259,7 @@ fn every_fixed_single_domain_plan_walks_to_its_end_and_leaves_every_step_up() {
                     assert!(is_deasserted(window.word(bit.status_offset), bit.mask));
                 }
                 Step::SelectParent { .. } => unreachable!("no fixed plan selects a parent"),
+                _ => unreachable!("no fixed plan tears a device down"),
             }
         }
         // Walked again, the device is found up.
@@ -262,6 +273,247 @@ fn every_fixed_single_domain_plan_walks_to_its_end_and_leaves_every_step_up() {
     walk_all(&SYSTEM, PCI_EXPRESS_SYSTEM_BRING_UP);
     walk_all(&SYSTEM_TOP_GROUP, PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP[0]);
     walk_all(&SYSTEM_TOP_GROUP, PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP[1]);
+}
+
+/// The reverse of a bring-up plan: each clock gated, each reset asserted, and any parent step
+/// dropped, since a teardown leaves a multiplexer as it found it.
+fn reverse_of<D>(plan: Plan<'_, D>) -> Vec<Step<D>> {
+    plan.steps()
+        .iter()
+        .rev()
+        .filter_map(|step| match *step {
+            Step::EnableClock(clock) => Some(Step::GateClock(clock)),
+            Step::DeassertReset(reset) => Some(Step::AssertReset(reset)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn every_fixed_single_domain_tear_down_is_the_reverse_of_its_bring_up() {
+    fn assert_reverse<D>(bring_up: Plan<'_, D>, tear_down: Plan<'_, D>) {
+        assert_eq!(reverse_of(bring_up).as_slice(), tear_down.steps());
+    }
+    assert_reverse(ENTROPY_BRING_UP, ENTROPY_TEAR_DOWN);
+    assert_reverse(
+        POWER_MANAGEMENT_CHIP_BUS_BRING_UP,
+        POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN,
+    );
+    assert_reverse(SD_IO_BRING_UP[0], SD_IO_TEAR_DOWN[0]);
+    assert_reverse(SD_IO_BRING_UP[1], SD_IO_TEAR_DOWN[1]);
+    assert_reverse(PCI_EXPRESS_SYSTEM_BRING_UP, PCI_EXPRESS_SYSTEM_TEAR_DOWN);
+    assert_reverse(
+        PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP[0],
+        PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN[0],
+    );
+    assert_reverse(
+        PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP[1],
+        PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN[1],
+    );
+}
+
+#[test]
+fn gmac0s_tear_down_is_the_reverse_of_its_bring_up() {
+    let expected: Vec<Gmac0Step> = GMAC0_BRING_UP
+        .steps()
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .filter_map(|step| match step {
+            Gmac0Step::System(Step::EnableClock(clock)) => {
+                Some(Gmac0Step::System(Step::GateClock(clock)))
+            }
+            Gmac0Step::AlwaysOn(Step::EnableClock(clock)) => {
+                Some(Gmac0Step::AlwaysOn(Step::GateClock(clock)))
+            }
+            Gmac0Step::AlwaysOn(Step::DeassertReset(reset)) => {
+                Some(Gmac0Step::AlwaysOn(Step::AssertReset(reset)))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(GMAC0_TEAR_DOWN.steps().collect::<Vec<_>>(), expected);
+}
+
+#[test]
+fn the_trng_walk_brings_up_then_takes_down_in_that_order() {
+    let mut window = Window::held(&SYSTEM_TOP_GROUP);
+    bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut window, 1000).unwrap();
+    assert!(is_deasserted(window.word(0x78), 1 << 3));
+    let writes_before = window.writes().len();
+
+    let down = tear_down(&SYSTEM_TOP_GROUP, ENTROPY_TEAR_DOWN, &mut window, 1000).unwrap();
+    assert_eq!(down.steps_taken(), 3);
+    assert!(!down.was_already_down());
+    assert!(!ClockWord::from_bits(window.word(0x3c)).is_enabled());
+    assert!(!ClockWord::from_bits(window.word(0x40)).is_enabled());
+    assert!(!is_deasserted(window.word(0x78), 1 << 3));
+    assert_eq!(
+        &window.writes()[writes_before..],
+        &[(0x74, u32::MAX), (0x40, 0), (0x3c, 0)]
+    );
+}
+
+#[test]
+fn every_fixed_single_domain_tear_down_walks_to_its_end_and_leaves_every_step_down() {
+    fn walk_down<D>(domain: &Domain<D>, bring_up_plan: Plan<'_, D>, tear_down_plan: Plan<'_, D>) {
+        let mut window = Window::held(domain);
+        bring_up(domain, bring_up_plan, &mut window, 4).unwrap();
+        let down = tear_down(domain, tear_down_plan, &mut window, 4).unwrap();
+        assert_eq!(down.steps_taken(), tear_down_plan.steps().len());
+        for step in tear_down_plan.steps() {
+            match *step {
+                Step::GateClock(clock) => {
+                    let word = window.word(domain.clock_offset(clock).unwrap());
+                    assert!(!ClockWord::from_bits(word).is_enabled());
+                }
+                Step::AssertReset(reset) => {
+                    let bit = domain.reset_bit(reset).unwrap();
+                    assert_eq!(window.word(bit.assert_offset) & bit.mask, bit.mask);
+                    assert!(!is_deasserted(window.word(bit.status_offset), bit.mask));
+                }
+                _ => unreachable!("a fixed teardown has only gates and asserts"),
+            }
+        }
+        // Walked again, the device is found down.
+        let again = tear_down(domain, tear_down_plan, &mut window, 4).unwrap();
+        assert!(again.was_already_down());
+    }
+    walk_down(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, ENTROPY_TEAR_DOWN);
+    walk_down(
+        &SYSTEM,
+        POWER_MANAGEMENT_CHIP_BUS_BRING_UP,
+        POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN,
+    );
+    walk_down(&SYSTEM, SD_IO_BRING_UP[0], SD_IO_TEAR_DOWN[0]);
+    walk_down(&SYSTEM, SD_IO_BRING_UP[1], SD_IO_TEAR_DOWN[1]);
+    walk_down(
+        &SYSTEM,
+        PCI_EXPRESS_SYSTEM_BRING_UP,
+        PCI_EXPRESS_SYSTEM_TEAR_DOWN,
+    );
+    walk_down(
+        &SYSTEM_TOP_GROUP,
+        PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP[0],
+        PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN[0],
+    );
+    walk_down(
+        &SYSTEM_TOP_GROUP,
+        PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP[1],
+        PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN[1],
+    );
+}
+
+#[test]
+fn gmac0s_walk_brings_up_then_takes_down_with_every_reset_before_any_gate() {
+    let mut windows = Windows::held();
+    bring_up_gmac0(&GMAC0_BRING_UP, &mut windows, 1000).unwrap();
+    let down = tear_down_gmac0(&GMAC0_TEAR_DOWN, &mut windows, 1000).unwrap();
+    assert_eq!(down.steps_taken(), 8);
+    assert!(!down.was_already_down());
+    assert_eq!(
+        &windows.always_on.writes()[5..],
+        &[
+            (0x38, 0xffff_fffe),
+            (0x38, u32::MAX),
+            (0x14, 0),
+            (0x08, 0),
+            (0x0c, 0),
+        ]
+    );
+    assert_eq!(
+        &windows.system.writes()[3..],
+        &[(0x1b4, 0), (0x1bc, 0), (0x1b0, 0)]
+    );
+    for offset in [0x08, 0x0c, 0x14] {
+        assert!(!ClockWord::from_bits(windows.always_on.word(offset)).is_enabled());
+    }
+    for offset in [0x1b0, 0x1b4, 0x1bc] {
+        assert!(!ClockWord::from_bits(windows.system.word(offset)).is_enabled());
+    }
+    assert_eq!(windows.always_on.word(0x38) & 0b11, 0b11);
+    assert!(!is_deasserted(windows.always_on.word(0x3c), 0b11));
+    assert!(windows.system_top_group.log.is_empty());
+}
+
+#[test]
+fn a_device_found_down_is_reported_down() {
+    let mut window = Window::held(&SYSTEM_TOP_GROUP);
+    let down = tear_down(&SYSTEM_TOP_GROUP, ENTROPY_TEAR_DOWN, &mut window, 1).unwrap();
+    assert_eq!(down.steps_taken(), 3);
+    assert!(down.was_already_down());
+}
+
+#[test]
+fn a_reset_that_never_asserts_stops_the_tear_down_at_its_step() {
+    let mut window = Window::held(&SYSTEM_TOP_GROUP);
+    bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut window, 1000).unwrap();
+    window.dropped_offsets.push(0x74);
+    let refused = tear_down(&SYSTEM_TOP_GROUP, ENTROPY_TEAR_DOWN, &mut window, 3).unwrap_err();
+    assert_eq!(refused.step_index(), 0);
+    assert_eq!(
+        refused.error(),
+        &Error::ResetNotAsserted {
+            status_word: 1 << 3
+        }
+    );
+    // The reset did not assert, so neither clock was gated.
+    assert!(ClockWord::from_bits(window.word(0x3c)).is_enabled());
+    assert!(ClockWord::from_bits(window.word(0x40)).is_enabled());
+}
+
+#[test]
+fn a_gate_that_drops_its_write_stops_the_tear_down_at_its_step() {
+    let mut window = Window::held(&SYSTEM_TOP_GROUP);
+    bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut window, 1000).unwrap();
+    window.dropped_offsets.push(0x40);
+    let refused = tear_down(&SYSTEM_TOP_GROUP, ENTROPY_TEAR_DOWN, &mut window, 1000).unwrap_err();
+    assert_eq!(refused.step_index(), 1);
+    assert_eq!(
+        refused.error(),
+        &Error::ClockNotGated {
+            clock_word: CLOCK_ENABLE
+        }
+    );
+    // The reset was asserted, clock 16 kept its write, and clock 15 was not touched.
+    assert!(!is_deasserted(window.word(0x78), 1 << 3));
+    assert!(ClockWord::from_bits(window.word(0x40)).is_enabled());
+    assert!(ClockWord::from_bits(window.word(0x3c)).is_enabled());
+}
+
+#[test]
+fn a_bound_of_zero_reads_no_status_after_the_assert_and_reports_the_reset_not_asserted() {
+    let mut window = Window::held(&SYSTEM_TOP_GROUP);
+    bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut window, 1000).unwrap();
+    let refused = tear_down(&SYSTEM_TOP_GROUP, ENTROPY_TEAR_DOWN, &mut window, 0).unwrap_err();
+    assert_eq!(refused.step_index(), 0);
+    assert_eq!(
+        refused.error(),
+        &Error::ResetNotAsserted {
+            status_word: 1 << 3
+        }
+    );
+    assert_eq!(window.log.last(), Some(&Write(0x74, u32::MAX)));
+}
+
+#[test]
+fn an_identifier_outside_its_domain_stops_the_tear_down_before_any_access_for_it() {
+    let past_reset = [Step::AssertReset(ResetId::new(
+        SYSTEM_TOP_GROUP.reset_count(),
+    ))];
+    let mut window = Window::held(&SYSTEM_TOP_GROUP);
+    let refused = tear_down(&SYSTEM_TOP_GROUP, Plan::new(&past_reset), &mut window, 1).unwrap_err();
+    assert_eq!(refused.step_index(), 0);
+    assert_eq!(refused.error(), &Error::ResetOutsideDomain { reset: 23 });
+    assert!(window.log.is_empty());
+
+    let past_clock = [Step::GateClock(ClockId::new(
+        SYSTEM_TOP_GROUP.clock_count(),
+    ))];
+    let refused = tear_down(&SYSTEM_TOP_GROUP, Plan::new(&past_clock), &mut window, 1).unwrap_err();
+    assert_eq!(refused.step_index(), 0);
+    assert_eq!(refused.error(), &Error::ClockOutsideDomain { clock: 29 });
+    assert!(window.log.is_empty());
 }
 
 #[test]
@@ -361,6 +613,7 @@ fn a_reset_that_never_releases_stops_the_trng_walk_at_step_2_after_its_two_clock
     let mut window = Window::held(&SYSTEM_TOP_GROUP);
     window.release_after_reads = None;
     // Another line of the same status word reads released, and the error carries that word.
+    window.set(0x74, !(1 << 5));
     window.set(0x78, 1 << 5);
     let refused = bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut window, 1000).unwrap_err();
     assert_eq!(refused.step_index(), 2);
@@ -812,14 +1065,24 @@ fn each_walk_cause_says_what_held_and_a_walk_error_names_its_step_and_source() {
     use std::error::Error as _;
     use std::string::ToString;
 
-    let cases: [(Error<core::convert::Infallible>, &str); 5] = [
+    let cases: [(Error<core::convert::Infallible>, &str); 7] = [
         (
             Error::ClockNotEnabled { clock_word: 2 },
             "the clock word reads 0x00000002 after its enable, with bit 31 clear",
         ),
         (
+            Error::ClockNotGated {
+                clock_word: CLOCK_ENABLE,
+            },
+            "the clock word reads 0x80000000 after its gate, with bit 31 set",
+        ),
+        (
             Error::ResetNotDeasserted { status_word: 0x20 },
             "the reset did not read released; its status word last read 0x00000020",
+        ),
+        (
+            Error::ResetNotAsserted { status_word: 0x20 },
+            "the reset did not read asserted; its status word last read 0x00000020",
         ),
         (
             Error::ClockOutsideDomain { clock: 29 },
@@ -849,5 +1112,15 @@ fn each_walk_cause_says_what_held_and_a_walk_error_names_its_step_and_source() {
     assert_eq!(
         refused.source().map(ToString::to_string),
         Some(refused.error().to_string())
+    );
+
+    let mut window = Window::held(&SYSTEM_TOP_GROUP);
+    bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut window, 1).unwrap();
+    window.dropped_offsets.push(0x74);
+    let refused = tear_down(&SYSTEM_TOP_GROUP, ENTROPY_TEAR_DOWN, &mut window, 1).unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "the tear-down stopped at step 0: the reset did not read asserted; its status word last \
+         read 0x00000008"
     );
 }

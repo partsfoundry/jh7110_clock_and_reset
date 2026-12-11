@@ -5,9 +5,10 @@ The defect: the test reads bit 30, a multiplexer bit, instead of the enable bit.
 Expected to fail: the harness's first assertion, equality with the top bit of the word.
 
 diff --git a/src/lib.rs b/src/lib.rs
+index 4fa8893..16e9caa 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -449,7 +449,7 @@ impl ClockWord {
+@@ -469,7 +469,7 @@ impl ClockWord {
      /// **Is this clock running?** True when [`CLOCK_ENABLE`] is set.
      #[must_use]
      pub const fn is_enabled(self) -> bool {
