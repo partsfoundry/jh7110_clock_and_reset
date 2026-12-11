@@ -9,7 +9,7 @@ Expected to fail: the harness's `assert!(divider <= 0x00ff_ffff)` on an accepted
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -491,10 +491,9 @@ impl ClockWord {
+@@ -500,10 +500,9 @@ impl ClockWord {
      ///
      /// [`Error::DividerTooWide`] when `divider` does not fit the 24-bit field.
      pub const fn with_divider(self, divider: u32) -> Result<Self, Error> {

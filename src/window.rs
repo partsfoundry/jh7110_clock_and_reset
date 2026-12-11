@@ -121,10 +121,48 @@ pub const COMPATIBLE_SYSTEM_TOP_GROUP_CLOCK_AND_RESET_GENERATOR: &[u8] = b"starf
 pub const COMPATIBLE_VENDOR_CLOCK_GENERATOR: &[u8] = b"starfive,jh7110-clkgen";
 
 /// **Vendor reset generator** (the `rstgen` node, \[vendor-dts\]): the vendor U-Boot's separate
-/// reset controller, whose `reg` list covers the same windows. Tried last: it names the same
+/// reset controller, whose `reg` list covers every window. Tried last: it names the same
 /// address as the clkgen node, so it is only reached by a tree that carries one and not the other.
 #[doc(alias = "reset generator")]
 pub const COMPATIBLE_VENDOR_RESET_GENERATOR: &[u8] = b"starfive,jh7110-reset";
+
+/// **ISP clock and reset generator (CRG)**, the device tree's `ispcrg` node (\[linux-jh7110-dtsi\]):
+/// the upstream tree's dedicated image signal processing clock-and-reset controller node,
+/// `ispcrg: clock-controller@19810000`.
+#[doc(alias = "clock and reset generator")]
+#[doc(alias = "image signal processing")]
+pub const COMPATIBLE_IMAGE_SIGNAL_PROCESSING_CLOCK_AND_RESET_GENERATOR: &[u8] =
+    b"starfive,jh7110-ispcrg";
+
+/// **Vendor ISP clock generator** (the `clkisp` node, \[vendor-dts\]): the vendor U-Boot's clock
+/// controller for the image signal processing domain, whose single window `reg-names` calls `isp`.
+#[doc(alias = "clock generator")]
+#[doc(alias = "image signal processing")]
+pub const COMPATIBLE_VENDOR_IMAGE_SIGNAL_PROCESSING_CLOCK_GENERATOR: &[u8] =
+    b"starfive,jh7110-clk-isp";
+
+/// The `reg-names` entries naming the ISP window, in each vendor node's own spelling (`"isp"` in
+/// `clkisp`, `"ispcrg"` in `rstgen`; \[vendor-dts\]).
+const VENDOR_CLOCK_GENERATOR_IMAGE_SIGNAL_PROCESSING_NAME: &[u8] = b"isp";
+const VENDOR_RESET_GENERATOR_IMAGE_SIGNAL_PROCESSING_NAME: &[u8] = b"ispcrg";
+
+/// **VOUT clock and reset generator (CRG)**, the device tree's `voutcrg` node (\[linux-jh7110-dtsi\]):
+/// the upstream tree's dedicated video output clock-and-reset controller node,
+/// `voutcrg: clock-controller@295c0000`.
+#[doc(alias = "clock and reset generator")]
+#[doc(alias = "video output")]
+pub const COMPATIBLE_VIDEO_OUTPUT_CLOCK_AND_RESET_GENERATOR: &[u8] = b"starfive,jh7110-voutcrg";
+
+/// **Vendor VOUT clock generator** (the `clkvout` node, \[vendor-dts\]): the vendor U-Boot's
+/// clock controller for the video output domain, whose single window `reg-names` calls `vout`.
+#[doc(alias = "clock generator")]
+#[doc(alias = "video output")]
+pub const COMPATIBLE_VENDOR_VIDEO_OUTPUT_CLOCK_GENERATOR: &[u8] = b"starfive,jh7110-clk-vout";
+
+/// The `reg-names` entries naming the VOUT window, in each vendor node's own spelling (`"vout"`
+/// in `clkvout`, `"voutcrg"` in `rstgen`; \[vendor-dts\]).
+const VENDOR_CLOCK_GENERATOR_VIDEO_OUTPUT_NAME: &[u8] = b"vout";
+const VENDOR_RESET_GENERATOR_VIDEO_OUTPUT_NAME: &[u8] = b"voutcrg";
 
 /// The `reg-names` entry naming the STG window, in each vendor node's own spelling
 /// (`"stg"` in `clkgen`, `"stgcrg"` in `rstgen`; \[vendor-dts\]).
@@ -373,6 +411,54 @@ pub const SYSTEM_WINDOW: RegisterWindow<System> = RegisterWindow {
     ],
     base_physical_address: SYSTEM_BASE_PHYSICAL_ADDRESS,
     size_bytes: SYSTEM_SIZE_BYTES,
+    domain: PhantomData,
+};
+
+/// **The ISP window**, where the camera pipeline's own clocks and resets live. It answers only
+/// after the PMU's `JH7110_PD_ISP` domain and [`SYSTEM`]'s parent clocks are on; see
+/// [`IMAGE_SIGNAL_PROCESSING`].
+#[doc(alias = "isp", alias = "ISP_WINDOW")]
+pub const IMAGE_SIGNAL_PROCESSING_WINDOW: RegisterWindow<ImageSignalProcessing> = RegisterWindow {
+    spellings: &[
+        WindowSpelling {
+            compatible: COMPATIBLE_IMAGE_SIGNAL_PROCESSING_CLOCK_AND_RESET_GENERATOR,
+            window: None,
+        },
+        WindowSpelling {
+            compatible: COMPATIBLE_VENDOR_IMAGE_SIGNAL_PROCESSING_CLOCK_GENERATOR,
+            window: Some(VENDOR_CLOCK_GENERATOR_IMAGE_SIGNAL_PROCESSING_NAME),
+        },
+        WindowSpelling {
+            compatible: COMPATIBLE_VENDOR_RESET_GENERATOR,
+            window: Some(VENDOR_RESET_GENERATOR_IMAGE_SIGNAL_PROCESSING_NAME),
+        },
+    ],
+    base_physical_address: IMAGE_SIGNAL_PROCESSING_BASE_PHYSICAL_ADDRESS,
+    size_bytes: IMAGE_SIGNAL_PROCESSING_SIZE_BYTES,
+    domain: PhantomData,
+};
+
+/// **The VOUT window**, where the display, HDMI and MIPI DSI clocks and resets live. It answers
+/// only after the PMU's `JH7110_PD_VOUT` domain and [`SYSTEM`]'s parent clocks are on; see
+/// [`VIDEO_OUTPUT`].
+#[doc(alias = "vout", alias = "VOUT_WINDOW")]
+pub const VIDEO_OUTPUT_WINDOW: RegisterWindow<VideoOutput> = RegisterWindow {
+    spellings: &[
+        WindowSpelling {
+            compatible: COMPATIBLE_VIDEO_OUTPUT_CLOCK_AND_RESET_GENERATOR,
+            window: None,
+        },
+        WindowSpelling {
+            compatible: COMPATIBLE_VENDOR_VIDEO_OUTPUT_CLOCK_GENERATOR,
+            window: Some(VENDOR_CLOCK_GENERATOR_VIDEO_OUTPUT_NAME),
+        },
+        WindowSpelling {
+            compatible: COMPATIBLE_VENDOR_RESET_GENERATOR,
+            window: Some(VENDOR_RESET_GENERATOR_VIDEO_OUTPUT_NAME),
+        },
+    ],
+    base_physical_address: VIDEO_OUTPUT_BASE_PHYSICAL_ADDRESS,
+    size_bytes: VIDEO_OUTPUT_SIZE_BYTES,
     domain: PhantomData,
 };
 

@@ -9,14 +9,16 @@
 
 The logic of the clock and reset generator in the StarFive JH7110, the RISC-V system-on-chip of the
 VisionFive 2. It holds the register offsets and bit fields of the STG (System-Top-Group), `AON`
-(always-on) and SYS (system) domains, and what each of the chip's two device trees calls the
-controllers. It holds the bring-up plans that the TRNG (true random number generator), the Ethernet
-controller, both Secure Digital (SD) and MultiMediaCard (MMC) controllers and the I2C bus of the
-PMIC (power management integrated circuit) need. It also holds the Ethernet transmit clock's parent
-as a tree assigns it, and the I2C input-clock arithmetic. It carries a plan out in one call, and
-waits for each reset within a bound you give. It never maps a register: you map the window and
-implement `RegisterAccess` with volatile accesses, and the walk says which word, which bit and in
-what order. It is `no_std`, depends on nothing, and its tests run on the host.
+(always-on), SYS (system), ISP (image signal processing) and VOUT (video output) domains, and what
+each of the chip's two device trees calls the controllers. It holds the bring-up plans that the
+TRNG (true random number generator), the Ethernet controller, both Secure Digital (SD) and
+MultiMediaCard (MMC) controllers and the I2C bus of the PMIC (power management integrated circuit)
+need. It also holds the plans a MIPI (mobile industry processor interface) camera serial interface 2
+receiver and the DC8200 display controller need. It holds the Ethernet transmit clock's
+parent as a tree assigns it, and the I2C input-clock arithmetic. It carries a plan out in one call, and waits for
+each reset within a bound you give. It never maps a register: you map the window and implement
+`RegisterAccess` with volatile accesses, and the walk says which word, which bit and in what order.
+It is `no_std`, depends on nothing, and its tests run on the host.
 
 ## EXAMPLES
 
@@ -88,11 +90,12 @@ that waits for a reset, by a count of status reads, and `maximum_status_reads` i
 [`stfclock.c`][openbsd-stfclock] sets the bits and returns, and leaves the order to each driver.
 Here the order is the plan's, and the walk reads each clock word back, which neither does.
 
-Each domain is a type: `System`, `SystemTopGroup` and `AlwaysOn`. A clock is a `ClockId<D>`, a
-reset a `ResetId<D>`, a step a `Step<D>`, a plan a `Plan<D>`, a window a
-`RegisterWindow<D>` and where it is a `WindowLocation<D>`. The compiler refuses an STG clock
-handed to the SYS domain's `clock_offset`, and the SYS window's location handed to the STG domain's
-`clock_physical_address`. It also refuses a reset where a step wants a clock. The
+Each domain is a type: `System`, `SystemTopGroup`, `AlwaysOn`, `ImageSignalProcessing` and
+`VideoOutput`. A clock is a `ClockId<D>`, a reset a `ResetId<D>`, a step a `Step<D>`, a plan a
+`Plan<D>`, a window a `RegisterWindow<D>` and where it is a `WindowLocation<D>`. The compiler
+refuses an STG clock handed to the SYS domain's `clock_offset`, and the SYS window's location
+handed to the STG domain's `clock_physical_address`. It also refuses a reset where a step wants a
+clock. The
 Ethernet controller spans the SYS and `AON` domains, so its plan is `Gmac0BringUp`.
 Its `steps()` yields each step in walk order, tagged with its domain, and `with_transmit_parent`
 adds the board's transmit parent. OpenBSD pairs a
@@ -121,7 +124,9 @@ Twenty Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsificatio
   otherwise.
 - Every fixed plan holds only ids in its domain, enables every clock before it releases any reset,
   and picks a clock's parent before enabling that clock. The fixed plans are the TRNG's, the PMIC
-  bus's, both SD/MMC slots' and the PCI (Peripheral Component Interconnect) Express ports'.
+  bus's, both SD/MMC slots', the PCI (Peripheral Component Interconnect) Express ports', the ISP
+  controller's and camera serial interface 2 receiver's, and the VOUT controller's and display
+  controller's.
 - The Ethernet controller's plan, in the order `Gmac0BringUp::steps` exports, takes its three SYS
   clocks first and its always-on steps after. It holds to the same rules in each domain, with no
   transmit parent and with either of the two.
@@ -164,10 +169,12 @@ refusal.
 ## The two device trees
 
 The upstream device tree names one controller node per domain (`starfive,jh7110-stgcrg`, `-aoncrg`,
-`-syscrg`). The vendor U-Boot tree a VisionFive 2 boots with names one clock node
-(`starfive,jh7110-clkgen`) and one reset node (`starfive,jh7110-reset`), each carrying several
-windows told apart by `reg-names`. `SYSTEM_TOP_GROUP_WINDOW`, `ALWAYS_ON_WINDOW` and `SYSTEM_WINDOW`
-list those spellings in the order to try them. Find the first node carrying one, and hand its `reg`
+`-syscrg`, `-ispcrg`, `-voutcrg`). The vendor U-Boot tree a VisionFive 2 boots with names one clock
+node (`starfive,jh7110-clkgen`), one clock node for each of ISP and VOUT (`starfive,jh7110-clk-isp`,
+`-clk-vout`) and one reset node (`starfive,jh7110-reset`), each carrying the windows its `reg-names`
+tells apart. `SYSTEM_TOP_GROUP_WINDOW`, `ALWAYS_ON_WINDOW`, `SYSTEM_WINDOW`,
+`IMAGE_SIGNAL_PROCESSING_WINDOW` and `VIDEO_OUTPUT_WINDOW` list those spellings in the order to try
+them. Find the first node carrying one, and hand its `reg`
 entries (as `PhysicalRegion`s) and `reg-names` to `RegisterWindow::locate`, which picks the window
 by name, never by position, and refuses a node it cannot pick from. It takes only the window's own
 spellings, so the location it answers is one of that window's domain. It cannot tell that the
@@ -182,8 +189,9 @@ calling back for each phandle's `#clock-cells`, `#reset-cells` and `compatible`.
 a specifier this crate makes no step of. Such a specifier names another provider, or an id past the
 domain's bounds, such as the vendor tree's virtual clock 298.
 `DeviceSpecifier` is `#[non_exhaustive]`, and a catch-all arm must refuse, as for an `Other` the
-caller does not know. The vendor tree numbers its clocks and resets across the
-three domains in one list, and the walk splits them. It refuses a property that is not whole
+caller does not know. The vendor tree numbers its SYS, STG and `AON` clocks and all five domains'
+resets in one list, and the walk splits the three domains it reads. An ISP or VOUT specifier is
+`Other`: read those domains through their own plans. It refuses a property that is not whole
 specifiers, and a JH7110 provider of other than one cell. Nobody could read the rest of that list,
 so after an error it yields nothing.
 
@@ -312,7 +320,8 @@ gave 32 bytes.
 
 - One plan has run with the walk on a board: the TRNG's, at the commit above. No other plan, and
   no other commit, has. The walk's order is the plan's, and only a board shows that the silicon
-  needs it.
+  needs it. Neither imaging plan (`MIPI_CSI_RECEIVER_BRING_UP` or `DISPLAY_CONTROLLER_BRING_UP`)
+  has run on a board.
 - One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
   `inter_integrated_circuit_5_clock_hertz` gives there. The crate makes no claim about any
   other board.
@@ -327,9 +336,13 @@ gave 32 bytes.
   v1.3B board's choice of Ethernet transmit clock parent. The chip's own plan holds no parent
   step, and `gmac0_transmit_parent` reads the parent from a tree's assignment instead.
 - A caller's own domain, from `Domain::new`, has offsets and no addresses: only this crate makes a
-  `RegisterWindow`, and only for the three domains it describes. `Domain::new` with one of the
+  `RegisterWindow`, and only for the five domains it describes. `Domain::new` with one of the
   crate's own marker types takes the caller's word for the offsets and counts.
-- The crate describes only the STG, `AON` and SYS domains, each only as far as a device needed it.
+- The crate describes each domain only as far as a device needed it. `DeviceSpecifiers` reads
+  three of the five; the ISP and VOUT domains are reached through their own plans.
+- The PMU (power management unit) is not a clock or reset, so no plan turns on `JH7110_PD_ISP` or
+  `JH7110_PD_VOUT`. A caller must do that before either domain's window answers; the domain
+  constants say which bit and register.
 - The Kani harness `a_transmit_parent_from_the_tree_is_one_of_the_clocks_two_inputs` peaks near
   14.5 gigabytes of memory, close to the 16 gigabytes a hosted runner has. A larger plan or a newer
   solver could push it past that, and the run would fail out of memory rather than on a proof.

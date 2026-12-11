@@ -9,7 +9,7 @@ enable bit as read.
 diff --git a/src/walk.rs b/src/walk.rs
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -220,7 +220,7 @@
+@@ -220,7 +220,7 @@ where
              let Ok(word) = found.with_parent(parent) else {
                  return Err(Error::ParentTooWide { parent });
              };

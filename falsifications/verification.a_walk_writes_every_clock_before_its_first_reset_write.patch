@@ -8,7 +8,7 @@ Expected to fail: the check that no clock write follows a reset write, `assert!(
 diff --git a/src/walk.rs b/src/walk.rs
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -326,7 +326,7 @@
+@@ -327,7 +327,7 @@ where
      R: RegisterAccess<D> + ?Sized,
  {
      let mut progress = Progress::new();

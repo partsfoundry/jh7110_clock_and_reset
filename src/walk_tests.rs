@@ -262,6 +262,10 @@ fn every_fixed_single_domain_plan_walks_to_its_end_and_leaves_every_step_up() {
     walk_all(&SYSTEM, PCI_EXPRESS_SYSTEM_BRING_UP);
     walk_all(&SYSTEM_TOP_GROUP, PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP[0]);
     walk_all(&SYSTEM_TOP_GROUP, PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP[1]);
+    walk_all(&SYSTEM, IMAGE_SIGNAL_PROCESSING_SYSTEM_BRING_UP);
+    walk_all(&IMAGE_SIGNAL_PROCESSING, MIPI_CSI_RECEIVER_BRING_UP);
+    walk_all(&SYSTEM, VIDEO_OUTPUT_SYSTEM_BRING_UP);
+    walk_all(&VIDEO_OUTPUT, DISPLAY_CONTROLLER_BRING_UP);
 }
 
 #[test]
