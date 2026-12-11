@@ -21,5 +21,3 @@ jobs:
     with:
       # Bare-metal targets the crate builds for, space-separated; empty for a host-only crate.
       targets: riscv64gc-unknown-linux-gnu
-      # The soak publishes nothing, so the manifest carries publish = false on purpose.
-      allow-unpublished: true
