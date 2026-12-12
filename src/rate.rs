@@ -30,7 +30,7 @@
 
 use super::*;
 
-/// **A clock in one of the three domains' rate trees**, or a root a chain ends at.
+/// **A clock in one of the three domains' rate trees**, or a source a chain ends at.
 ///
 /// The numeric variants carry a clock's number in its domain's bindings, the same number
 /// [`ClockId::new`] takes. [`RateClock::system`], [`RateClock::system_top_group`] and
@@ -83,24 +83,24 @@ impl RateClock {
 pub enum BoardClock {
     /// `gmac0_rmii_refin`: the Ethernet port 0 reduced media-independent interface (RMII)
     /// reference input.
-    Gmac0ReducedMediaIndependentInterfaceReference = 0,
+    Gmac0ReducedMediaIndependentInterfaceReferenceInput = 0,
     /// `gmac0_rgmii_rxin`: Ethernet port 0's reduced gigabit media-independent interface (RGMII)
     /// receive input.
-    Gmac0ReducedGigabitMediaIndependentInterfaceReceive = 1,
+    Gmac0ReducedGigabitMediaIndependentInterfaceReceiveInput = 1,
     /// `gmac1_rmii_refin`: Ethernet port 1's RMII reference input.
-    Gmac1ReducedMediaIndependentInterfaceReference = 2,
+    Gmac1ReducedMediaIndependentInterfaceReferenceInput = 2,
     /// `gmac1_rgmii_rxin`: Ethernet port 1's RGMII receive input.
-    Gmac1ReducedGigabitMediaIndependentInterfaceReceive = 3,
-    /// `i2stx_bclk_ext`: the serial audio transmit bit clock from the board.
-    SerialAudioTransmitBitClockExternal = 4,
-    /// `i2stx_lrck_ext`: the serial audio transmit left-right clock from the board.
-    SerialAudioTransmitLeftRightClockExternal = 5,
-    /// `i2srx_bclk_ext`: the serial audio receive bit clock from the board.
-    SerialAudioReceiveBitClockExternal = 6,
-    /// `i2srx_lrck_ext`: the serial audio receive left-right clock from the board.
-    SerialAudioReceiveLeftRightClockExternal = 7,
+    Gmac1ReducedGigabitMediaIndependentInterfaceReceiveInput = 3,
+    /// `i2stx_bclk_ext`: the inter-IC sound (I2S) transmit bit clock from the board.
+    InterIntegratedCircuitSoundTransmitBitClockExternal = 4,
+    /// `i2stx_lrck_ext`: the inter-IC sound (I2S) transmit left-right clock from the board.
+    InterIntegratedCircuitSoundTransmitLeftRightClockExternal = 5,
+    /// `i2srx_bclk_ext`: the inter-IC sound (I2S) receive bit clock from the board.
+    InterIntegratedCircuitSoundReceiveBitClockExternal = 6,
+    /// `i2srx_lrck_ext`: the inter-IC sound (I2S) receive left-right clock from the board.
+    InterIntegratedCircuitSoundReceiveLeftRightClockExternal = 7,
     /// `tdm_ext`: the time-division multiplexing (TDM) clock from the board.
-    TimeDivisionMultiplexExternal = 8,
+    TimeDivisionMultiplexingExternal = 8,
     /// `mclk_ext`: the audio master clock from the board.
     MasterClockExternal = 9,
     /// `rtc_osc`: the real-time clock (RTC) oscillator, usually 32,768 hertz.
@@ -108,7 +108,7 @@ pub enum BoardClock {
 }
 
 impl BoardClock {
-    /// The number of board clocks the tables can name, for sizing [`ClockSourceRates::board_hertz`].
+    /// The number of board clocks the tables can name, for sizing [`ClockSourceRates::board_clock_hertz`].
     pub const COUNT: usize = 11;
 }
 
@@ -201,9 +201,9 @@ impl<'a> ClockWords<'a> {
     }
 
     /// **The word at `clock`'s number**, or `None` for a clock past its domain's slice or for a
-    /// root.
+    /// source.
     #[must_use]
-    pub const fn word(&self, clock: RateClock) -> Option<u32> {
+    pub const fn get(&self, clock: RateClock) -> Option<u32> {
         let (index, words) = match clock {
             RateClock::System(index) => (index, self.system),
             RateClock::SystemTopGroup(index) => (index, self.system_top_group),
@@ -237,11 +237,11 @@ pub struct ClockSourceRates {
     pub phase_locked_loop_2_hertz: u64,
     /// Every board clock, indexed by a [`BoardClock`]'s number. A board clock the caller does not
     /// know is zero.
-    pub board_hertz: [u64; BoardClock::COUNT],
+    pub board_clock_hertz: [u64; BoardClock::COUNT],
 }
 
 impl ClockSourceRates {
-    /// **The supplied roots with only the oscillator set**; every PLL and board clock is zero.
+    /// **The supplied sources with only the oscillator set**; every PLL and board clock is zero.
     #[must_use]
     pub const fn new(oscillator_hertz: u64) -> Self {
         ClockSourceRates {
@@ -249,7 +249,7 @@ impl ClockSourceRates {
             phase_locked_loop_0_hertz: 0,
             phase_locked_loop_1_hertz: 0,
             phase_locked_loop_2_hertz: 0,
-            board_hertz: [0; BoardClock::COUNT],
+            board_clock_hertz: [0; BoardClock::COUNT],
         }
     }
 }
@@ -290,11 +290,11 @@ pub enum RateError {
     },
     /// A clock's multiplexer field names an input the clock does not have.
     #[non_exhaustive]
-    NoSuchInput {
+    ParentNotAnInput {
         /// The clock whose field it is.
         clock: RateClock,
-        /// The value of the six-bit field.
-        selection: u32,
+        /// The input the six-bit field selects, as a number.
+        parent: u32,
     },
     /// A clock's divider field reads zero. The manual gives no meaning to a zero divider, and
     /// until a board measures one the crate does not guess it.
@@ -313,11 +313,11 @@ pub enum RateError {
         /// The clock whose divider it is.
         clock: RateClock,
     },
-    /// The chain ends at a root whose rate the caller left at zero, so the rate is unknown.
+    /// The chain ends at a source whose rate the caller left at zero, so the rate is unknown.
     #[non_exhaustive]
     RateNotSupplied {
         /// The oscillator, phase-locked loop or board clock the chain ends at.
-        root: RateClock,
+        source: RateClock,
     },
     /// The chain is longer than the crate's bound on its own tables, which no chain in them
     /// reaches.
@@ -331,9 +331,9 @@ impl core::fmt::Display for RateError {
             RateError::WordNotSupplied { clock } => {
                 write!(f, "the word of {clock:?} is past the words supplied")
             }
-            RateError::NoSuchInput { clock, selection } => write!(
+            RateError::ParentNotAnInput { clock, parent } => write!(
                 f,
-                "the multiplexer of {clock:?} selects input {selection}, which it does not have"
+                "the multiplexer of {clock:?} selects input {parent}, which it does not have"
             ),
             RateError::ZeroDivider { clock } => {
                 write!(f, "the divider field of {clock:?} reads zero")
@@ -342,8 +342,8 @@ impl core::fmt::Display for RateError {
                 f,
                 "the divider format of {clock:?} is unsettled, so its rate is not given"
             ),
-            RateError::RateNotSupplied { root } => {
-                write!(f, "the rate of {root:?} was not supplied")
+            RateError::RateNotSupplied { source } => {
+                write!(f, "the rate of {source:?} was not supplied")
             }
             RateError::ChainTooLong => f.write_str("the parent chain is longer than the bound"),
         }
@@ -360,7 +360,7 @@ pub(crate) const MAXIMUM_RATE_CHAIN_ENTRIES: usize = 16;
 ///
 /// The function selects the parent the clock's multiplexer field names, reads the clock's divider
 /// field, and repeats until it reaches the oscillator, a PLL or a board clock. It then divides that
-/// root rate by every divider on the chain. Each field is read whole: the multiplexer's six bits
+/// source rate by every divider on the chain. Each field is read whole: the multiplexer's six bits
 /// and the divider's 24. A clock's enable bit does not affect its rate. A rate below one hertz
 /// truncates to zero, as the integer division does.
 ///
@@ -423,14 +423,14 @@ pub(crate) const fn clock_hertz_within(
         let word =
             if definition.multiplexer_width == 0 && matches!(definition.divider, Divider::None) {
                 0
-            } else if let Some(word) = words.word(clock) {
+            } else if let Some(word) = words.get(clock) {
                 word
             } else {
                 return Err(RateError::WordNotSupplied { clock });
             };
         let parent = match selected_parent(definition, word) {
             Ok(parent) => parent,
-            Err(selection) => return Err(RateError::NoSuchInput { clock, selection }),
+            Err(parent) => return Err(RateError::ParentNotAnInput { clock, parent }),
         };
         match definition.divider {
             Divider::None => {}
@@ -454,16 +454,16 @@ pub(crate) const fn clock_hertz_within(
     }
 }
 
-/// **`hertz` as the rate of `root`**, refused when the caller left it at zero.
-const fn supplied(root: RateClock, hertz: u64) -> Result<u64, RateError> {
+/// **`hertz` as the rate of `source`**, refused when the caller left it at zero.
+const fn supplied(source: RateClock, hertz: u64) -> Result<u64, RateError> {
     if hertz == 0 {
-        Err(RateError::RateNotSupplied { root })
+        Err(RateError::RateNotSupplied { source })
     } else {
         Ok(hertz)
     }
 }
 
-/// **The definition at `clock`'s number**, or `None` for a root or a number past the table.
+/// **The definition at `clock`'s number**, or `None` for a source or a number past the table.
 const fn clock_definition(clock: RateClock) -> Option<&'static ClockDefinition> {
     let (index, tree): (u32, &'static [ClockDefinition]) = match clock {
         RateClock::System(index) => (index, &SYSTEM_CLOCK_TREE),
@@ -481,26 +481,26 @@ const fn clock_definition(clock: RateClock) -> Option<&'static ClockDefinition> 
 /// **The parent `definition`'s word selects**, or the six-bit field's value when it names no
 /// input. A clock with no multiplexer has one parent and does not read the field.
 const fn selected_parent(definition: &ClockDefinition, word: u32) -> Result<RateClock, u32> {
-    let selection = if definition.multiplexer_width == 0 {
+    let parent = if definition.multiplexer_width == 0 {
         0
     } else {
         (word & CLOCK_MULTIPLEXER_MASK) >> CLOCK_MUX_SHIFT
     };
-    if (selection as usize) < definition.parents.len() {
-        Ok(definition.parents[selection as usize])
+    if (parent as usize) < definition.parents.len() {
+        Ok(definition.parents[parent as usize])
     } else {
-        Err(selection)
+        Err(parent)
     }
 }
 
-/// **The rate `clock` supplies**, or `None` when it is a register clock rather than a root.
+/// **The rate `clock` supplies**, or `None` when it is a register clock rather than a source.
 const fn root_hertz(clock: RateClock, rates: &ClockSourceRates) -> Option<u64> {
     match clock {
         RateClock::Oscillator => Some(rates.oscillator_hertz),
         RateClock::PhaseLockedLoop(0) => Some(rates.phase_locked_loop_0_hertz),
         RateClock::PhaseLockedLoop(1) => Some(rates.phase_locked_loop_1_hertz),
         RateClock::PhaseLockedLoop(2) => Some(rates.phase_locked_loop_2_hertz),
-        RateClock::Board(board) => Some(rates.board_hertz[board as usize]),
+        RateClock::Board(board) => Some(rates.board_clock_hertz[board as usize]),
         _ => None,
     }
 }
@@ -690,7 +690,7 @@ pub(crate) const SYSTEM_CLOCK_TREE: [ClockDefinition; 190] = [
     clock!(
         "gmac1_rmii_rtx",
         [RateClock::Board(
-            BoardClock::Gmac1ReducedMediaIndependentInterfaceReference
+            BoardClock::Gmac1ReducedMediaIndependentInterfaceReferenceInput
         )],
         0,
         5
@@ -699,7 +699,7 @@ pub(crate) const SYSTEM_CLOCK_TREE: [ClockDefinition; 190] = [
     clock!(
         "gmac1_rx",
         [
-            RateClock::Board(BoardClock::Gmac1ReducedGigabitMediaIndependentInterfaceReceive),
+            RateClock::Board(BoardClock::Gmac1ReducedGigabitMediaIndependentInterfaceReceiveInput),
             RateClock::System(101)
         ],
         1,
@@ -780,7 +780,7 @@ pub(crate) const SYSTEM_CLOCK_TREE: [ClockDefinition; 190] = [
         "i2stx0_bclk",
         [
             RateClock::System(162),
-            RateClock::Board(BoardClock::SerialAudioTransmitBitClockExternal)
+            RateClock::Board(BoardClock::InterIntegratedCircuitSoundTransmitBitClockExternal)
         ],
         1,
         0
@@ -790,7 +790,7 @@ pub(crate) const SYSTEM_CLOCK_TREE: [ClockDefinition; 190] = [
         "i2stx0_lrck",
         [
             RateClock::System(164),
-            RateClock::Board(BoardClock::SerialAudioTransmitLeftRightClockExternal)
+            RateClock::Board(BoardClock::InterIntegratedCircuitSoundTransmitLeftRightClockExternal)
         ],
         1,
         0
@@ -808,7 +808,7 @@ pub(crate) const SYSTEM_CLOCK_TREE: [ClockDefinition; 190] = [
         "i2stx1_bclk",
         [
             RateClock::System(169),
-            RateClock::Board(BoardClock::SerialAudioTransmitBitClockExternal)
+            RateClock::Board(BoardClock::InterIntegratedCircuitSoundTransmitBitClockExternal)
         ],
         1,
         0
@@ -818,7 +818,7 @@ pub(crate) const SYSTEM_CLOCK_TREE: [ClockDefinition; 190] = [
         "i2stx1_lrck",
         [
             RateClock::System(171),
-            RateClock::Board(BoardClock::SerialAudioTransmitLeftRightClockExternal)
+            RateClock::Board(BoardClock::InterIntegratedCircuitSoundTransmitLeftRightClockExternal)
         ],
         1,
         0
@@ -836,7 +836,7 @@ pub(crate) const SYSTEM_CLOCK_TREE: [ClockDefinition; 190] = [
         "i2srx_bclk",
         [
             RateClock::System(176),
-            RateClock::Board(BoardClock::SerialAudioReceiveBitClockExternal)
+            RateClock::Board(BoardClock::InterIntegratedCircuitSoundReceiveBitClockExternal)
         ],
         1,
         0
@@ -846,7 +846,7 @@ pub(crate) const SYSTEM_CLOCK_TREE: [ClockDefinition; 190] = [
         "i2srx_lrck",
         [
             RateClock::System(178),
-            RateClock::Board(BoardClock::SerialAudioReceiveLeftRightClockExternal)
+            RateClock::Board(BoardClock::InterIntegratedCircuitSoundReceiveLeftRightClockExternal)
         ],
         1,
         0
@@ -860,7 +860,7 @@ pub(crate) const SYSTEM_CLOCK_TREE: [ClockDefinition; 190] = [
         "tdm_tdm",
         [
             RateClock::System(186),
-            RateClock::Board(BoardClock::TimeDivisionMultiplexExternal)
+            RateClock::Board(BoardClock::TimeDivisionMultiplexingExternal)
         ],
         1,
         0
@@ -918,7 +918,7 @@ pub(crate) const ALWAYS_ON_CLOCK_TREE: [ClockDefinition; 14] = [
     clock!(
         "gmac0_rmii_rtx",
         [RateClock::Board(
-            BoardClock::Gmac0ReducedMediaIndependentInterfaceReference
+            BoardClock::Gmac0ReducedMediaIndependentInterfaceReferenceInput
         )],
         0,
         5
@@ -933,7 +933,7 @@ pub(crate) const ALWAYS_ON_CLOCK_TREE: [ClockDefinition; 14] = [
     clock!(
         "gmac0_rx",
         [
-            RateClock::Board(BoardClock::Gmac0ReducedGigabitMediaIndependentInterfaceReceive),
+            RateClock::Board(BoardClock::Gmac0ReducedGigabitMediaIndependentInterfaceReceiveInput),
             RateClock::AlwaysOn(4)
         ],
         1,

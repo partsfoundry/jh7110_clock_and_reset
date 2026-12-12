@@ -73,7 +73,7 @@ A caller that needs a device's input rate reads that clock's word and the words 
 its chain. It supplies the oscillator, the phase-locked loops (PLLs) and any board clocks.
 `clock_hertz` answers a `Result` and never a rate of zero. Each refusal is a named `RateError`.
 It refuses a missing word, a multiplexer value with no input, a divider field that reads zero and
-a root left at zero. It also refuses the three universal asynchronous receiver-transmitter (UART)
+a source rate left at zero. It also refuses the three universal asynchronous receiver-transmitter (UART)
 core clocks, whose divider format the sources disagree on.
 
 ```rust
@@ -176,7 +176,7 @@ Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch
 - `is_deasserted`, `ClockWord::is_enabled` and `ClockWord::divider` read exactly the bit or field
   their definition names, for every word.
 - `clock_hertz` always answers: with both of `axi_cfg0`'s words symbolic, its chain answers a rate
-  no greater than the largest root or a refusal, and a clock past any table is refused rather than
+  no greater than the largest source rate or a refusal, and a clock past any table is refused rather than
   indexed past it.
 - A divider field that reads zero is refused: for any `bus_root` word and any `axi_cfg0` word whose
   divider field reads zero, `clock_hertz` refuses `axi_cfg0` with `RateError::ZeroDivider`.
@@ -200,7 +200,7 @@ also leave out the walk when the lookup names another provider or fails, walks o
 three specifiers, the vendor tree's numbering, the SD divider arithmetic and the rate tree's
 values on silicon. Of the rate chains, the proofs cover only `axi_cfg0`'s and the clock numbers
 past each table. The host tests cover those cases by example, and one walks every clock
-in every table to a root. They also pin every offset against both
+in every table to a source. They also pin every offset against both
 the upstream device-tree bindings' and the vendor U-Boot's numbering, the order of each plan, the rate chain and each
 refusal.
 

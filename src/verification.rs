@@ -970,7 +970,7 @@ fn each_write_changes_only_the_bits_its_step_names() {
 
 /// Falsification: replayable `falsifications/verification.clock_rate_is_total.patch`
 /// **Every clock's rate is an answer**: `axi_cfg0`'s two words symbolic, its chain answers a rate
-/// no greater than the largest root or a refusal; a clock past any table is refused rather than
+/// no greater than the largest source rate or a refusal; a clock past any table is refused rather than
 /// indexed past. The host test `every_clock_in_every_tree_reaches_a_root_with_every_word_dividing_by_one`
 /// walks every clock.
 #[kani::proof]
@@ -981,7 +981,7 @@ fn clock_rate_is_total() {
         phase_locked_loop_0_hertz: 1_000_000_000,
         phase_locked_loop_1_hertz: 1_000_000_000,
         phase_locked_loop_2_hertz: 1_188_000_000,
-        board_hertz: [50_000_000; BoardClock::COUNT],
+        board_clock_hertz: [50_000_000; BoardClock::COUNT],
     };
     let mut system =
         [0u32; SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0.index() as usize + 1];
@@ -1027,7 +1027,7 @@ fn a_zero_divider_is_refused() {
         phase_locked_loop_0_hertz: 1_000_000_000,
         phase_locked_loop_1_hertz: 1_000_000_000,
         phase_locked_loop_2_hertz: 1_188_000_000,
-        board_hertz: [50_000_000; BoardClock::COUNT],
+        board_clock_hertz: [50_000_000; BoardClock::COUNT],
     };
     let clock = RateClock::system(SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0);
     assert_eq!(

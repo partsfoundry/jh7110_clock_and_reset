@@ -4,12 +4,12 @@
 use crate::*;
 
 /// **The rates a test hands the table**: the oscillator, three PLLs and every board clock at a
-/// value that makes a missing root obvious.
+/// value that makes a missing source obvious.
 fn test_rates() -> ClockSourceRates {
-    let mut board_hertz = [0u64; BoardClock::COUNT];
+    let mut board_clock_hertz = [0u64; BoardClock::COUNT];
     let mut index = 0;
-    while index < board_hertz.len() {
-        board_hertz[index] = 50_000_000 + index as u64;
+    while index < board_clock_hertz.len() {
+        board_clock_hertz[index] = 50_000_000 + index as u64;
         index += 1;
     }
     ClockSourceRates {
@@ -17,7 +17,7 @@ fn test_rates() -> ClockSourceRates {
         phase_locked_loop_0_hertz: 1_000_000_000,
         phase_locked_loop_1_hertz: 1_000_000_000,
         phase_locked_loop_2_hertz: 1_188_000_000,
-        board_hertz,
+        board_clock_hertz,
     }
 }
 
@@ -214,7 +214,7 @@ fn the_general_function_agrees_with_the_published_functions_where_both_answer() 
         phase_locked_loop_0_hertz: 0,
         phase_locked_loop_1_hertz: 0,
         phase_locked_loop_2_hertz: 1_188_000_000,
-        board_hertz: [0; BoardClock::COUNT],
+        board_clock_hertz: [0; BoardClock::COUNT],
     };
     assert_eq!(inter_integrated_circuit_5_clock_hertz(&words), 49_500_000);
     assert_eq!(
@@ -310,10 +310,9 @@ fn gmac0_transmit_follows_either_parent_across_the_two_domains() {
             &rmii_words,
             &rates
         ),
-        Ok(
-            rates.board_hertz[BoardClock::Gmac0ReducedMediaIndependentInterfaceReference as usize]
-                / 2
-        )
+        Ok(rates.board_clock_hertz
+            [BoardClock::Gmac0ReducedMediaIndependentInterfaceReferenceInput as usize]
+            / 2)
     );
 }
 
@@ -407,9 +406,9 @@ fn review_scenario_a_a_multiplexer_value_past_the_inputs_is_refused() {
     let system = [2u32 << 24];
     assert_eq!(
         clock_hertz(RateClock::System(0), &system_words(&system), &rates),
-        Err(RateError::NoSuchInput {
+        Err(RateError::ParentNotAnInput {
             clock: RateClock::System(0),
-            selection: 2
+            parent: 2
         })
     );
     // Input 1, PLL0, is accepted, and so is the field's last value refused at 63.
@@ -421,9 +420,9 @@ fn review_scenario_a_a_multiplexer_value_past_the_inputs_is_refused() {
     let system = [63u32 << 24];
     assert_eq!(
         clock_hertz(RateClock::System(0), &system_words(&system), &rates),
-        Err(RateError::NoSuchInput {
+        Err(RateError::ParentNotAnInput {
             clock: RateClock::System(0),
-            selection: 63
+            parent: 63
         })
     );
 }
@@ -436,9 +435,9 @@ fn a_four_input_multiplexer_refuses_its_fifth_value() {
     system[43] = 4 << 24;
     assert_eq!(
         clock_hertz(RateClock::System(43), &system_words(&system), &rates),
-        Err(RateError::NoSuchInput {
+        Err(RateError::ParentNotAnInput {
             clock: RateClock::System(43),
-            selection: 4
+            parent: 4
         })
     );
 }
@@ -482,21 +481,21 @@ fn the_uart_cores_with_an_unsettled_divider_are_refused_at_the_reset_value() {
 fn a_root_left_at_zero_is_refused() {
     let words = ClockWords::new();
     let rates = ClockSourceRates::new(24_000_000);
-    for root in [
+    for source in [
         RateClock::PhaseLockedLoop(0),
         RateClock::PhaseLockedLoop(1),
         RateClock::PhaseLockedLoop(2),
         RateClock::Board(BoardClock::RealTimeClockOscillator),
     ] {
         assert_eq!(
-            clock_hertz(root, &words, &rates),
-            Err(RateError::RateNotSupplied { root })
+            clock_hertz(source, &words, &rates),
+            Err(RateError::RateNotSupplied { source })
         );
     }
     assert_eq!(
         clock_hertz(RateClock::Oscillator, &words, &ClockSourceRates::new(0)),
         Err(RateError::RateNotSupplied {
-            root: RateClock::Oscillator
+            source: RateClock::Oscillator
         })
     );
     // `rtc_32k` (AON 12) selecting the board's RTC oscillator, which was not supplied.
@@ -508,7 +507,7 @@ fn a_root_left_at_zero_is_refused() {
             &rates
         ),
         Err(RateError::RateNotSupplied {
-            root: RateClock::Board(BoardClock::RealTimeClockOscillator)
+            source: RateClock::Board(BoardClock::RealTimeClockOscillator)
         })
     );
     // `cpu_root` selecting PLL0, which was not supplied.
@@ -516,7 +515,7 @@ fn a_root_left_at_zero_is_refused() {
     assert_eq!(
         clock_hertz(RateClock::System(0), &system_words(&system), &rates),
         Err(RateError::RateNotSupplied {
-            root: RateClock::PhaseLockedLoop(0)
+            source: RateClock::PhaseLockedLoop(0)
         })
     );
 }
@@ -543,16 +542,16 @@ fn the_root_constructors_and_the_empty_words_answer_their_inputs() {
     assert_eq!(rates.phase_locked_loop_0_hertz, 0);
     assert_eq!(rates.phase_locked_loop_1_hertz, 0);
     assert_eq!(rates.phase_locked_loop_2_hertz, 0);
-    assert_eq!(rates.board_hertz, [0; BoardClock::COUNT]);
+    assert_eq!(rates.board_clock_hertz, [0; BoardClock::COUNT]);
     assert_eq!(
         RateClock::system_top_group(STGCLK_SECURITY_AHB),
         RateClock::SystemTopGroup(STGCLK_SECURITY_AHB.index())
     );
     let words = ClockWords::new();
-    assert_eq!(words.word(RateClock::Oscillator), None);
-    assert_eq!(words.word(RateClock::PhaseLockedLoop(0)), None);
-    assert_eq!(words.word(RateClock::System(0)), None);
-    assert_eq!(ClockWords::default().word(RateClock::AlwaysOn(0)), None);
+    assert_eq!(words.get(RateClock::Oscillator), None);
+    assert_eq!(words.get(RateClock::PhaseLockedLoop(0)), None);
+    assert_eq!(words.get(RateClock::System(0)), None);
+    assert_eq!(ClockWords::default().get(RateClock::AlwaysOn(0)), None);
     assert_eq!(
         clock_hertz(RateClock::Oscillator, &words, &rates),
         Ok(24_000_000)
@@ -568,10 +567,10 @@ fn each_words_slice_reads_its_own_domain() {
         .with_system(&system)
         .with_system_top_group(&system_top_group)
         .with_always_on(&always_on);
-    assert_eq!(words.word(RateClock::System(1)), Some(12));
-    assert_eq!(words.word(RateClock::SystemTopGroup(1)), Some(22));
-    assert_eq!(words.word(RateClock::AlwaysOn(1)), Some(32));
-    assert_eq!(words.word(RateClock::AlwaysOn(2)), None);
+    assert_eq!(words.get(RateClock::System(1)), Some(12));
+    assert_eq!(words.get(RateClock::SystemTopGroup(1)), Some(22));
+    assert_eq!(words.get(RateClock::AlwaysOn(1)), Some(32));
+    assert_eq!(words.get(RateClock::AlwaysOn(2)), None);
 }
 
 #[test]
@@ -584,10 +583,7 @@ fn each_refusal_says_what_it_refused() {
             "past the words supplied",
         ),
         (
-            RateError::NoSuchInput {
-                clock,
-                selection: 2,
-            },
+            RateError::ParentNotAnInput { clock, parent: 2 },
             "selects input 2",
         ),
         (RateError::ZeroDivider { clock }, "reads zero"),
@@ -597,7 +593,7 @@ fn each_refusal_says_what_it_refused() {
         ),
         (
             RateError::RateNotSupplied {
-                root: RateClock::Oscillator,
+                source: RateClock::Oscillator,
             },
             "Oscillator was not supplied",
         ),

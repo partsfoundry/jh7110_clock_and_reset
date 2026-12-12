@@ -7,9 +7,10 @@ Expected to fail: `check_reset_bit_physical_addresseses`'s `assert_eq!` against 
 bits.
 
 diff --git a/src/lib.rs b/src/lib.rs
+index d6c5067..b9de0f2 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1640,7 +1640,7 @@ impl<D> Domain<D> {
+@@ -1801,7 +1801,7 @@ impl<D> Domain<D> {
          };
          let (Some(assert_physical_address), Some(status_physical_address)) = (
              location.word_physical_address(bit.assert_offset),
