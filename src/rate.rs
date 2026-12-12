@@ -91,13 +91,13 @@ pub enum BoardClock {
     Gmac1ReducedMediaIndependentInterfaceReferenceInput = 2,
     /// `gmac1_rgmii_rxin`: Ethernet port 1's RGMII receive input.
     Gmac1ReducedGigabitMediaIndependentInterfaceReceiveInput = 3,
-    /// `i2stx_bclk_ext`: the inter-IC sound (I2S) transmit bit clock from the board.
+    /// `i2stx_bclk_ext`: the Inter-Integrated Circuit Sound (I2S) transmit bit clock from the board.
     InterIntegratedCircuitSoundTransmitBitClockExternal = 4,
-    /// `i2stx_lrck_ext`: the inter-IC sound (I2S) transmit left-right clock from the board.
+    /// `i2stx_lrck_ext`: the I2S transmit left-right clock from the board.
     InterIntegratedCircuitSoundTransmitLeftRightClockExternal = 5,
-    /// `i2srx_bclk_ext`: the inter-IC sound (I2S) receive bit clock from the board.
+    /// `i2srx_bclk_ext`: the I2S receive bit clock from the board.
     InterIntegratedCircuitSoundReceiveBitClockExternal = 6,
-    /// `i2srx_lrck_ext`: the inter-IC sound (I2S) receive left-right clock from the board.
+    /// `i2srx_lrck_ext`: the I2S receive left-right clock from the board.
     InterIntegratedCircuitSoundReceiveLeftRightClockExternal = 7,
     /// `tdm_ext`: the time-division multiplexing (TDM) clock from the board.
     TimeDivisionMultiplexingExternal = 8,

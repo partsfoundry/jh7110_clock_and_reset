@@ -6,7 +6,6 @@ it, so `clock_hertz` answers `bus_root`'s rate for `axi_cfg0` instead of refusin
 Expected to fail: the harness's `assert_eq!` on `RateError::ZeroDivider`.
 
 diff --git a/src/rate.rs b/src/rate.rs
-index 5ca3132..ca10edd 100644
 --- a/src/rate.rs
 +++ b/src/rate.rs
 @@ -436,9 +436,7 @@ pub(crate) const fn clock_hertz_within(

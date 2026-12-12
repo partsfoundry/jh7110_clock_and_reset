@@ -6,7 +6,6 @@ an offset, which is the first word of whatever follows the clock words.
 Expected to fail: the harness's `assert!(index < domain.clock_count())` on a returned offset.
 
 diff --git a/src/lib.rs b/src/lib.rs
-index d6c5067..f11bc81 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
 @@ -1685,7 +1685,7 @@ impl<D> Domain<D> {

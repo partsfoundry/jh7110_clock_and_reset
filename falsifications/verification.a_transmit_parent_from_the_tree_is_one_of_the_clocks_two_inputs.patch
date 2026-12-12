@@ -7,7 +7,6 @@ an input the tree never named.
 Expected to fail: the harness's check that the parent the tree named is the input answered.
 
 diff --git a/src/lib.rs b/src/lib.rs
-index d6c5067..8ef5832 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
 @@ -1038,12 +1038,7 @@ pub fn gmac0_transmit_parent<'t, E>(
