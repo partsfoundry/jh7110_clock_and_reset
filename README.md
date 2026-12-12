@@ -12,12 +12,12 @@ VisionFive 2. It holds the register offsets and bit fields of the STG (System-To
 (always-on) and SYS (system) domains, and what each of the chip's two device trees calls the
 controllers. It holds the bring-up plans that the TRNG (true random number generator), the Ethernet
 controller, both Secure Digital (SD) and MultiMediaCard (MMC) controllers and the I2C bus of the
-PMIC (power management integrated circuit) need. Each device has a teardown plan too. The crate also holds
-the Ethernet transmit clock's parent as a tree assigns it, and the I2C input-clock arithmetic. It
-carries a plan out in one call, in either direction, and waits for each reset within a bound you
-give. It never maps a register: you map the window and implement `RegisterAccess` with volatile
-accesses, and the walk says which word, which bit and in what order. It is `no_std`, depends on
-nothing, and its tests run on the host.
+PMIC (power management integrated circuit) need. Each device has a teardown plan too. The crate also
+holds the Ethernet transmit clock's parent as a tree assigns it, and a rate tree for every clock of
+the three domains. It carries a plan out in one call, in either direction, and waits for each reset
+within a bound you give. It never maps a register: you map the window and implement
+`RegisterAccess` with volatile accesses, and the walk says which word, which bit and in what order.
+It is `no_std`, depends on nothing, and its tests run on the host.
 
 ## EXAMPLES
 
@@ -70,6 +70,42 @@ fn main() -> Result<(), &'static str> {
 }
 ```
 
+A caller that needs a device's input rate reads that clock's word and the words of each parent on
+its chain. It supplies the oscillator, the phase-locked loops (PLLs) and any board clocks.
+`clock_hertz` answers a `Result` and never a rate of zero. Each refusal is a named `RateError`.
+It refuses a missing word, a multiplexer value with no input, a divider field that reads zero and
+a source rate left at zero. It also refuses the three universal asynchronous receiver-transmitter (UART)
+core clocks, whose divider format the sources disagree on.
+
+```rust
+use jh7110_clock_and_reset::{
+    clock_hertz, ClockSourceRates, ClockWords, RateClock,
+    SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0,
+};
+
+// The SYS words at 0x14 (`bus_root`) and 0x1c (`axi_cfg0`), and PLL2's rate from the caller.
+let mut system = [0u32; 8];
+system[5] = 1 << 24; // `bus_root` selects PLL2.
+system[7] = 2;       // `axi_cfg0` divides by 2.
+let words = ClockWords::new().with_system(&system);
+let mut rates = ClockSourceRates::new(24_000_000);
+rates.phase_locked_loop_2_hertz = 1_188_000_000;
+assert_eq!(
+    clock_hertz(
+        RateClock::system(SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0),
+        &words,
+        &rates,
+    ),
+    Ok(594_000_000),
+);
+```
+
+`clock_hertz` reads a zero divider field differently from the two rate functions of 0.1.0. It
+refuses one, where OpenBSD, FreeBSD and Linux answer 0. `one_based_divider`,
+`advanced_extensible_interface_configuration_0_hertz` and `inter_integrated_circuit_5_clock_hertz`
+read a zero field as a divider of one, as they did in 0.1.0, and they also keep 0.1.0's field
+widths (2, 2 and 4 bits) where `clock_hertz` reads the whole 24-bit field.
+
 `bring_up` takes a plan's steps in order through your window. For `EnableClock` it sets bit 31 of the
 clock's word and reads the word back. For `SelectParent` it replaces the parent field. For
 `DeassertReset` it clears the line's bit in the assert word, then reads the status word at most
@@ -116,66 +152,29 @@ domain as a type parameter instead.
 
 ## What is proven
 
-Twenty-four Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch under
-`falsifications/` that makes it fail at its own assertion:
+Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch under
+`falsifications/` that makes it fail at its own assertion, that:
 
-- `ClockWord::with_parent` changes only the clock parent field and `ClockWord::with_divider` only
-  the divider field, so every other bit of the word keeps its value. Each setter refuses a value too
-  wide for its field rather than cut it to its low bits.
-- For every domain and every index, `clock_offset` and `reset_bit` answer `None` past the domain's
-  counts. Otherwise they answer a word-aligned offset inside the domain, a reset mask of exactly one
-  bit, and assert and status words the same distance from their first words.
-- For every domain, every index and a window at any base of any size, `clock_physical_address` and
-  `reset_bit_physical_addresses` answer the base plus those offsets. They do so exactly when each word is whole
-  inside the window, below the end of the 64-bit address space and word-aligned, and answer `None`
-  otherwise.
-- Every fixed plan holds only ids in its domain, enables every clock before it releases any reset,
-  and picks a clock's parent before enabling that clock. The fixed plans are the TRNG's, the PMIC
-  bus's, both SD/MMC slots' and the PCI (Peripheral Component Interconnect) Express ports'.
-- Every fixed teardown holds only ids in its domain and asserts every reset before it gates any
-  clock. Each is the reverse of its bring-up plan.
-- The Ethernet controller's plan, in the order `Gmac0BringUp::steps` exports, takes its three SYS
-  clocks first and its always-on steps after. It holds to the same rules in each domain, with no
-  transmit parent and with either of the two.
-- The Ethernet controller's teardown, in the order `tear_down_gmac0` walks it, takes its two
-  always-on resets first, then its always-on clocks, then its SYS clocks, so every reset assert comes
-  before the first gate.
-- A transmit parent read from a tree's `assigned-clocks` and `assigned-clock-parents` selects one of
-  the Ethernet transmit clock's two inputs and no other clock. Placed in `Gmac0BringUp` by
-  `with_transmit_parent`, it keeps that plan's order and picks the parent while the clock is still off.
-- `DeviceSpecifiers` over a SYS controller's specifiers, up to two clocks and one reset, yields only
-  steps with in-bounds ids or specifiers it makes no step of, and every clock ahead of every reset.
-  Which id each step carries, and which specifiers become `Other`, host tests check. Whole
-  properties yield one item per specifier. A property cut short yields its whole specifiers, then
-  one error, then nothing. The host tests, not Kani, check that `validate` answers that same error:
-  its loop over a symbolic length ran past the queue's time limit.
-- For a `clocks` property of a SYS controller, the walk refuses one that is not a whole number of
-  specifiers, naming its length, and a SYS provider whose `#clock-cells` is absent or anything but
-  one cell, naming its phandle. Host tests cover the other providers and `resets`.
-- `is_deasserted`, `ClockWord::is_enabled` and `ClockWord::divider` read exactly the bit or field
-  their definition names, for every word.
-- The walk, over a window whose every read answers any word, for any plan of three STG steps with
-  any identifiers and parents and a bound up to two:
-  - writes every clock word before its first reset write, when the plan ungates before it releases;
-  - writes a parent with the enable bit as found, before it enables that clock, and does the same
-    for the Ethernet transmit clock with either parent;
-  - reads a reset's status word no more than the bound after its write, finishes only on a read
-    that shows the line released, and never finishes with a bound of zero (bounds up to four);
-  - writes once for each step it takes, once more when the step that stopped it wrote, and never
-    after;
-  - writes only the bits its step names: bit 31, the parent field, or the one reset bit.
-- The teardown walk, over the same kind of window, asserts every reset before its first gate write
-  when the plan asserts before it gates. Its other properties are the walk's, with the line shown
-  asserted, and it writes only bit 31 or the one reset bit.
+- every setter changes only its own field, and every offset, mask and physical address stays inside
+  its domain and window;
+- every fixed bring-up plan and teardown plan holds only ids of its domain. A bring-up enables every
+  clock before it releases a reset, and a teardown asserts every reset before it gates a clock;
+- the walks write in the order a plan names, write only the bits a step names, stop at the first
+  refusal, and read a reset's status no more than the bound;
+- `clock_hertz` always answers with a rate or a refusal, and refuses a zero divider field.
+
+[`docs/proofs.md`](docs/proofs.md) lists each property and its limits.
 
 Each harness has a falsification record at `falsifications/<module.path>.<harness>.patch`;
 "Running one falsification patch" below shows how to watch one fail.
 
 Not proved: that a plan's order is the one the silicon needs, which only a board shows. The proofs
 also leave out the walk when the lookup names another provider or fails, walks of more than three
-specifiers, the vendor tree's numbering, and the rate chain and the SD divider arithmetic. The host
-tests cover those cases by example. They also pin every offset against the numbering of both the
-upstream device-tree bindings and the vendor U-Boot, the order of each plan and each refusal.
+specifiers, the vendor tree's numbering, the SD divider arithmetic and the rate tree's values on
+silicon. Of the rate chains, the proofs cover only `axi_cfg0`'s and the clock numbers past each
+table. The host tests cover those cases by example, and one walks every clock in every table to a
+source. They also pin every offset against the numbering of both the upstream device-tree bindings
+and the vendor U-Boot, the order of each plan and each refusal.
 
 ## The two device trees
 
@@ -212,7 +211,7 @@ passes over every number that is not a gate it knows ([`stfclock.c`][openbsd-stf
 Validate first, then walk and act: `validate()` walks a clone to the end and answers the first
 error, so a malformed fifth specifier is refused before the first four have touched a register. The
 pattern assumes the lookup answers the same on both walks. The walk copies nothing and has no
-capacity, so a node with nine steps (a PCI Express port) is read whole. OpenBSD acts during its
+capacity, so a node with nine steps (a Peripheral Component Interconnect (PCI) Express port) is read whole. OpenBSD acts during its
 walk: `clock_enable_all` and `reset_deassert_all` (in `ofw_clock.h`) pass index -1 to
 `clock_enable_idx` and `reset_deassert_idx` of [`ofw_clock.c`][openbsd-ofw-clock], which act on each
 entry as they read it. OpenBSD's `clock_next_clock` also reads an absent `#clock-cells` as zero
@@ -266,7 +265,7 @@ From empty Cargo and rustup directories the install took 4 seconds and setup 22.
 cargo kani
 ```
 
-The twenty-four harnesses take about 25 minutes and peak near 14.5 gigabytes of memory, as
+The harnesses take about half an hour and peak near 14.5 gigabytes of memory, as
 `/usr/bin/time -v cargo kani` (Linux only) measured on an x86_64 host. The
 transmit parent harness alone takes about 13 minutes and sets that peak, so run it on a machine
 with 16 gigabytes or more. The harness for the order of the GMAC0 (gigabit media access
@@ -282,8 +281,8 @@ A passing run prints alarming lines that mean nothing. Two are warnings: `use of
 feature` for `register_tool`, and `Found the following unsupported constructs`. Some checks read
 `Status: UNREACHABLE`, and some read `internal error: entered unreachable code` with
 `Status: SUCCESS`. Many `aborting path on assume(false)` lines are paths Kani discards on purpose.
-The answer is the last line, `Complete - 24 successfully verified harnesses, 0
-failures, 24 total.`, and `cargo kani` exits 0.
+The answer is the last line, `Complete - 28 successfully verified harnesses, 0
+failures, 28 total.`, and `cargo kani` exits 0.
 
 ### Running one falsification patch
 
@@ -344,6 +343,17 @@ gave 32 bytes.
 - One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
   `inter_integrated_circuit_5_clock_hertz` gives there. The crate makes no claim about any
   other board.
+- The rate tree has no board run of its own: its parents and widths come from the Linux and FreeBSD
+  drivers, and a run comparing at least three computed rates with measured ones is still owed.
+- `clock_hertz` refuses a zero divider field (`RateError::ZeroDivider`) until a board run writes a
+  zero divider to one clock and measures it. The other drivers answer 0 for one, and the
+  hardware's own reading is not measured.
+- `clock_hertz` refuses `uart3_core`, `uart4_core` and `uart5_core` (SYS clocks 152, 154 and 156,
+  `RateError::DividerFormatUnsettled`), the clocks a UART driver needs for its baud rate. The
+  sources disagree on their divider. The manual gives a 24-bit field with a reset value of 2,560.
+  The vendor U-Boot reads 8 bits at bit 8 (2,560 divides by 10), Linux reads the whole field (2,560
+  divides by 2,560), and FreeBSD has no divider. A board run that measures the core rate at the
+  reset value settles it.
 - `Step`, `Error`, `DeviceSpecifier`, `ResetBit`, `ResetBitPhysicalAddresses` and `WindowSpelling` are
   `#[non_exhaustive]`, so a later release can add a step kind, an error, a domain or a field without
   a breaking change. Match a `Step`, an `Error` or a `DeviceSpecifier` with a wildcard arm.

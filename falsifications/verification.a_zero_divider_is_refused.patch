@@ -1,0 +1,21 @@
+Falsifies `jh7110_clock_and_reset::verification::a_zero_divider_is_refused`.
+
+The defect: a divider field that reads zero divides by one, as the two 0.1.0 rate functions read
+it, so `clock_hertz` answers `bus_root`'s rate for `axi_cfg0` instead of refusing it.
+
+Expected to fail: the harness's `assert_eq!` on `RateError::ZeroDivider`.
+
+diff --git a/src/rate.rs b/src/rate.rs
+--- a/src/rate.rs
++++ b/src/rate.rs
+@@ -436,9 +436,7 @@ pub(crate) const fn clock_hertz_within(
+             Divider::None => {}
+             Divider::Field { .. } => {
+                 let divider = word & CLOCK_DIVIDER_MASK;
+-                if divider == 0 {
+-                    return Err(RateError::ZeroDivider { clock });
+-                }
++                let divider = if divider == 0 { 1 } else { divider };
+                 divisor = divisor.saturating_mul(divider as u128);
+             }
+             Divider::Unsettled => return Err(RateError::DividerFormatUnsettled { clock }),
