@@ -18,6 +18,7 @@ sentence beside it.
   `inter_integrated_circuit_5_clock_hertz` keep their 0.1.0 answers: they read a zero divider as
   one, and the two rate functions keep their 2-, 2- and 4-bit field widths.
 - The names round in issue #45 settled every name above.
+- Fixed: the package carries `examples/`, which the README points at (issue 31).
 
 ## 0.1.0 (2026-12-10)
 
