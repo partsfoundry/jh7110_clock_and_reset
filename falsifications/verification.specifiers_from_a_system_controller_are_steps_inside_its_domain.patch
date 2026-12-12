@@ -6,7 +6,6 @@ caller acting on the steps as they come releases a reset ahead of the device's c
 Expected to fail: the harness's `assert!(!released)` on a clock step.
 
 diff --git a/src/specifiers.rs b/src/specifiers.rs
-index 1016440..f8ad8ff 100644
 --- a/src/specifiers.rs
 +++ b/src/specifiers.rs
 @@ -457,10 +457,10 @@ where

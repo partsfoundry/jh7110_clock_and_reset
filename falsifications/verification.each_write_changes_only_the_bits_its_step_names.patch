@@ -6,7 +6,6 @@ other bit set, so it asserts every other line of the word, the TRNG's neighbors 
 Expected to fail: the reset arm's `assert_eq!(value, found & !bit.mask)`.
 
 diff --git a/src/walk.rs b/src/walk.rs
-index 9057b14..e9ba24f 100644
 --- a/src/walk.rs
 +++ b/src/walk.rs
 @@ -232,7 +232,7 @@ where

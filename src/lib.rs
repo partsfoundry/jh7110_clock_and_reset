@@ -43,7 +43,7 @@
 //!
 //! Clock 11 of the system domain, `JH7110_SYSCLK_APB_BUS`, keeps the name 0.1.0 published,
 //! [`SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION`], after the manual's `apb_bus_func`.
-//!
+
 //! # The two device trees
 //!
 //! The crate reads no device tree. The caller finds a node and hands this crate its property

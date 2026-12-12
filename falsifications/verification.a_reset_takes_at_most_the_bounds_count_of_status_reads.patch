@@ -6,7 +6,6 @@ still reads and a caller's count is never the most reads the walk makes.
 Expected to fail: `assert!(status_reads <= maximum_status_reads)`.
 
 diff --git a/src/walk.rs b/src/walk.rs
-index 9057b14..c3df760 100644
 --- a/src/walk.rs
 +++ b/src/walk.rs
 @@ -233,7 +233,7 @@ where

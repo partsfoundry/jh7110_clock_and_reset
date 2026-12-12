@@ -7,7 +7,6 @@ Expected to fail: `check_reset_bit_physical_addresseses`'s `assert_eq!` against 
 bits.
 
 diff --git a/src/lib.rs b/src/lib.rs
-index d62bab6..4c7d4a8 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
 @@ -1860,7 +1860,7 @@ impl<D> Domain<D> {

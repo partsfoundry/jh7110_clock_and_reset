@@ -7,7 +7,6 @@ gated could come up running mid-switch, which the function exists to prevent.
 Expected to fail: the harness's `assert!(parent <= 0x3f)` on an accepted parent.
 
 diff --git a/src/lib.rs b/src/lib.rs
-index d62bab6..85cffcd 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
 @@ -510,7 +510,7 @@ impl ClockWord {

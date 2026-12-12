@@ -6,7 +6,6 @@ reads as part of the divider.
 Expected to fail: the harness's first assertion, equality with the word's low 24 bits.
 
 diff --git a/src/lib.rs b/src/lib.rs
-index d62bab6..a695554 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
 @@ -490,7 +490,7 @@ impl ClockWord {
