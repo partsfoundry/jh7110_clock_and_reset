@@ -229,8 +229,8 @@ and the components no cited source expands. Each constant is typed by its domain
 one domain does not compile where another domain's belongs. A plan names the clock it means
 and not a number the type system cannot check.
 
-`bindings/` holds the two upstream headers, and a test checks every constant's number against them.
-A number that drifts from the binding fails the build.
+`bindings/` holds the two upstream headers, and a test checks every constant's number against them,
+so a drifting number fails the build.
 
 ## Build, test and prove
 
@@ -249,8 +249,8 @@ cargo build --lib --target aarch64-unknown-none-softfloat
 cargo build --lib --target x86_64-unknown-none
 ```
 
-The crate has no features and no dependencies, so a plain `cargo test` runs every unit test and
-doctest. The three bare-metal builds are the ones CI runs.
+The crate has no features or dependencies, so a plain `cargo test` runs every unit test and
+doctest. CI runs the three bare-metal builds.
 
 ### Running the proofs
 
@@ -326,6 +326,31 @@ or name it in `Cargo.toml`:
 [dependencies]
 jh7110_clock_and_reset = "0.1"
 ```
+
+## Clock and reset traits
+
+The crate implements no clock or reset trait and has no feature for one. A caller that already
+speaks such a trait writes a small adapter over the public pieces: `clock_offset`, `reset_bit`, a
+`RegisterAccess` of its own, and `bring_up`.
+
+The reasons are demand and weight:
+
+- embedded-hal 1.0 defines no clock or reset trait, so there is nothing there to implement.
+- The Rust traits that exist belong to one framework family. `rdif-clk` 0.5 and `rdif-reset` 0.2
+  have five and two dependents on crates.io (2026-12-12), all in the rcore-os tgoskits family, and
+  no user of this crate has asked for either.
+- Every `rdif` crate brings `alloc` and `rdif-base`, which pulls in `async-trait` (a procedural
+  macro), `paste`, `as-any`, `thiserror` and `rdif-def`. That cost does not belong in the default
+  graph of a `no_std` register crate, nor behind a feature, which still puts the dependencies in
+  every user's lockfile.
+- The traits would not stop an adapter: `rdif-clk` and `rdif-reset` let a provider refuse an id
+  (`KError::InvalidArg`, `ResetError::Unsupported`), so an adapter answers what this crate
+  computes and refuses the rest. Nothing in the crate is missing; a driver that wants an adapter
+  is.
+- FreeBSD's `clknode` and `hwreset` and Linux's common clock and reset frameworks are C interfaces
+  to a kernel's own provider registry, not Rust traits.
+
+An adapter belongs in a separate crate, written when a driver outside this one wants it.
 
 ## Hardware evidence
 

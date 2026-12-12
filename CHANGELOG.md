@@ -5,6 +5,8 @@ sentence beside it.
 
 ## Unreleased
 
+- Docs: the README says the crate implements no clock or reset trait, because demand for the
+  `rdif` traits stays in one framework family and they carry dependency weight.
 - Added: `clock_hertz` computes any clock's rate from the words a caller reads, back to the
   oscillator, the phase-locked loops (PLLs) and the board clocks the caller supplies. It answers a
   `Result` and never a rate of zero. `RateError` names a clock in no table, a missing word, a
