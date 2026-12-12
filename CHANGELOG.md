@@ -7,6 +7,7 @@ sentence beside it.
 
 - Docs: the README says the crate implements no clock or reset trait, because demand for the
   `rdif` traits stays in one framework family and they carry dependency weight.
+- Fixed: the package carries `examples/`, which the README points at (issue 31).
 
 ## 0.1.0 (2026-12-10)
 
