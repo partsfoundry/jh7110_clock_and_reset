@@ -9,7 +9,7 @@ diff --git a/src/lib.rs b/src/lib.rs
 index 9e5404f..bdea20c 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1701,7 +1701,7 @@ impl<D> Domain<D> {
+@@ -1762,7 +1762,7 @@ impl<D> Domain<D> {
      #[must_use]
      pub const fn reset_bit(&self, reset: ResetId<D>) -> Option<ResetBit> {
          let id = reset.index;

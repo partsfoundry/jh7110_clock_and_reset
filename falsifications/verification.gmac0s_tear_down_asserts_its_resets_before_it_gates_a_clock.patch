@@ -9,7 +9,7 @@ diff --git a/src/teardown.rs b/src/teardown.rs
 index 9cb273e..fded22c 100644
 --- a/src/teardown.rs
 +++ b/src/teardown.rs
-@@ -322,12 +322,12 @@ impl Gmac0TearDown {
+@@ -324,12 +324,12 @@ impl Gmac0TearDown {
  
  /// `gmac0`'s always-on teardown steps.
  const GMAC0_ALWAYS_ON_TEAR_DOWN_STEPS: [TearDownStep<AlwaysOn>; 5] = [

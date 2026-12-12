@@ -192,8 +192,10 @@ impl<D> core::fmt::Debug for TearDownPlan<'_, D> {
 #[doc(alias = "tear down")]
 pub const ENTROPY_TEAR_DOWN: TearDownPlan<'static, SystemTopGroup> = TearDownPlan::new(&[
     TearDownStep::AssertReset(SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
-    TearDownStep::DisableClock(STGCLK_SECURITY_MISC_AHB),
-    TearDownStep::DisableClock(STGCLK_SECURITY_AHB),
+    TearDownStep::DisableClock(
+        SYSTEM_TOP_GROUP_CLOCK_SECURITY_MISCELLANEOUS_ADVANCED_HIGH_PERFORMANCE_BUS,
+    ),
+    TearDownStep::DisableClock(SYSTEM_TOP_GROUP_CLOCK_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
 ]);
 
 /// **What takes the PMIC bus down again**: [`POWER_MANAGEMENT_CHIP_BUS_BRING_UP`]'s steps in
@@ -201,8 +203,8 @@ pub const ENTROPY_TEAR_DOWN: TearDownPlan<'static, SystemTopGroup> = TearDownPla
 #[doc(alias = "tear down")]
 pub const POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN: TearDownPlan<'static, System> =
     TearDownPlan::new(&[
-        TearDownStep::AssertReset(SYSRST_I2C5_APB),
-        TearDownStep::DisableClock(SYSCLK_I2C5_APB),
+        TearDownStep::AssertReset(SYSTEM_RESET_INTER_INTEGRATED_CIRCUIT_5_ADVANCED_PERIPHERAL_BUS),
+        TearDownStep::DisableClock(SYSTEM_CLOCK_INTER_INTEGRATED_CIRCUIT_5_ADVANCED_PERIPHERAL_BUS),
     ]);
 
 /// **What takes each SD/MMC controller down again**, slot 0 (the eMMC socket) then slot 1 (the
@@ -337,11 +339,11 @@ const GMAC0_ALWAYS_ON_TEAR_DOWN_STEPS: [TearDownStep<AlwaysOn>; 5] = [
 /// `gmac0`'s SYS teardown steps.
 const GMAC0_SYSTEM_TEAR_DOWN_STEPS: [TearDownStep<System>; 3] = [
     // `JH7110_SYSCLK_GMAC0_PTP` (109), the node's `ptp_ref`.
-    TearDownStep::DisableClock(SYSCLK_GMAC0_PTP),
+    TearDownStep::DisableClock(SYSTEM_CLOCK_GMAC0_PRECISION_TIME_PROTOCOL),
     // `JH7110_SYSCLK_GMAC0_GTXC` (111), the node's `gtx`.
-    TearDownStep::DisableClock(SYSCLK_GMAC0_GTXC),
+    TearDownStep::DisableClock(SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT),
     // `JH7110_SYSCLK_GMAC0_GTXCLK` (108), the parent of `gtxc`.
-    TearDownStep::DisableClock(SYSCLK_GMAC0_GTXCLK),
+    TearDownStep::DisableClock(SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_SOURCE),
 ];
 
 /// **`gmac0`'s teardown as the chip gives it**; see [`Gmac0TearDown`].

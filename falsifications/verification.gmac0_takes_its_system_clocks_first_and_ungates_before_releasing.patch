@@ -10,7 +10,7 @@ diff --git a/src/lib.rs b/src/lib.rs
 index 9e5404f..429d03e 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -787,13 +787,13 @@ impl Gmac0BringUp {
+@@ -819,13 +819,13 @@ impl Gmac0BringUp {
              Some(Gmac0Step::AlwaysOn(
                  self.enable_advanced_high_performance_bus,
              )),

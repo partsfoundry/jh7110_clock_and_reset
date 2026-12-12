@@ -227,6 +227,20 @@ entry as they read it. OpenBSD's `clock_next_clock` also reads an absent `#clock
 cells, where this walk refuses it. `bring_up_specifiers` acts as OpenBSD does, one specifier at a
 time, so call `validate()` first. It refuses a specifier it makes no step of.
 
+## Every clock and reset in the bindings
+
+The three domains' 233 clocks and 157 resets are public constants: `SYSTEM_CLOCK_CPU_ROOT` is
+`JH7110_SYSCLK_CPU_ROOT` (0), `SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS` is
+`JH7110_STGRST_SEC_AHB` (3), and so on. Each name spells the binding's identifier out, and each
+constant carries that identifier in `#[doc(alias)]`, so a reader with the header, a device tree or
+a BSD driver in hand can search for the spelling it uses. The `names` module lists the expansions
+and the components no cited source expands. Each constant is typed by its domain, so a clock of
+one domain does not compile where another domain's belongs. A plan can name the clock it means
+instead of spelling a number the type system cannot check.
+
+`bindings/` holds the two upstream headers, and a test checks every constant's number against them.
+A number that drifts from the binding fails the build.
+
 ## Build, test and prove
 
 You need `git`, a Rust toolchain installed with [rustup](https://rustup.rs) at or above the
@@ -366,3 +380,8 @@ Rust 1.88.
 ## License
 
 MIT OR Apache-2.0, at your option: see `LICENSE-MIT` and `LICENSE-APACHE`.
+
+The two device-tree binding headers under `bindings/` are not this crate's work. They are the
+upstream Linux headers, licensed `GPL-2.0 OR MIT`, and this package ships them under their MIT
+option. Each keeps its own `SPDX-License-Identifier` and copyright lines; `bindings/README.md` names
+the commit they come from.

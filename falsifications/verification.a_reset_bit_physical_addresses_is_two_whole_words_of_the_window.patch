@@ -10,7 +10,7 @@ diff --git a/src/lib.rs b/src/lib.rs
 index 9e5404f..a3384e1 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1799,7 +1799,7 @@ impl<D> Domain<D> {
+@@ -1860,7 +1860,7 @@ impl<D> Domain<D> {
          };
          let (Some(assert_physical_address), Some(status_physical_address)) = (
              location.word_physical_address(bit.assert_offset),

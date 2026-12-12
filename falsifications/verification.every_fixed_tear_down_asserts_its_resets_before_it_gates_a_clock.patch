@@ -6,16 +6,15 @@ walk stops a clock while the device is still out of reset.
 Expected to fail: `assert!(asserts_before_gating(ENTROPY_TEAR_DOWN.steps(), &SYSTEM_TOP_GROUP))`.
 
 diff --git a/src/teardown.rs b/src/teardown.rs
-index 9cb273e..db39fe6 100644
 --- a/src/teardown.rs
 +++ b/src/teardown.rs
-@@ -191,8 +191,8 @@ impl<D> core::fmt::Debug for TearDownPlan<'_, D> {
- /// ```
+@@ -192,8 +192,8 @@ impl<D> core::fmt::Debug for TearDownPlan<'_, D> {
  #[doc(alias = "tear down")]
  pub const ENTROPY_TEAR_DOWN: TearDownPlan<'static, SystemTopGroup> = TearDownPlan::new(&[
 -    TearDownStep::AssertReset(SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
-     TearDownStep::DisableClock(STGCLK_SECURITY_MISC_AHB),
+     TearDownStep::DisableClock(
+         SYSTEM_TOP_GROUP_CLOCK_SECURITY_MISCELLANEOUS_ADVANCED_HIGH_PERFORMANCE_BUS,
+     ),
 +    TearDownStep::AssertReset(SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
-     TearDownStep::DisableClock(STGCLK_SECURITY_AHB),
+     TearDownStep::DisableClock(SYSTEM_TOP_GROUP_CLOCK_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
  ]);
- 

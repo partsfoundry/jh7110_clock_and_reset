@@ -9,7 +9,7 @@ diff --git a/src/lib.rs b/src/lib.rs
 index 9e5404f..32c6332 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -460,7 +460,7 @@ impl ClockWord {
+@@ -490,7 +490,7 @@ impl ClockWord {
      /// `assigned-clock-rates`.
      #[must_use]
      pub const fn divider(self) -> u32 {

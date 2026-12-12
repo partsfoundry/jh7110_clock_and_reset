@@ -10,7 +10,7 @@ diff --git a/src/lib.rs b/src/lib.rs
 index 9e5404f..2b7aff7 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -480,7 +480,7 @@ impl ClockWord {
+@@ -510,7 +510,7 @@ impl ClockWord {
      ///
      /// [`Error::ParentTooWide`] when `parent` does not fit the six-bit field.
      pub const fn with_parent(self, parent: u32) -> Result<Self, Error> {

@@ -8,7 +8,7 @@ diff --git a/src/lib.rs b/src/lib.rs
 index 9e5404f..558a592 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -452,7 +452,7 @@ impl ClockWord {
+@@ -482,7 +482,7 @@ impl ClockWord {
      /// **Is this clock running?** True when [`CLOCK_ENABLE`] is set.
      #[must_use]
      pub const fn is_enabled(self) -> bool {

@@ -9,7 +9,7 @@ diff --git a/src/lib.rs b/src/lib.rs
 index 9e5404f..243af43 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1683,7 +1683,7 @@ impl<D> Domain<D> {
+@@ -1744,7 +1744,7 @@ impl<D> Domain<D> {
      /// past this domain's clocks rather than answer an offset into another register.
      #[must_use]
      pub const fn clock_offset(&self, clock: ClockId<D>) -> Option<u32> {

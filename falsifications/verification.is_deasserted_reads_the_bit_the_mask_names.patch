@@ -10,7 +10,7 @@ diff --git a/src/lib.rs b/src/lib.rs
 index 9e5404f..7f9f753 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1823,7 +1823,7 @@ impl<D> Domain<D> {
+@@ -1884,7 +1884,7 @@ impl<D> Domain<D> {
  /// is the failure this function exists to have exactly one copy of.
  #[must_use]
  pub const fn is_deasserted(status_word: u32, mask: u32) -> bool {

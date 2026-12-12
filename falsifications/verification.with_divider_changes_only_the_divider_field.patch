@@ -10,7 +10,7 @@ diff --git a/src/lib.rs b/src/lib.rs
 index 9e5404f..8539319 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -494,10 +494,9 @@ impl ClockWord {
+@@ -524,10 +524,9 @@ impl ClockWord {
      ///
      /// [`Error::DividerTooWide`] when `divider` does not fit the 24-bit field.
      pub const fn with_divider(self, divider: u32) -> Result<Self, Error> {

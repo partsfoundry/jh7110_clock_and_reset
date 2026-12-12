@@ -7,11 +7,10 @@ an input the tree never named.
 Expected to fail: the harness's check that the parent the tree named is the input answered.
 
 diff --git a/src/lib.rs b/src/lib.rs
-index 9e5404f..192ccb9 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1036,12 +1036,7 @@ pub fn gmac0_transmit_parent<'t, E>(
-             (AssignedClockProvider::System, id) if id == SYSCLK_GMAC0_GTXCLK.index() => {
+@@ -1070,12 +1070,7 @@ pub fn gmac0_transmit_parent<'t, E>(
+             {
                  TransmitParent::GigabitTransmit
              }
 -            _ => {

@@ -424,7 +424,10 @@ fn transmit_parent_is_an_input(
                 TransmitParent::ReducedMediaIndependentInterfaceRtx
             );
         } else {
-            assert_eq!(parent_id, SYSCLK_GMAC0_GTXCLK.index());
+            assert_eq!(
+                parent_id,
+                SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_SOURCE.index()
+            );
             assert_eq!(transmit_parent, TransmitParent::GigabitTransmit);
         }
         let plan = GMAC0_BRING_UP.with_transmit_parent(transmit_parent);
