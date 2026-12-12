@@ -7,6 +7,7 @@ Expected to fail: the harness's `assert_eq!` that the walk is refused as
 `Error::ProviderNotOneCell`.
 
 diff --git a/src/specifiers.rs b/src/specifiers.rs
+index 1016440..decf03a 100644
 --- a/src/specifiers.rs
 +++ b/src/specifiers.rs
 @@ -383,7 +383,7 @@ where

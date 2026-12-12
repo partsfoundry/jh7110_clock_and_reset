@@ -1,0 +1,20 @@
+Falsifies `jh7110_clock_and_reset::verification::after_a_refusal_the_teardown_makes_no_further_write`.
+
+The defect: a gate that reads back still enabled writes the word it first read back before it
+refuses. That is an undo, and the teardown stops at a refusal and leaves every word as its last
+write left it.
+
+Expected to fail: the count of writes against the steps taken, `assert_eq!(window.writes(), refused.step_index() + wrote)`.
+
+diff --git a/src/walk.rs b/src/walk.rs
+index dc6d5aa..0940545 100644
+--- a/src/walk.rs
++++ b/src/walk.rs
+@@ -412,6 +412,7 @@ where
+             registers.write(offset, found.with_enable(false).to_bits());
+             let read_back = ClockWord::from_bits(registers.read(offset));
+             if read_back.is_enabled() {
++                registers.write(offset, found.to_bits());
+                 return Err(Error::ClockNotDisabled {
+                     clock_word: read_back.to_bits(),
+                 });

@@ -7,6 +7,7 @@ guards is still gated.
 Expected to fail: the harness's first `assert!(is_gmac0_in_order(&plan))`.
 
 diff --git a/src/lib.rs b/src/lib.rs
+index 9e5404f..429d03e 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
 @@ -819,13 +819,13 @@ impl Gmac0BringUp {

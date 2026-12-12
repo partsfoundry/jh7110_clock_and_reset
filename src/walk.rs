@@ -2,11 +2,16 @@
 //! and what a walk answers.
 //!
 //! A walk takes a plan's steps in order. For a clock it reads the clock's word, writes it back with
-//! [`CLOCK_ENABLE`] set, and reads it again, stopping when bit 31 reads clear. For a parent it
-//! reads the word and writes it back with the parent field replaced. For a reset it reads the
-//! status word, clears the line's bit in the assert word, and reads the status word again until
-//! the line reads released ([`is_deasserted`]) or the caller's bound runs out. It stops at the
-//! first failure and leaves the steps before it as they are, and its error names the step.
+//! [`CLOCK_ENABLE`] set or clear, and reads it again, stopping when bit 31 reads the wrong way. For
+//! a parent it reads the word and writes it back with the parent field replaced. For a reset it
+//! reads the status word, clears or sets the line's bit in the assert word, and reads the status
+//! word again until the line reads released ([`is_deasserted`]) or asserted, or the caller's bound
+//! runs out. It stops at the first failure and leaves the steps before it as they are, and its error
+//! names the step.
+//!
+//! [`bring_up`] walks a bring-up [`Plan`]; [`tear_down`] walks a [`TearDownPlan`], whose resets
+//! are asserted before its clocks are gated. The direction is part of each plan's type, so each
+//! walk takes only its own: a bring-up plan given to [`tear_down`] does not compile.
 //!
 //! NetBSD's `jh7110_clkc_reset_set` is the one BSD that waits: it changes the reset bit by a read
 //! and a write of the assert word, then reads the status word up to `JH7110_RESET_RETRIES` times,
@@ -104,12 +109,44 @@ impl BringUp {
     }
 }
 
-/// **Why a walk stopped, and at which step.** The steps before [`step_index`](Self::step_index) were taken and
+/// **What a teardown that finished answers**: how many steps it took, and whether everything the
+/// plan names was already down before the walk wrote it.
+///
+/// It is `#[non_exhaustive]` and its fields are private, so a later release can report more
+/// without a breaking change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub struct TearDown {
+    steps_taken: usize,
+    was_already_down: bool,
+}
+
+impl TearDown {
+    /// How many steps the walk took: every step of the plan.
+    #[must_use]
+    pub const fn steps_taken(&self) -> usize {
+        self.steps_taken
+    }
+
+    /// **Whether the device was down before the walk**: every clock the plan gates read gated, and
+    /// every reset it asserts read asserted, on the walk's first read of it, which comes before the
+    /// walk's write to that word. A [`TearDownPlan`] holds only gates and asserts, so this is a
+    /// statement about the device and not about the steps. A plan of no steps answers true.
+    ///
+    /// A device a previous teardown left down, or one firmware never brought up, answers true.
+    #[must_use]
+    pub const fn was_already_down(&self) -> bool {
+        self.was_already_down
+    }
+}
+
+/// **Why a bring-up stopped, and at which step.** The steps before [`step_index`](Self::step_index) were taken and
 /// left as they are; the walk undoes nothing. The step it names may have written its word: a
 /// clock that did not read enabled, or a reset that did not read released.
 ///
 /// `E` is the error of the caller's phandle lookup, for the walk of a node's specifiers; the
-/// other walks answer `BringUpError<Infallible>`, the default, written `BringUpError`.
+/// other walks answer `BringUpError<Infallible>`, the default, written `BringUpError`. A teardown
+/// answers a [`TearDownError`] instead, so an error of one direction does not pass for the other.
 ///
 /// Every refusal of a walk has a step, so the step sits beside the error and not inside each
 /// variant of [`Error`].
@@ -146,6 +183,11 @@ pub struct BringUpError<E = Infallible> {
 }
 
 impl<E> BringUpError<E> {
+    /// The error of a bring-up that `stopped` at a step.
+    fn stopped((step_index, error): (usize, Error<E>)) -> Self {
+        BringUpError { step_index, error }
+    }
+
     /// The index of the step that stopped the walk, counted from zero in the order the plan
     /// gives its steps. Every step before it was taken.
     #[must_use]
@@ -182,8 +224,94 @@ impl<E: core::error::Error + 'static> core::error::Error for BringUpError<E> {
     }
 }
 
-/// **Take one step of the domain `D`**, and answer whether what it touches read up before the
-/// walk wrote it.
+/// **Why a teardown stopped, and at which step.** The steps before
+/// [`step_index`](Self::step_index) were taken and left as they are; the walk undoes nothing. The
+/// step it names may have written its word: a clock that did not read disabled, or a reset that
+/// did not read asserted.
+///
+/// It has the shape of [`BringUpError`] and is a type of its own, as a [`TearDownPlan`] is beside
+/// a [`Plan`], so an error of one direction does not pass for the other. `E` is the error of a
+/// lookup, as in [`BringUpError`]; the teardown walks answer `TearDownError<Infallible>`, the
+/// default, written `TearDownError`.
+///
+/// # Examples
+///
+/// A reset that never reads asserted stops the TRNG's teardown at step 0, before its clocks:
+///
+/// ```
+/// use jh7110_clock_and_reset::{
+///     tear_down, Error, RegisterAccess, SystemTopGroup, ENTROPY_TEAR_DOWN, SYSTEM_TOP_GROUP,
+/// };
+///
+/// struct Stuck([u32; 64]);
+///
+/// impl RegisterAccess<SystemTopGroup> for Stuck {
+///     fn read(&mut self, offset: u32) -> u32 {
+///         self.0[offset as usize / 4]
+///     }
+///     fn write(&mut self, offset: u32, value: u32) {
+///         self.0[offset as usize / 4] = value;
+///     }
+/// }
+///
+/// // The status word reads every line released, and never changes.
+/// let mut window = Stuck([0; 64]);
+/// window.0[0x78 / 4] = u32::MAX;
+/// let refused = tear_down(&SYSTEM_TOP_GROUP, ENTROPY_TEAR_DOWN, &mut window, 1000)
+///     .expect_err("the status word never clears bit 3");
+/// assert_eq!(refused.step_index(), 0);
+/// assert!(matches!(refused.error(), Error::ResetNotAsserted { .. }));
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TearDownError<E = Infallible> {
+    step_index: usize,
+    error: Error<E>,
+}
+
+impl<E> TearDownError<E> {
+    /// The error of a teardown that `stopped` at a step.
+    fn stopped((step_index, error): (usize, Error<E>)) -> Self {
+        TearDownError { step_index, error }
+    }
+
+    /// The index of the step that stopped the walk, counted from zero in the order the plan
+    /// gives its steps. Every step before it was taken.
+    #[must_use]
+    pub const fn step_index(&self) -> usize {
+        self.step_index
+    }
+
+    /// Why the step stopped the walk.
+    #[must_use]
+    pub const fn error(&self) -> &Error<E> {
+        &self.error
+    }
+
+    /// Why the step stopped the walk, by value.
+    #[must_use]
+    pub fn into_error(self) -> Error<E> {
+        self.error
+    }
+}
+
+impl<E: core::fmt::Display> core::fmt::Display for TearDownError<E> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "the teardown stopped at step {}: {}",
+            self.step_index, self.error
+        )
+    }
+}
+
+impl<E: core::error::Error + 'static> core::error::Error for TearDownError<E> {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        Some(&self.error)
+    }
+}
+
+/// **Take one bring-up step of the domain `D`**, and answer whether what it touches read up
+/// before the walk wrote it.
 fn take_step<D, R, E>(
     domain: &Domain<D>,
     step: Step<D>,
@@ -244,39 +372,93 @@ where
     }
 }
 
-/// What a walk has done so far: the steps taken, and whether each read up before it wrote.
+/// **Take one teardown step of the domain `D`**, and answer whether what it touches read down
+/// before the walk wrote it.
+fn take_tear_down_step<D, R, E>(
+    domain: &Domain<D>,
+    step: TearDownStep<D>,
+    registers: &mut R,
+    maximum_status_reads: u32,
+) -> Result<bool, Error<E>>
+where
+    R: RegisterAccess<D> + ?Sized,
+{
+    match step {
+        TearDownStep::AssertReset(reset) => {
+            let Some(bit) = domain.reset_bit(reset) else {
+                return Err(Error::ResetOutsideDomain {
+                    reset: reset.index(),
+                });
+            };
+            let mut status_word = registers.read(bit.status_offset);
+            let found = !is_deasserted(status_word, bit.mask);
+            let assert_word = registers.read(bit.assert_offset);
+            registers.write(bit.assert_offset, assert_word | bit.mask);
+            for _ in 0..maximum_status_reads {
+                status_word = registers.read(bit.status_offset);
+                if !is_deasserted(status_word, bit.mask) {
+                    return Ok(found);
+                }
+            }
+            Err(Error::ResetNotAsserted { status_word })
+        }
+        TearDownStep::DisableClock(clock) => {
+            let Some(offset) = domain.clock_offset(clock) else {
+                return Err(Error::ClockOutsideDomain {
+                    clock: clock.index(),
+                });
+            };
+            let found = ClockWord::from_bits(registers.read(offset));
+            registers.write(offset, found.with_enable(false).to_bits());
+            let read_back = ClockWord::from_bits(registers.read(offset));
+            if read_back.is_enabled() {
+                return Err(Error::ClockNotDisabled {
+                    clock_word: read_back.to_bits(),
+                });
+            }
+            Ok(!found.is_enabled())
+        }
+    }
+}
+
+/// What a walk has done so far: the steps taken, and whether each read in its target state
+/// before the walk wrote it.
 struct Progress {
     steps_taken: usize,
-    was_already_up: bool,
+    target_state_held: bool,
 }
 
 impl Progress {
     const fn new() -> Self {
         Progress {
             steps_taken: 0,
-            was_already_up: true,
+            target_state_held: true,
         }
     }
 
-    /// Count a step the walk took, or name it as the one that stopped the walk.
-    fn record<E>(&mut self, taken: Result<bool, Error<E>>) -> Result<(), BringUpError<E>> {
+    /// Count a step the walk took, or answer its index with the error that stopped the walk.
+    fn record<E>(&mut self, taken: Result<bool, Error<E>>) -> Result<(), (usize, Error<E>)> {
         match taken {
-            Ok(was_up) => {
-                self.was_already_up &= was_up;
+            Ok(was_in_target_state) => {
+                self.target_state_held &= was_in_target_state;
                 self.steps_taken += 1;
                 Ok(())
             }
-            Err(error) => Err(BringUpError {
-                step_index: self.steps_taken,
-                error,
-            }),
+            Err(error) => Err((self.steps_taken, error)),
         }
     }
 
-    const fn finish(self) -> BringUp {
+    const fn finish_bring_up(self) -> BringUp {
         BringUp {
             steps_taken: self.steps_taken,
-            was_already_up: self.was_already_up,
+            was_already_up: self.target_state_held,
+        }
+    }
+
+    const fn finish_tear_down(self) -> TearDown {
+        TearDown {
+            steps_taken: self.steps_taken,
+            was_already_down: self.target_state_held,
         }
     }
 }
@@ -295,9 +477,8 @@ impl Progress {
 ///
 /// The bound is a count of reads, as NetBSD's `JH7110_RESET_RETRIES` is (1000 reads,
 /// \[netbsd-jh7110-clkc\]); the crate has no clock. Every step is idempotent, so a second call
-/// after the cause of a failure is fixed takes the same steps again. The walk never gates a clock or
-/// asserts a reset: the TRNG's reset also resets the crypto engine and its DMA, so undoing the
-/// steps before a failure would reset both under their drivers.
+/// after the cause of a failure is fixed takes the same steps again. The walk never undoes a
+/// failure: a caller that wants the reverse walks a [`TearDownPlan`] with [`tear_down`].
 ///
 /// [netbsd-jh7110-clkc]: https://github.com/NetBSD/src/blob/9a62250b4c30ec850d171e8ebbdd8e605c902e13/sys/arch/riscv/starfive/jh7110_clkc.c
 ///
@@ -328,9 +509,11 @@ where
 {
     let mut progress = Progress::new();
     for &step in plan.steps() {
-        progress.record(take_step(domain, step, registers, maximum_status_reads))?;
+        progress
+            .record(take_step(domain, step, registers, maximum_status_reads))
+            .map_err(BringUpError::stopped)?;
     }
-    Ok(progress.finish())
+    Ok(progress.finish_bring_up())
 }
 
 /// **Bring `gmac0` up by carrying out its plan**, through the caller's SYS and always-on windows.
@@ -359,9 +542,119 @@ where
                 take_step(&ALWAYS_ON, step, registers, maximum_status_reads)
             }
         };
-        progress.record(taken)?;
+        progress.record(taken).map_err(BringUpError::stopped)?;
     }
-    Ok(progress.finish())
+    Ok(progress.finish_bring_up())
+}
+
+/// **Take a device down by carrying out its teardown plan** in `domain`, through the caller's
+/// window.
+///
+/// The walk takes each step in order, and writes every other bit of a word as it read it:
+///
+/// - [`TearDownStep::AssertReset`] reads the status word, sets the line's bit in the assert word by
+///   a read and a write, then reads the status word at most `maximum_status_reads` times until the
+///   line reads asserted (not [`is_deasserted`]). With a `maximum_status_reads` of zero it reads no
+///   status after its write and reports the line not asserted.
+/// - [`TearDownStep::DisableClock`] reads the clock's word, writes it with [`CLOCK_ENABLE`] clear and
+///   reads it back. A word that still reads back with bit 31 set stops the walk.
+///
+/// It takes only a [`TearDownPlan`], so it never enables a clock or releases a reset, and its
+/// [`TearDown::was_already_down`] speaks of the device. The bound is [`bring_up`]'s, and like it the
+/// walk stops at the first failure and undoes nothing.
+///
+/// # Errors
+///
+/// A [`TearDownError`] naming the step that stopped the walk, whose error is one of:
+///
+/// - [`Error::ClockOutsideDomain`] or [`Error::ResetOutsideDomain`] for an identifier past
+///   `domain`'s counts, before any access for that step;
+/// - [`Error::ClockNotDisabled`] with the word read back, or [`Error::ResetNotAsserted`] with the last
+///   status word read (with a `maximum_status_reads` of zero, the one read before the write).
+///
+/// # Examples
+///
+/// `examples/entropy_bring_up.rs` brings the TRNG up and takes it down again. [`TearDownPlan`]
+/// shows that a bring-up plan given to `tear_down`, or a teardown plan given to `bring_up`, does
+/// not compile.
+#[doc(alias = "tear down")]
+#[doc(alias = "gate")]
+#[doc(alias = "assert")]
+pub fn tear_down<D, R>(
+    domain: &Domain<D>,
+    plan: TearDownPlan<'_, D>,
+    registers: &mut R,
+    maximum_status_reads: u32,
+) -> Result<TearDown, TearDownError>
+where
+    R: RegisterAccess<D> + ?Sized,
+{
+    let mut progress = Progress::new();
+    walk_tear_down(&mut progress, domain, plan, registers, maximum_status_reads)?;
+    Ok(progress.finish_tear_down())
+}
+
+/// Take each step of a teardown plan in `domain`, counting into `progress`.
+fn walk_tear_down<D, R>(
+    progress: &mut Progress,
+    domain: &Domain<D>,
+    plan: TearDownPlan<'_, D>,
+    registers: &mut R,
+    maximum_status_reads: u32,
+) -> Result<(), TearDownError>
+where
+    R: RegisterAccess<D> + ?Sized,
+{
+    for &step in plan.steps() {
+        progress
+            .record(take_tear_down_step(
+                domain,
+                step,
+                registers,
+                maximum_status_reads,
+            ))
+            .map_err(TearDownError::stopped)?;
+    }
+    Ok(())
+}
+
+/// **Take `gmac0` down by carrying out its teardown plan**, through the caller's SYS and always-on
+/// windows.
+///
+/// [`Gmac0TearDown::always_on`] goes to the always-on window and then [`Gmac0TearDown::system`] to
+/// the SYS window, each step taken as [`tear_down`] takes it. The step index counts across both
+/// domains: steps 0 and 1 are the always-on resets, steps 2 to 4 the always-on clocks, and steps 5
+/// to 7 the SYS clocks.
+///
+/// # Errors
+///
+/// As [`tear_down`]'s.
+#[doc(alias = "gmac0")]
+#[doc(alias = "tear down")]
+pub fn tear_down_gmac0<R>(
+    plan: &Gmac0TearDown,
+    registers: &mut R,
+    maximum_status_reads: u32,
+) -> Result<TearDown, TearDownError>
+where
+    R: RegisterAccess<System> + RegisterAccess<AlwaysOn> + ?Sized,
+{
+    let mut progress = Progress::new();
+    walk_tear_down(
+        &mut progress,
+        &ALWAYS_ON,
+        plan.always_on(),
+        registers,
+        maximum_status_reads,
+    )?;
+    walk_tear_down(
+        &mut progress,
+        &SYSTEM,
+        plan.system(),
+        registers,
+        maximum_status_reads,
+    )?;
+    Ok(progress.finish_tear_down())
 }
 
 /// **Bring a device up by carrying out what its node's `clocks` and `resets` name**, through the
@@ -428,7 +721,7 @@ where
                 Err(Error::SpecifierNotAStep { pointer_handle })
             }
         };
-        progress.record(taken)?;
+        progress.record(taken).map_err(BringUpError::stopped)?;
     }
-    Ok(progress.finish())
+    Ok(progress.finish_bring_up())
 }

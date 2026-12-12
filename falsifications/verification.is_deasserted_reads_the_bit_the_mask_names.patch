@@ -7,6 +7,7 @@ against one still in reset.
 Expected to fail: the harness's first assertion, equality with the named status bit.
 
 diff --git a/src/lib.rs b/src/lib.rs
+index 9e5404f..7f9f753 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
 @@ -1884,7 +1884,7 @@ impl<D> Domain<D> {

@@ -6,9 +6,10 @@ still reads and a caller's count is never the most reads the walk makes.
 Expected to fail: `assert!(status_reads <= maximum_status_reads)`.
 
 diff --git a/src/walk.rs b/src/walk.rs
+index dc6d5aa..c5f2159 100644
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -233,7 +233,7 @@ where
+@@ -361,7 +361,7 @@ where
              let found = is_deasserted(status_word, bit.mask);
              let assert_word = registers.read(bit.assert_offset);
              registers.write(bit.assert_offset, assert_word & !bit.mask);

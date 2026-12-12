@@ -6,6 +6,7 @@ word and a bit, a store into a line the domain does not have.
 Expected to fail: the harness's `assert!(id < domain.reset_count())` on a returned reset line.
 
 diff --git a/src/lib.rs b/src/lib.rs
+index 9e5404f..bdea20c 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
 @@ -1762,7 +1762,7 @@ impl<D> Domain<D> {

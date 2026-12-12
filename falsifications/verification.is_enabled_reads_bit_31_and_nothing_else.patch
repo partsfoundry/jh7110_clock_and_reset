@@ -5,6 +5,7 @@ The defect: the test reads bit 30, a multiplexer bit, instead of the enable bit.
 Expected to fail: the harness's first assertion, equality with the top bit of the word.
 
 diff --git a/src/lib.rs b/src/lib.rs
+index 9e5404f..558a592 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
 @@ -482,7 +482,7 @@ impl ClockWord {
