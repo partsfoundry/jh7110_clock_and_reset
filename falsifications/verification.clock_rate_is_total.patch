@@ -1,21 +1,20 @@
 Falsifies `jh7110_clock_and_reset::verification::clock_rate_is_total`.
 
 The defect: `clock_definition` accepts an index equal to a table's length, so the harness's
-out-of-range SYS clock indexes past the array instead of answering zero.
+out-of-range SYS clock indexes past the array instead of being refused as an unknown clock.
 
-Expected to fail: the index panic at `SYSTEM_CLOCK_TREE[index]`, before the harness's last three
+Expected to fail: the index panic at `tree[index as usize]`, before the harness's refusal
 assertions.
 
 diff --git a/src/rate.rs b/src/rate.rs
-index 6c2d7e3..4229cec 100644
 --- a/src/rate.rs
 +++ b/src/rate.rs
-@@ -294,7 +294,7 @@ pub const fn clock_hertz(
- const fn clock_definition(clock: RateClock) -> Option<&'static ClockDefinition> {
-     match clock {
-         RateClock::System(index) => {
--            if (index as usize) < SYSTEM_CLOCK_TREE.len() {
-+            if (index as usize) <= SYSTEM_CLOCK_TREE.len() {
-                 Some(&SYSTEM_CLOCK_TREE[index as usize])
-             } else {
-                 None
+@@ -488,7 +488,7 @@
+         RateClock::AlwaysOn(index) => (index, &ALWAYS_ON_CLOCK_TREE),
+         _ => return None,
+     };
+-    if (index as usize) < tree.len() {
++    if (index as usize) <= tree.len() {
+         Some(&tree[index as usize])
+     } else {
+         None

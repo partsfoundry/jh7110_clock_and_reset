@@ -6,13 +6,23 @@ sentence beside it.
 ## Unreleased
 
 - Added: `clock_hertz` computes any clock's rate from the words a caller reads, back to the
-  oscillator, the phase-locked loops (PLLs) and the board clocks the caller supplies.
-  `SYSTEM_CLOCK_TREE`, `SYSTEM_TOP_GROUP_CLOCK_TREE` and `ALWAYS_ON_CLOCK_TREE` give every clock's
-  parents, multiplexer width and divider width.
-- `advanced_extensible_interface_configuration_0_hertz` and
-  `inter_integrated_circuit_5_clock_hertz` now go through `clock_hertz`, with their values
-  unchanged. Kani proves the computation total and a zero divider field dividing by one, each with
-  a falsification patch.
+  oscillator, the phase-locked loops (PLLs) and the board clocks the caller supplies. It answers a
+  `Result` and never a rate of zero. `RateError` names a clock in no table, a missing word, a
+  multiplexer value with no input, a divider field that reads zero and a root left at zero. It
+  also names a chain longer than the bound, and a divider whose format the sources disagree on
+  (`uart3_core`, `uart4_core` and `uart5_core`). It reads the whole 6-bit multiplexer and 24-bit
+  divider fields. `ClockWords::new()` starts empty and `with_system`, `with_system_top_group` and
+  `with_always_on` add each domain's words. Kani proves the computation total and a zero divider
+  refused, each with a falsification patch.
+- `one_based_divider`, `advanced_extensible_interface_configuration_0_hertz` and
+  `inter_integrated_circuit_5_clock_hertz` keep their 0.1.0 answers: they read a zero divider as
+  one, and the two rate functions keep their 2-, 2- and 4-bit field widths.
+- Provisional names, until a names round: `clock_hertz`, `RateClock` and its variants and
+  constructors, `BoardClock` and its variants, `BoardClock::COUNT`, `ClockSourceRates`, its
+  fields and `ClockSourceRates::new`. Also `ClockWords`, `ClockWords::new`, `with_system`, `with_system_top_group`,
+  `with_always_on`, `ClockWords::word`, `RateError` and its variants `UnknownClock`,
+  `WordNotSupplied`, `NoSuchInput`, `ZeroDivider`, `DividerFormatUnsettled`, `RateNotSupplied`
+  and `ChainTooLong`.
 
 ## 0.1.0 (2026-12-10)
 

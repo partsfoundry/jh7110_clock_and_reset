@@ -1487,13 +1487,12 @@ pub const fn one_based_divider(word: u32, width: u32) -> u64 {
 pub const fn inter_integrated_circuit_5_clock_hertz(
     words: &InterIntegratedCircuitClockWords,
 ) -> u64 {
-    let system = inter_integrated_circuit_word_slice(words);
-    let clock_words = ClockWords::new(&system, &[], &[]);
-    clock_hertz(
-        RateClock::system(SYSCLK_I2C5_APB),
-        &clock_words,
-        &inter_integrated_circuit_source_rates(words),
-    )
+    advanced_extensible_interface_configuration_0_hertz(words)
+        / one_based_divider(
+            words.system_top_group_advanced_extensible_interface_advanced_high_performance_bus,
+            2,
+        )
+        / one_based_divider(words.advanced_peripheral_bus_function, 4)
 }
 
 /// **`axi_cfg0`'s rate**: `bus_root` (PLL2 or the oscillator, by its mux) over `axi_cfg0`'s own
@@ -1524,81 +1523,34 @@ pub const fn inter_integrated_circuit_5_clock_hertz(
 pub const fn advanced_extensible_interface_configuration_0_hertz(
     words: &InterIntegratedCircuitClockWords,
 ) -> u64 {
-    let system = inter_integrated_circuit_word_slice(words);
-    let clock_words = ClockWords::new(&system, &[], &[]);
-    clock_hertz(
-        RateClock::system(SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0),
-        &clock_words,
-        &inter_integrated_circuit_source_rates(words),
-    )
-}
-
-/// **The words the I2C input-clock chain's clocks occupy in [`SYSTEM`]'s window**, with every other
-/// word zero. A zero word has no enable bit, no parent and a divider of one, so the clocks the chain
-/// does not visit do not change its rate.
-const fn inter_integrated_circuit_word_slice(
-    words: &InterIntegratedCircuitClockWords,
-) -> [u32; SYSTEM.clock_count() as usize] {
-    let mut system = [0u32; SYSTEM.clock_count() as usize];
-    system[SYSTEM_CLOCK_BUS_ROOT.index() as usize] = words.bus_root;
-    system[SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0.index() as usize] =
-        words.advanced_extensible_interface_configuration_0;
-    system[SYSTEM_CLOCK_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE_ADVANCED_HIGH_PERFORMANCE_BUS
-        .index() as usize] =
-        words.system_top_group_advanced_extensible_interface_advanced_high_performance_bus;
-    system[SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION.index() as usize] =
-        words.advanced_peripheral_bus_function;
-    system
-}
-
-/// **The roots the I2C input-clock chain ends at**: the 24 MHz oscillator and PLL2 from the words.
-const fn inter_integrated_circuit_source_rates(
-    words: &InterIntegratedCircuitClockWords,
-) -> ClockSourceRates {
-    ClockSourceRates {
-        oscillator_hertz: OSCILLATOR_HERTZ,
-        phase_locked_loop_0_hertz: 0,
-        phase_locked_loop_1_hertz: 0,
-        phase_locked_loop_2_hertz: phase_locked_loop_2_hertz(words),
-        board_hertz: [0; BoardClock::COUNT],
-    }
-}
-
-/// **PLL2's rate from its three syscon words**, following the vendor `pll.c` exactly: integer mode
-/// (`dacpd == 1 && dsmpd == 1`) is `24 MHz * feedback_divider / (pre_divider * post_divider_1)` (the
-/// vendor code's `fbdiv`, `prediv` and `postdiv1`). Fractional mode (`dacpd == 0 && dsmpd == 0`)
-/// adds the 24-bit fraction, as the manual's "Fraction Multiple Mode" gives it,
-/// `Fvco = Fref * (NI + NF) / M` with `NF = frac / 2^24` (\[trm-pll\]; `frac` is bits 23:0 of
-/// syscon word `0x30`, \[trm-sys-syscon\]):
-/// `(24 MHz * fraction / 2^24 + 24 MHz * feedback_divider) / (pre_divider * post_divider_1)`. The
-/// mixed modes, and a zero feedback divider, give the vendor's own default rather than a guess. The
-/// u64 divisions truncate, as the vendor's do. OpenBSD's `stfclock_get_frequency_jh7110_pll`
-/// (\[openbsd-stfclock\]) is the cross-check: the same formula, but it scales the fraction to
-/// thousandths before it divides, so its last digits can differ, and it returns 0 where this
-/// returns the vendor default.
-const fn phase_locked_loop_2_hertz(words: &InterIntegratedCircuitClockWords) -> u64 {
-    let dacpd = (words.phase_locked_loop_2_dacpd_dsmpd_and_feedback_divider_word >> 15) & 1;
-    let dsmpd = (words.phase_locked_loop_2_dacpd_dsmpd_and_feedback_divider_word >> 16) & 1;
-    let feedback_divider =
-        ((words.phase_locked_loop_2_dacpd_dsmpd_and_feedback_divider_word >> 17) & 0xfff) as u64;
-    let pre_divider_raw = (words.phase_locked_loop_2_pre_divider_word & 0x3f) as u64;
-    let pre_divider = if pre_divider_raw == 0 {
-        1
+    let parent = if (words.bus_root >> 24) & 1 == 1 {
+        let dacpd = (words.phase_locked_loop_2_dacpd_dsmpd_and_feedback_divider_word >> 15) & 1;
+        let dsmpd = (words.phase_locked_loop_2_dacpd_dsmpd_and_feedback_divider_word >> 16) & 1;
+        let feedback_divider = ((words.phase_locked_loop_2_dacpd_dsmpd_and_feedback_divider_word
+            >> 17)
+            & 0xfff) as u64;
+        let pre_divider_raw = (words.phase_locked_loop_2_pre_divider_word & 0x3f) as u64;
+        let pre_divider = if pre_divider_raw == 0 {
+            1
+        } else {
+            pre_divider_raw
+        };
+        let post_divider_1 = 1u64 << ((words.phase_locked_loop_2_post_divider_1_word >> 28) & 3);
+        let fraction = (words.phase_locked_loop_2_post_divider_1_word & 0x00ff_ffff) as u64;
+        if dacpd == 1 && dsmpd == 1 && feedback_divider > 0 {
+            OSCILLATOR_HERTZ * feedback_divider / (pre_divider * post_divider_1)
+        } else if dacpd == 0 && dsmpd == 0 && feedback_divider > 0 {
+            // Fractional mode: the fraction is bits 23:0 of the post-divider word, a 24-bit binary
+            // fraction of the feedback divider.
+            (OSCILLATOR_HERTZ * fraction / (1 << 24) + OSCILLATOR_HERTZ * feedback_divider)
+                / (pre_divider * post_divider_1)
+        } else {
+            PHASE_LOCKED_LOOP_2_DEFAULT_HERTZ
+        }
     } else {
-        pre_divider_raw
+        OSCILLATOR_HERTZ
     };
-    let post_divider_1 = 1u64 << ((words.phase_locked_loop_2_post_divider_1_word >> 28) & 3);
-    let fraction = (words.phase_locked_loop_2_post_divider_1_word & 0x00ff_ffff) as u64;
-    if dacpd == 1 && dsmpd == 1 && feedback_divider > 0 {
-        OSCILLATOR_HERTZ * feedback_divider / (pre_divider * post_divider_1)
-    } else if dacpd == 0 && dsmpd == 0 && feedback_divider > 0 {
-        // Fractional mode: the fraction is bits 23:0 of the post-divider word, a 24-bit binary
-        // fraction of the feedback divider.
-        (OSCILLATOR_HERTZ * fraction / (1 << 24) + OSCILLATOR_HERTZ * feedback_divider)
-            / (pre_divider * post_divider_1)
-    } else {
-        PHASE_LOCKED_LOOP_2_DEFAULT_HERTZ
-    }
+    parent / one_based_divider(words.advanced_extensible_interface_configuration_0, 2)
 }
 
 /// **Each SD/MMC controller's card clock** (`ciu` in the tree), by controller index: the eMMC

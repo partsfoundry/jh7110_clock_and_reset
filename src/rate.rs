@@ -1,23 +1,21 @@
 //! **The rate of any clock the three domains carry**, computed from the clock words a caller reads
 //! and the rates the board supplies.
 //!
-//! A clock's word holds an enable bit, a parent choice in a multiplexer field and a divider field
-//! (\[trm-sys-crg\], \[trm-stg-crg\], \[trm-aon-crg\]). [`clock_hertz`] follows those fields from the
-//! clock asked for to the phase-locked loop (PLL), the oscillator or a board clock that ends its
-//! chain, and divides by each one-based divider on the way back.
+//! A clock's word holds an enable bit, a parent choice in the six-bit multiplexer field (bits
+//! 29:24) and a divider in the 24-bit divider field (bits 23:0) (\[trm-sys-crg\], \[trm-stg-crg\],
+//! \[trm-aon-crg\]). [`clock_hertz`] follows those fields from the clock asked for to the
+//! phase-locked loop (PLL), the oscillator or a board clock that ends its chain, and divides by
+//! each divider on the way back. It reads both fields whole, as Linux, FreeBSD and OpenBSD do.
 //!
-//! [`SYSTEM_CLOCK_TREE`], [`SYSTEM_TOP_GROUP_CLOCK_TREE`] and [`ALWAYS_ON_CLOCK_TREE`] give every
-//! clock of their domain, at its number in that domain's bindings: its parents in multiplexer
-//! order, the multiplexer's width and the divider's width. They transcribe Linux's
-//! `clk-starfive-jh7110-sys.c`, `-stg.c` and `-aon.c` at v6.12, commit
-//! `adc218676eef25575469234709c2d87185ca223a` (\[linux-sys\], \[linux-stg\], \[linux-aon\]); FreeBSD's
-//! `jh7110_clk_sys.c`, `-stg.c` and `-aon.c` at `f5f924ebd309` name the same parents and widths
-//! (\[freebsd-sys\], \[freebsd-stg\], \[freebsd-aon\]), and the vendor U-Boot at `1ae835c25e3d`
-//! registers the same chain for the clocks it keeps (\[vendor-clk-driver\]).
-//!
-//! A field that reads zero is a divider of one. Every divider field is one-based, and a zero is a
-//! value the field never means; a firmware that left one is a fact the caller's print should carry
-//! rather than a division by zero.
+//! The crate's three tables give every clock of their domain, at its number in that domain's
+//! bindings: its parents in multiplexer order, whether it has a multiplexer and a divider, and each
+//! field's width as the drivers give it. They transcribe Linux's `clk-starfive-jh7110-sys.c`,
+//! `-stg.c` and `-aon.c` at v6.12, commit `adc218676eef25575469234709c2d87185ca223a`
+//! (\[linux-sys\], \[linux-stg\], \[linux-aon\]); FreeBSD's `jh7110_clk_sys.c`, `-stg.c` and `-aon.c`
+//! at `f5f924ebd309` name the same parents and widths (\[freebsd-sys\], \[freebsd-stg\],
+//! \[freebsd-aon\]). The vendor U-Boot at `1ae835c25e3d` registers the same parents for the clocks
+//! it keeps (\[vendor-clk-driver\]), and reads the divider of `uart3_core`, `uart4_core` and
+//! `uart5_core` differently, which [`RateError::DividerFormatUnsettled`] describes.
 //!
 //! [trm-sys-crg]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/sys_crg.html
 //! [trm-stg-crg]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/stg_crg.html
@@ -77,7 +75,7 @@ impl RateClock {
 /// **A clock the board supplies** to a chain that leaves the chip's registers.
 ///
 /// The variant names follow the external clock names at the end of Linux's domain driver, with
-/// the words spelled out. The table names them where a SYS, STG or `AON` clock takes one as a
+/// the words spelled out. The tables name them where a SYS, STG or `AON` clock takes one as a
 /// parent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -110,8 +108,24 @@ pub enum BoardClock {
 }
 
 impl BoardClock {
-    /// The number of board clocks the table can name, for sizing [`ClockSourceRates::board_hertz`].
+    /// The number of board clocks the tables can name, for sizing [`ClockSourceRates::board_hertz`].
     pub const COUNT: usize = 11;
+}
+
+/// **How a clock's divider field divides**, in the crate's tables.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Divider {
+    /// The clock has no divider and passes its parent's rate through.
+    None,
+    /// The clock divides by its whole 24-bit divider field. `width` is the field's width as the
+    /// drivers give it, table data for the tests that check the table against them.
+    Field {
+        #[cfg_attr(not(test), allow(dead_code))] // Read by the table tests only.
+        width: u8,
+    },
+    /// The sources disagree on the field's format, so the clock's rate is refused
+    /// ([`RateError::DividerFormatUnsettled`]).
+    Unsettled,
 }
 
 /// **One clock's place in its domain's rate tree**.
@@ -119,27 +133,29 @@ impl BoardClock {
 /// A domain's table holds one definition per clock number, so the entry's position is the clock's
 /// number and the struct does not repeat it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ClockDefinition {
+pub(crate) struct ClockDefinition {
     /// The name Linux's driver gives the clock (`cpu_root`), for a reader checking the table
     /// against that driver.
-    pub name: &'static str,
-    /// The clock's inputs in multiplexer order, padded with copies of the first past
-    /// [`ClockDefinition::parent_count`]. A clock with no multiplexer has one entry.
-    pub parents: [RateClock; 4],
-    /// How many of [`ClockDefinition::parents`] this clock has.
-    pub parent_count: u8,
-    /// The width in bits of the parent-choice field. Zero when the clock has no multiplexer.
-    pub multiplexer_width: u8,
-    /// The width in bits of the divider field. Zero when the clock has no divider.
-    pub divider_width: u8,
+    #[cfg_attr(not(test), allow(dead_code))] // Read by the table tests only.
+    pub(crate) name: &'static str,
+    /// The clock's inputs in multiplexer order. A clock with no multiplexer has one.
+    pub(crate) parents: &'static [RateClock],
+    /// The width in bits the drivers give the parent-choice field. Zero when the clock has no
+    /// multiplexer; any other value means the six-bit field is read whole.
+    pub(crate) multiplexer_width: u8,
+    /// How the clock's divider field divides.
+    pub(crate) divider: Divider,
 }
 
 /// **The clock words a caller read**, one slice per domain, indexed by the clock's number.
 ///
-/// A slice shorter than the clocks a chain visits reads a word outside it as zero, which is a
-/// divider of one. A caller that reads only the words on one chain can pass that much of each
-/// domain, and a caller that maps a whole window can pass it whole.
-#[derive(Debug, Clone, Copy)]
+/// Start from [`ClockWords::new`], which holds none, and add each domain the caller read with
+/// [`ClockWords::with_system`], [`ClockWords::with_system_top_group`] and
+/// [`ClockWords::with_always_on`]. A caller that reads only the words on one chain can pass that
+/// much of each domain, and a caller that maps a whole window can pass it whole. A clock with a
+/// multiplexer or a divider whose word is past its slice is refused
+/// ([`RateError::WordNotSupplied`]) rather than read as some value.
+#[derive(Debug, Clone, Copy, Default)]
 pub struct ClockWords<'a> {
     system: &'a [u32],
     system_top_group: &'a [u32],
@@ -147,36 +163,57 @@ pub struct ClockWords<'a> {
 }
 
 impl<'a> ClockWords<'a> {
-    /// **The words read from the three windows**: SYS, then STG, then `AON`, each indexed by clock
-    /// number.
+    /// **No words of any domain**.
     #[must_use]
-    pub const fn new(system: &'a [u32], system_top_group: &'a [u32], always_on: &'a [u32]) -> Self {
+    pub const fn new() -> Self {
         ClockWords {
-            system,
-            system_top_group,
-            always_on,
+            system: &[],
+            system_top_group: &[],
+            always_on: &[],
         }
     }
 
-    /// **The word at `clock`'s number**, or zero for a clock with no register in the slices or for
-    /// a root.
+    /// **These words with the SYS domain's set to `words`**, indexed by clock number.
     #[must_use]
-    pub const fn word(&self, clock: RateClock) -> u32 {
-        let index = match clock {
-            RateClock::System(index) => index,
-            RateClock::SystemTopGroup(index) => index,
-            RateClock::AlwaysOn(index) => index,
-            _ => return 0,
-        };
-        let words = match clock {
-            RateClock::System(_) => self.system,
-            RateClock::SystemTopGroup(_) => self.system_top_group,
-            _ => self.always_on,
+    pub const fn with_system(self, words: &'a [u32]) -> Self {
+        ClockWords {
+            system: words,
+            ..self
+        }
+    }
+
+    /// **These words with the STG domain's set to `words`**, indexed by clock number.
+    #[must_use]
+    pub const fn with_system_top_group(self, words: &'a [u32]) -> Self {
+        ClockWords {
+            system_top_group: words,
+            ..self
+        }
+    }
+
+    /// **These words with the always-on domain's set to `words`**, indexed by clock number.
+    #[must_use]
+    pub const fn with_always_on(self, words: &'a [u32]) -> Self {
+        ClockWords {
+            always_on: words,
+            ..self
+        }
+    }
+
+    /// **The word at `clock`'s number**, or `None` for a clock past its domain's slice or for a
+    /// root.
+    #[must_use]
+    pub const fn word(&self, clock: RateClock) -> Option<u32> {
+        let (index, words) = match clock {
+            RateClock::System(index) => (index, self.system),
+            RateClock::SystemTopGroup(index) => (index, self.system_top_group),
+            RateClock::AlwaysOn(index) => (index, self.always_on),
+            _ => return None,
         };
         if (index as usize) < words.len() {
-            words[index as usize]
+            Some(words[index as usize])
         } else {
-            0
+            None
         }
     }
 }
@@ -184,8 +221,9 @@ impl<'a> ClockWords<'a> {
 /// **The rates a chain ends at**, which the board supplies: the oscillator, the three PLLs and the
 /// board clocks.
 ///
-/// A rate left at its default of zero makes every chain that ends at it read zero. Build one with
-/// [`ClockSourceRates::new`] and assign the fields the board knows.
+/// A rate left at zero is one the caller does not know, and a chain that ends at it is refused
+/// ([`RateError::RateNotSupplied`]). Build one with [`ClockSourceRates::new`] and assign the fields
+/// the board knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ClockSourceRates {
@@ -216,121 +254,242 @@ impl ClockSourceRates {
     }
 }
 
-/// **The longest parent chain in the three tables**, a bound that makes [`clock_hertz`] total even
-/// if a caller's tables or words describe a cycle.
-pub const MAXIMUM_RATE_CHAIN_ENTRIES: usize = 16;
+/// **Why [`clock_hertz`] refused** to give a rate. It never answers a rate it cannot stand behind,
+/// zero included.
+///
+/// # Examples
+///
+/// ```
+/// use jh7110_clock_and_reset::{ClockSourceRates, ClockWords, RateClock, RateError, clock_hertz};
+///
+/// // `axi_cfg0` (SYS clock 7) with a divider field that reads zero.
+/// let system = [0u32; 8];
+/// let words = ClockWords::new().with_system(&system);
+/// let refused = clock_hertz(RateClock::System(7), &words, &ClockSourceRates::new(24_000_000));
+/// assert!(matches!(
+///     refused,
+///     Err(RateError::ZeroDivider { clock: RateClock::System(7), .. })
+/// ));
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum RateError {
+    /// The clock is not in any table: a number past its domain's clocks, or a phase-locked loop
+    /// other than 0, 1 or 2.
+    #[non_exhaustive]
+    UnknownClock {
+        /// The clock asked for, or the parent the chain reached.
+        clock: RateClock,
+    },
+    /// A clock on the chain has a multiplexer or a divider, and its word is past the slice the
+    /// caller gave for its domain.
+    #[non_exhaustive]
+    WordNotSupplied {
+        /// The clock whose word is missing.
+        clock: RateClock,
+    },
+    /// A clock's multiplexer field names an input the clock does not have.
+    #[non_exhaustive]
+    NoSuchInput {
+        /// The clock whose field it is.
+        clock: RateClock,
+        /// The value of the six-bit field.
+        selection: u32,
+    },
+    /// A clock's divider field reads zero. The manual gives no meaning to a zero divider, and
+    /// until a board measures one the crate does not guess it.
+    #[non_exhaustive]
+    ZeroDivider {
+        /// The clock whose field it is.
+        clock: RateClock,
+    },
+    /// The sources disagree on the clock's divider format, so no rate is given until a board
+    /// settles it. This is `uart3_core`, `uart4_core` and `uart5_core`: the manual gives a 24-bit
+    /// field with a reset value of 2,560 and a maximum of 131,071; the vendor U-Boot reads 8 bits
+    /// at bit 8, so 2,560 divides by 10; Linux reads the whole 24-bit field with a maximum of 10,
+    /// so 2,560 divides by 2,560; and FreeBSD registers the three as gates with no divider.
+    #[non_exhaustive]
+    DividerFormatUnsettled {
+        /// The clock whose divider it is.
+        clock: RateClock,
+    },
+    /// The chain ends at a root whose rate the caller left at zero, so the rate is unknown.
+    #[non_exhaustive]
+    RateNotSupplied {
+        /// The oscillator, phase-locked loop or board clock the chain ends at.
+        root: RateClock,
+    },
+    /// The chain is longer than the crate's bound on its own tables, which no chain in them
+    /// reaches.
+    ChainTooLong,
+}
+
+impl core::fmt::Display for RateError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            RateError::UnknownClock { clock } => write!(f, "{clock:?} is not in any rate table"),
+            RateError::WordNotSupplied { clock } => {
+                write!(f, "the word of {clock:?} is past the words supplied")
+            }
+            RateError::NoSuchInput { clock, selection } => write!(
+                f,
+                "the multiplexer of {clock:?} selects input {selection}, which it does not have"
+            ),
+            RateError::ZeroDivider { clock } => {
+                write!(f, "the divider field of {clock:?} reads zero")
+            }
+            RateError::DividerFormatUnsettled { clock } => write!(
+                f,
+                "the divider format of {clock:?} is unsettled, so its rate is not given"
+            ),
+            RateError::RateNotSupplied { root } => {
+                write!(f, "the rate of {root:?} was not supplied")
+            }
+            RateError::ChainTooLong => f.write_str("the parent chain is longer than the bound"),
+        }
+    }
+}
+
+impl core::error::Error for RateError {}
+
+/// **The longest parent chain the crate follows**, a bound on its own tables, which have no cycle;
+/// their longest chain is seven clocks.
+pub(crate) const MAXIMUM_RATE_CHAIN_ENTRIES: usize = 16;
 
 /// **`clock`'s rate in hertz**, from the words read and the rates the board supplies.
 ///
 /// The function selects the parent the clock's multiplexer field names, reads the clock's divider
 /// field, and repeats until it reaches the oscillator, a PLL or a board clock. It then divides that
-/// root rate by each divider from the root down. A divider field that reads zero divides by one.
-/// A clock past its table, a multiplexer value with no input, or a chain longer than
-/// [`MAXIMUM_RATE_CHAIN_ENTRIES`] answers zero. A clock's enable bit does not affect its rate.
+/// root rate by every divider on the chain. Each field is read whole: the multiplexer's six bits
+/// and the divider's 24. A clock's enable bit does not affect its rate. A rate below one hertz
+/// truncates to zero, as the integer division does.
+///
+/// # Errors
+///
+/// Each refusal is a [`RateError`], whose variants say what each one means. A zero divider field
+/// is one of them. OpenBSD's `stfclock_get_frequency_jh7110_sys` (\[openbsd-stfclock\]), FreeBSD's
+/// `jh7110_clk_recalc_freq` (\[freebsd-jh7110-clk\]) and Linux's `jh71x0_clk_recalc_rate`
+/// (\[linux-jh71x0\]) each answer 0 for one. This crate refuses instead, because a zero is not a
+/// rate the clock runs at and nobody has measured the hardware's reading of the field.
+/// [`one_based_divider`] and the two rate functions of 0.1.0 keep their reading of a zero as one.
+///
+/// [openbsd-stfclock]: https://github.com/openbsd/src/blob/67bfa48e18f3f4f81c6fac4fde6b56b5a5ffc2c1/sys/arch/riscv64/dev/stfclock.c
+/// [freebsd-jh7110-clk]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/dev/clk/starfive/jh7110_clk.c
+/// [linux-jh71x0]: https://github.com/torvalds/linux/blob/adc218676eef25575469234709c2d87185ca223a/drivers/clk/starfive/clk-starfive-jh71x0.c
 ///
 /// # Examples
 ///
 /// ```
-/// use jh7110_clock_and_reset::{
-///     ClockSourceRates, ClockWords, RateClock, SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0,
-///     clock_hertz,
-/// };
+/// use jh7110_clock_and_reset::{clock_hertz, ClockSourceRates, ClockWords, RateClock};
 ///
-/// // The SYS chain at reset: the oscillator feeds `bus_root`, which divides by 1, then
-/// // `axi_cfg0` divides by 3. Every other word is zero, a divider of one.
+/// // `bus_root` (SYS 5) selects the oscillator and `axi_cfg0` (SYS 7) divides by 3.
 /// let mut system = [0u32; 8];
-/// system[5] = 0; // `bus_root` selects the oscillator.
-/// system[7] = 3; // `axi_cfg0`'s divider.
-/// let words = ClockWords::new(&system, &[], &[]);
+/// system[7] = 3;
+/// let words = ClockWords::new().with_system(&system);
 /// let rates = ClockSourceRates::new(24_000_000);
-/// assert_eq!(
-///     clock_hertz(
-///         RateClock::system(SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0),
-///         &words,
-///         &rates,
-///     ),
-///     8_000_000,
-/// );
+/// assert_eq!(clock_hertz(RateClock::System(7), &words, &rates), Ok(8_000_000));
 /// ```
-#[must_use]
 pub const fn clock_hertz(
     clock: RateClock,
     words: &ClockWords<'_>,
     rates: &ClockSourceRates,
-) -> u64 {
+) -> Result<u64, RateError> {
+    clock_hertz_within(clock, words, rates, MAXIMUM_RATE_CHAIN_ENTRIES)
+}
+
+/// **[`clock_hertz`] with the chain bound a parameter**, so the tests can reach the bound the
+/// crate's own tables never do.
+pub(crate) const fn clock_hertz_within(
+    clock: RateClock,
+    words: &ClockWords<'_>,
+    rates: &ClockSourceRates,
+    maximum_chain_entries: usize,
+) -> Result<u64, RateError> {
     if let Some(hertz) = root_hertz(clock, rates) {
-        return hertz;
+        return supplied(clock, hertz);
     }
-    let mut dividers = [1u64; MAXIMUM_RATE_CHAIN_ENTRIES];
+    // The product of the dividers, saturating: a product past `u64::MAX` divides any `u64` rate
+    // to zero, so saturation cannot change the answer.
+    let mut divisor: u128 = 1;
     let mut depth = 0;
     let mut clock = clock;
     loop {
-        let Some(definition) = clock_definition(clock) else {
-            return 0;
-        };
-        if depth == MAXIMUM_RATE_CHAIN_ENTRIES {
-            return 0;
+        if depth == maximum_chain_entries {
+            return Err(RateError::ChainTooLong);
         }
-        let word = words.word(clock);
-        let Some(parent) = selected_parent(definition, word) else {
-            return 0;
+        let Some(definition) = clock_definition(clock) else {
+            return Err(RateError::UnknownClock { clock });
         };
-        dividers[depth] = one_based_divider(word, definition.divider_width as u32);
+        let word =
+            if definition.multiplexer_width == 0 && matches!(definition.divider, Divider::None) {
+                0
+            } else if let Some(word) = words.word(clock) {
+                word
+            } else {
+                return Err(RateError::WordNotSupplied { clock });
+            };
+        let parent = match selected_parent(definition, word) {
+            Ok(parent) => parent,
+            Err(selection) => return Err(RateError::NoSuchInput { clock, selection }),
+        };
+        match definition.divider {
+            Divider::None => {}
+            Divider::Field { .. } => {
+                let divider = word & CLOCK_DIVIDER_MASK;
+                if divider == 0 {
+                    return Err(RateError::ZeroDivider { clock });
+                }
+                divisor = divisor.saturating_mul(divider as u128);
+            }
+            Divider::Unsettled => return Err(RateError::DividerFormatUnsettled { clock }),
+        }
         depth += 1;
         if let Some(hertz) = root_hertz(parent, rates) {
-            let mut hertz = hertz;
-            let mut index = depth;
-            while index > 0 {
-                index -= 1;
-                hertz /= dividers[index];
-            }
-            return hertz;
+            return match supplied(parent, hertz) {
+                Ok(hertz) => Ok((hertz as u128 / divisor) as u64),
+                Err(error) => Err(error),
+            };
         }
         clock = parent;
     }
 }
 
-/// **The definition at `clock`'s number**, or `None` for a root or a number past the table.
-const fn clock_definition(clock: RateClock) -> Option<&'static ClockDefinition> {
-    match clock {
-        RateClock::System(index) => {
-            if (index as usize) < SYSTEM_CLOCK_TREE.len() {
-                Some(&SYSTEM_CLOCK_TREE[index as usize])
-            } else {
-                None
-            }
-        }
-        RateClock::SystemTopGroup(index) => {
-            if (index as usize) < SYSTEM_TOP_GROUP_CLOCK_TREE.len() {
-                Some(&SYSTEM_TOP_GROUP_CLOCK_TREE[index as usize])
-            } else {
-                None
-            }
-        }
-        RateClock::AlwaysOn(index) => {
-            if (index as usize) < ALWAYS_ON_CLOCK_TREE.len() {
-                Some(&ALWAYS_ON_CLOCK_TREE[index as usize])
-            } else {
-                None
-            }
-        }
-        _ => None,
+/// **`hertz` as the rate of `root`**, refused when the caller left it at zero.
+const fn supplied(root: RateClock, hertz: u64) -> Result<u64, RateError> {
+    if hertz == 0 {
+        Err(RateError::RateNotSupplied { root })
+    } else {
+        Ok(hertz)
     }
 }
 
-/// **The parent `definition`'s word selects**, or `None` when the field names no input.
-const fn selected_parent(definition: &ClockDefinition, word: u32) -> Option<RateClock> {
-    let index = if definition.multiplexer_width == 0 {
-        0
-    } else {
-        let width = definition.multiplexer_width;
-        let mask = (1u32 << width) - 1;
-        (word >> CLOCK_MUX_SHIFT) & mask
+/// **The definition at `clock`'s number**, or `None` for a root or a number past the table.
+const fn clock_definition(clock: RateClock) -> Option<&'static ClockDefinition> {
+    let (index, tree): (u32, &'static [ClockDefinition]) = match clock {
+        RateClock::System(index) => (index, &SYSTEM_CLOCK_TREE),
+        RateClock::SystemTopGroup(index) => (index, &SYSTEM_TOP_GROUP_CLOCK_TREE),
+        RateClock::AlwaysOn(index) => (index, &ALWAYS_ON_CLOCK_TREE),
+        _ => return None,
     };
-    if index < definition.parent_count as u32 {
-        Some(definition.parents[index as usize])
+    if (index as usize) < tree.len() {
+        Some(&tree[index as usize])
     } else {
         None
+    }
+}
+
+/// **The parent `definition`'s word selects**, or the six-bit field's value when it names no
+/// input. A clock with no multiplexer has one parent and does not read the field.
+const fn selected_parent(definition: &ClockDefinition, word: u32) -> Result<RateClock, u32> {
+    let selection = if definition.multiplexer_width == 0 {
+        0
+    } else {
+        (word & CLOCK_MULTIPLEXER_MASK) >> CLOCK_MUX_SHIFT
+    };
+    if (selection as usize) < definition.parents.len() {
+        Ok(definition.parents[selection as usize])
+    } else {
+        Err(selection)
     }
 }
 
@@ -341,47 +500,44 @@ const fn root_hertz(clock: RateClock, rates: &ClockSourceRates) -> Option<u64> {
         RateClock::PhaseLockedLoop(0) => Some(rates.phase_locked_loop_0_hertz),
         RateClock::PhaseLockedLoop(1) => Some(rates.phase_locked_loop_1_hertz),
         RateClock::PhaseLockedLoop(2) => Some(rates.phase_locked_loop_2_hertz),
-        RateClock::Board(board) => {
-            let index = board as usize;
-            if index < rates.board_hertz.len() {
-                Some(rates.board_hertz[index])
-            } else {
-                None
-            }
-        }
+        RateClock::Board(board) => Some(rates.board_hertz[board as usize]),
         _ => None,
     }
 }
 
-/// One table entry: its Linux name, its parents in multiplexer order, the multiplexer's width and
-/// the divider's width.
-macro_rules! clock {
-    ($name:literal, [$($parent:expr),*], $multiplexer_width:literal, $divider_width:literal) => {{
-        let (parents, parent_count) = fill_parents([$($parent),*]);
-        ClockDefinition {
-            name: $name,
-            parents,
-            parent_count,
-            multiplexer_width: $multiplexer_width,
-            divider_width: $divider_width,
-        }
-    }};
+/// **The divider kind a table row's width gives**: none for zero, the whole field otherwise.
+const fn divider_of_width(width: u8) -> Divider {
+    if width == 0 {
+        Divider::None
+    } else {
+        Divider::Field { width }
+    }
 }
 
-/// **`parents` in a fixed array**, padded with its first entry, and how many it holds.
-const fn fill_parents<const N: usize>(parents: [RateClock; N]) -> ([RateClock; 4], u8) {
-    let mut filled = [RateClock::Oscillator; 4];
-    let mut index = 0;
-    while index < N && index < filled.len() {
-        filled[index] = parents[index];
-        index += 1;
-    }
-    (filled, N as u8)
+/// One table entry: its Linux name, its parents in multiplexer order, the multiplexer's width and
+/// the divider's width, or `unsettled` for a divider whose format the sources disagree on.
+macro_rules! clock {
+    ($name:literal, [$($parent:expr),*], $multiplexer_width:literal, unsettled) => {
+        ClockDefinition {
+            name: $name,
+            parents: &[$($parent),*],
+            multiplexer_width: $multiplexer_width,
+            divider: Divider::Unsettled,
+        }
+    };
+    ($name:literal, [$($parent:expr),*], $multiplexer_width:literal, $divider_width:literal) => {
+        ClockDefinition {
+            name: $name,
+            parents: &[$($parent),*],
+            multiplexer_width: $multiplexer_width,
+            divider: divider_of_width($divider_width),
+        }
+    };
 }
 
 /// **The SYS domain's rate tree**, one definition per clock number.
 #[allow(clippy::large_const_arrays)] // `clock_hertz` is a `const fn`, which cannot read a static.
-pub const SYSTEM_CLOCK_TREE: [ClockDefinition; 190] = [
+pub(crate) const SYSTEM_CLOCK_TREE: [ClockDefinition; 190] = [
     clock!(
         "cpu_root",
         [RateClock::Oscillator, RateClock::PhaseLockedLoop(0)],
@@ -602,11 +758,11 @@ pub const SYSTEM_CLOCK_TREE: [ClockDefinition; 190] = [
     clock!("uart2_apb", [RateClock::System(12)], 0, 0),
     clock!("uart2_core", [RateClock::Oscillator], 0, 0),
     clock!("uart3_apb", [RateClock::System(12)], 0, 0),
-    clock!("uart3_core", [RateClock::System(4)], 0, 4),
+    clock!("uart3_core", [RateClock::System(4)], 0, unsettled),
     clock!("uart4_apb", [RateClock::System(12)], 0, 0),
-    clock!("uart4_core", [RateClock::System(4)], 0, 4),
+    clock!("uart4_core", [RateClock::System(4)], 0, unsettled),
     clock!("uart5_apb", [RateClock::System(12)], 0, 0),
-    clock!("uart5_core", [RateClock::System(4)], 0, 4),
+    clock!("uart5_core", [RateClock::System(4)], 0, unsettled),
     clock!("pwmdac_apb", [RateClock::System(12)], 0, 0),
     clock!("pwmdac_core", [RateClock::System(16)], 0, 9),
     clock!("spdif_apb", [RateClock::System(12)], 0, 0),
@@ -715,7 +871,7 @@ pub const SYSTEM_CLOCK_TREE: [ClockDefinition; 190] = [
 
 /// **The STG domain's rate tree**, one definition per clock number.
 #[allow(clippy::large_const_arrays)] // `clock_hertz` is a `const fn`, which cannot read a static.
-pub const SYSTEM_TOP_GROUP_CLOCK_TREE: [ClockDefinition; 29] = [
+pub(crate) const SYSTEM_TOP_GROUP_CLOCK_TREE: [ClockDefinition; 29] = [
     clock!("hifi4_clk_core", [RateClock::System(54)], 0, 0),
     clock!("usb0_apb", [RateClock::System(11)], 0, 0),
     clock!("usb0_utmi_apb", [RateClock::System(11)], 0, 0),
@@ -749,7 +905,7 @@ pub const SYSTEM_TOP_GROUP_CLOCK_TREE: [ClockDefinition; 29] = [
 
 /// **The always-on (`AON`) domain's rate tree**, one definition per clock number.
 #[allow(clippy::large_const_arrays)] // `clock_hertz` is a `const fn`, which cannot read a static.
-pub const ALWAYS_ON_CLOCK_TREE: [ClockDefinition; 14] = [
+pub(crate) const ALWAYS_ON_CLOCK_TREE: [ClockDefinition; 14] = [
     clock!("osc_div4", [RateClock::Oscillator], 0, 3),
     clock!(
         "apb_func",

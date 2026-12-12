@@ -71,6 +71,10 @@ fn main() -> Result<(), &'static str> {
 
 A caller that needs a device's input rate reads that clock's word and the words of each parent on
 its chain. It supplies the oscillator, the phase-locked loops (PLLs) and any board clocks.
+`clock_hertz` answers a `Result` and never a rate of zero. Each refusal is a named `RateError`.
+It refuses a missing word, a multiplexer value with no input, a divider field that reads zero and
+a root left at zero. It also refuses the three universal asynchronous receiver-transmitter (UART)
+core clocks, whose divider format the sources disagree on.
 
 ```rust
 use jh7110_clock_and_reset::{
@@ -82,7 +86,7 @@ use jh7110_clock_and_reset::{
 let mut system = [0u32; 8];
 system[5] = 1 << 24; // `bus_root` selects PLL2.
 system[7] = 2;       // `axi_cfg0` divides by 2.
-let words = ClockWords::new(&system, &[], &[]);
+let words = ClockWords::new().with_system(&system);
 let mut rates = ClockSourceRates::new(24_000_000);
 rates.phase_locked_loop_2_hertz = 1_188_000_000;
 assert_eq!(
@@ -91,9 +95,15 @@ assert_eq!(
         &words,
         &rates,
     ),
-    594_000_000,
+    Ok(594_000_000),
 );
 ```
+
+`clock_hertz` reads a zero divider field differently from the two rate functions of 0.1.0. It
+refuses one, where OpenBSD, FreeBSD and Linux answer 0. `one_based_divider`,
+`advanced_extensible_interface_configuration_0_hertz` and `inter_integrated_circuit_5_clock_hertz`
+read a zero field as a divider of one, as they did in 0.1.0, and they also keep 0.1.0's field
+widths (2, 2 and 4 bits) where `clock_hertz` reads the whole 24-bit field.
 
 `bring_up` takes a plan's steps in order through your window. For `EnableClock` it sets bit 31 of the
 clock's word and reads the word back. For `SelectParent` it replaces the parent field. For
@@ -165,11 +175,11 @@ Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch
   one cell, naming its phandle. Host tests cover the other providers and `resets`.
 - `is_deasserted`, `ClockWord::is_enabled` and `ClockWord::divider` read exactly the bit or field
   their definition names, for every word.
-- `clock_hertz` always answers a rate: with both of `axi_cfg0`'s words symbolic, its chain answers
-  a value no greater than the largest root, and a clock past any table answers zero rather than
-  indexing past it. A host test walks every clock in every table to a root.
-- A divider field that reads zero divides by one: `axi_cfg0` with a zero divider field answers
-  exactly `bus_root`'s rate.
+- `clock_hertz` always answers: with both of `axi_cfg0`'s words symbolic, its chain answers a rate
+  no greater than the largest root or a refusal, and a clock past any table is refused rather than
+  indexed past it.
+- A divider field that reads zero is refused: for any `bus_root` word and any `axi_cfg0` word whose
+  divider field reads zero, `clock_hertz` refuses `axi_cfg0` with `RateError::ZeroDivider`.
 - The walk, over a window whose every read answers any word, for any plan of three STG steps with
   any identifiers and parents and a bound up to two:
   - writes every clock word before its first reset write, when the plan ungates before it releases;
@@ -187,8 +197,10 @@ how to apply one and watch its harness fail.
 
 Not proved: that a plan's order is the one the silicon needs, which only a board shows. The proofs
 also leave out the walk when the lookup names another provider or fails, walks of more than
-three specifiers, the vendor tree's numbering, and the rate tree's values on silicon. The host
-tests cover those cases by example. They also pin every offset against both
+three specifiers, the vendor tree's numbering, the SD divider arithmetic and the rate tree's
+values on silicon. Of the rate chains, the proofs cover only `axi_cfg0`'s and the clock numbers
+past each table. The host tests cover those cases by example, and one walks every clock
+in every table to a root. They also pin every offset against both
 the upstream device-tree bindings' and the vendor U-Boot's numbering, the order of each plan, the rate chain and each
 refusal.
 
@@ -349,6 +361,15 @@ gave 32 bytes.
   other board.
 - The rate tree has no board run of its own: its parents and widths come from the Linux and FreeBSD
   drivers, and a run comparing at least three computed rates with measured ones is still owed.
+- `clock_hertz` refuses a zero divider field (`RateError::ZeroDivider`) until a board run writes a
+  zero divider to one clock and measures it. The other drivers answer 0 for one, and the
+  hardware's own reading is not measured.
+- `clock_hertz` refuses `uart3_core`, `uart4_core` and `uart5_core` (SYS clocks 152, 154 and 156,
+  `RateError::DividerFormatUnsettled`), the clocks a UART driver needs for its baud rate. The
+  sources disagree on their divider. The manual gives a 24-bit field with a reset value of 2,560.
+  The vendor U-Boot reads 8 bits at bit 8 (2,560 divides by 10), Linux reads the whole field (2,560
+  divides by 2,560), and FreeBSD has no divider. A board run that measures the core rate at the
+  reset value settles it.
 - `Step`, `Error`, `DeviceSpecifier`, `ResetBit`, `ResetBitPhysicalAddresses` and `WindowSpelling` are
   `#[non_exhaustive]`, so a later release can add a step kind, an error, a domain or a field without
   a breaking change. Match a `Step`, an `Error` or a `DeviceSpecifier` with a wildcard arm.
