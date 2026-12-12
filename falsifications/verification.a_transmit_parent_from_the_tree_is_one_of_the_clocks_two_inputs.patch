@@ -7,10 +7,10 @@ an input the tree never named.
 Expected to fail: the harness's check that the parent the tree named is the input answered.
 
 diff --git a/src/lib.rs b/src/lib.rs
-index 2b27ad0..b591e0c 100644
+index 1533a7f..8f7b8dc 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1093,12 +1093,7 @@ pub fn gmac0_transmit_parent<'t, E>(
+@@ -1095,12 +1095,7 @@ pub fn gmac0_transmit_parent<'t, E>(
              {
                  TransmitParent::GigabitTransmit
              }

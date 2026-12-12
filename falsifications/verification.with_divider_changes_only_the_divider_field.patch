@@ -7,10 +7,10 @@ and the clock runs faster than the caller asked.
 Expected to fail: the harness's `assert!(divider <= 0x00ff_ffff)` on an accepted divider.
 
 diff --git a/src/lib.rs b/src/lib.rs
-index 2b27ad0..244ad74 100644
+index 1533a7f..1b1b906 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -547,10 +547,9 @@ impl ClockWord {
+@@ -549,10 +549,9 @@ impl ClockWord {
      ///
      /// [`Error::DividerTooWide`] when `divider` does not fit the 24-bit field.
      pub const fn with_divider(self, divider: u32) -> Result<Self, Error> {

@@ -7,10 +7,10 @@ against one still in reset.
 Expected to fail: the harness's first assertion, equality with the named status bit.
 
 diff --git a/src/lib.rs b/src/lib.rs
-index 2b27ad0..7407375 100644
+index 1533a7f..e9ba846 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1907,7 +1907,7 @@ impl<D> Domain<D> {
+@@ -1909,7 +1909,7 @@ impl<D> Domain<D> {
  /// is the failure this function exists to have exactly one copy of.
  #[must_use]
  pub const fn is_deasserted(status_word: u32, mask: u32) -> bool {

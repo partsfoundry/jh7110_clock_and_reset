@@ -7,10 +7,10 @@ guards is still gated.
 Expected to fail: the harness's first `assert!(is_gmac0_in_order(&plan))`.
 
 diff --git a/src/lib.rs b/src/lib.rs
-index 2b27ad0..3a3f9bd 100644
+index 1533a7f..f5c1c46 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -842,13 +842,13 @@ impl Gmac0BringUp {
+@@ -844,13 +844,13 @@ impl Gmac0BringUp {
              Some(Gmac0Step::AlwaysOn(
                  self.enable_advanced_high_performance_bus,
              )),
