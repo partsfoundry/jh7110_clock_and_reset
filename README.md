@@ -344,9 +344,10 @@ gave 32 bytes.
 - `Step`, `Error`, `DeviceSpecifier`, `ResetBit`, `ResetBitPhysicalAddresses` and `WindowSpelling` are
   `#[non_exhaustive]`, so a later release can add a step kind, an error, a domain or a field without
   a breaking change. Match a `Step`, an `Error` or a `DeviceSpecifier` with a wildcard arm.
-- The reset `SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS` also resets the direct
-  memory access (DMA) engine, so `ENTROPY_TEAR_DOWN` is safe only for a caller that owns every device
-  on the line, or has stopped them.
+- The reset `SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS` also resets the crypto
+  engine and the direct memory access (DMA) engine, and the TRNG's two clocks feed them too.
+  `ENTROPY_TEAR_DOWN` is safe only for a caller that owns every device on those lines, or has
+  stopped them.
 - Some items describe one board and not the chip: the PMIC bus plan and the I2C5 clock chain follow
   the VisionFive 2's `AXP15060` wiring.
 - `TransmitParent::ReducedMediaIndependentInterfaceRtx` is the VisionFive 2

@@ -18,8 +18,8 @@ sentence beside it.
   and `GMAC0_TEAR_DOWN`. The last is a `Gmac0TearDown`, with an always-on half and a system half.
 - No plan reverses `PCI_EXPRESS_SYSTEM_BRING_UP`. Its clock and reset are the bus into the whole
   System-Top-Group domain. Every device there shares it, and so do this crate's own words there.
-- `ENTROPY_TEAR_DOWN` asserts a reset that the crypto engine and its direct memory access (DMA)
-  engine share, and says so.
+- `ENTROPY_TEAR_DOWN` asserts a reset and gates two clocks that the crypto engine and its direct
+  memory access (DMA) engine share, and says so.
 - Added: `Error::ClockNotGated` and `Error::ResetNotAsserted`, the two refusals a teardown names. They
   are new variants of a `#[non_exhaustive]` enum, so a match with a wildcard arm needs no change.
 - Added: six Kani harnesses with falsification patches. They cover every fixed teardown's order and

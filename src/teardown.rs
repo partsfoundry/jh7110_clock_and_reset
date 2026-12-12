@@ -161,12 +161,14 @@ impl<D> core::fmt::Debug for TearDownPlan<'_, D> {
 /// gated and its reset asserted. The reset is asserted before either clock is gated, so the device
 /// is held in reset while its clocks stop, the reverse of bring-up.
 ///
-/// **The reset is shared.** It also resets the crypto engine and the `PL080` direct memory access
-/// (DMA) engine at `0x1600_8000` (see
-/// [`SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS`]), so this plan is safe only
-/// for a caller that owns every device on the line, or that has stopped them. A caller that owns
-/// only the TRNG must not walk it; the crate offers no narrower teardown for a line the chip gives
-/// no narrower reset.
+/// **The reset and both clocks are shared.** The reset also resets the crypto engine and the
+/// `PL080` direct memory access (DMA) engine at `0x1600_8000` (see
+/// [`SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS`]). The upstream tree names
+/// both clocks in the crypto engine's node too, and the security bus clock in the DMA engine's, so
+/// gating them stops those devices as the reset does. This plan is safe only for a caller that owns
+/// every device on the line and on both clocks, or that has stopped them. A caller that owns only
+/// the TRNG must not walk it; the crate offers no narrower teardown for a line and clocks the chip
+/// gives no narrower form.
 ///
 /// # Examples
 ///
