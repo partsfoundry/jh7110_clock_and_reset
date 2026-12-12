@@ -7,7 +7,7 @@ Expected to fail: the harness's first assertion, equality with the top bit of th
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -454,7 +454,7 @@ impl ClockWord {
+@@ -484,7 +484,7 @@ impl ClockWord {
      /// **Is this clock running?** True when [`CLOCK_ENABLE`] is set.
      #[must_use]
      pub const fn is_enabled(self) -> bool {

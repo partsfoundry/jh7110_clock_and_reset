@@ -219,7 +219,7 @@ fn the_general_function_agrees_with_the_published_functions_where_both_answer() 
     assert_eq!(inter_integrated_circuit_5_clock_hertz(&words), 49_500_000);
     assert_eq!(
         clock_hertz(
-            RateClock::system(SYSCLK_I2C5_APB),
+            RateClock::system(SYSTEM_CLOCK_INTER_INTEGRATED_CIRCUIT_5_ADVANCED_PERIPHERAL_BUS),
             &system_words(&system),
             &rates
         ),
@@ -544,8 +544,10 @@ fn the_root_constructors_and_the_empty_words_answer_their_inputs() {
     assert_eq!(rates.phase_locked_loop_2_hertz, 0);
     assert_eq!(rates.board_clock_hertz, [0; BoardClock::COUNT]);
     assert_eq!(
-        RateClock::system_top_group(STGCLK_SECURITY_AHB),
-        RateClock::SystemTopGroup(STGCLK_SECURITY_AHB.index())
+        RateClock::system_top_group(SYSTEM_TOP_GROUP_CLOCK_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
+        RateClock::SystemTopGroup(
+            SYSTEM_TOP_GROUP_CLOCK_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS.index()
+        )
     );
     let words = ClockWords::new();
     assert_eq!(words.get(RateClock::Oscillator), None);
