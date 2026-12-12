@@ -1,5 +1,5 @@
-//! **The rate of any clock the three domains carry**, computed from the clock words a caller reads
-//! and the rates the board supplies.
+//! **The rate of any clock the system, System-Top-Group and always-on domains carry**, computed
+//! from the clock words a caller reads and the rates the board supplies.
 //!
 //! A clock's word holds an enable bit, a parent choice in the six-bit multiplexer field (bits
 //! 29:24) and a divider in the 24-bit divider field (bits 23:0) (\[trm-sys-crg\], \[trm-stg-crg\],

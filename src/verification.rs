@@ -263,7 +263,7 @@ fn reset_line_is_an_own_bit<D>(domain: &Domain<D>) {
 
 /// Falsification: replayable `falsifications/verification.every_fixed_plan_ungates_its_clocks_before_releasing_a_reset.patch`
 /// **Every fixed plan ungates its clocks before it releases a reset**: the TRNG's, the PMIC
-/// bus's, both SD/MMC slots', the PCI Express ports', the ISP controller's and CSI receiver's,
+/// bus's, both SD/MMC slots', the PCI Express ports', the ISP controller's and camera serial interface (CSI) receiver's,
 /// and the VOUT controller's and display controller's plans hold only ids inside their own
 /// domain, put every clock step ahead of every reset release, and choose a clock's parent before
 /// enabling that clock. The Ethernet controller's two-domain plan has a harness of its own below.

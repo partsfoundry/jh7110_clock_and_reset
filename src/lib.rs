@@ -45,7 +45,8 @@
 //! is `IMAGE_SIGNAL_PROCESSOR_VERSION_2`, `HW` is `HARDWARE`, `AON` is `ALWAYS_ON`, `SYS` is
 //! `SYSTEM`, `DSI` is `DISPLAY_SERIAL_INTERFACE`, `DPI` is `DISPLAY_PIXEL_INTERFACE`, `LCD` is
 //! `LIQUID_CRYSTAL_DISPLAY`, `HS` is `HIGH_SPEED`, `MCLK` is `MASTER_CLOCK`, `BCLK` is
-//! `BIT_CLOCK`, and `DPHY`, the MIPI D-PHY, is `D_PHYSICAL_LAYER_DEVICE` as `PHY` is elsewhere.
+//! `BIT_CLOCK`, and `DPHY` is `D_PHYSICAL_LAYER_DEVICE`, for the physical (PHY) layer device the
+//! camera and display standards call the D-PHY.
 //!
 //! `GPU`, `JPEG`, `MIPI`, `JTAG` and `UTMI` stay whole: each is said as written, and the
 //! expansions of `JPEG`, `MIPI` and `JTAG` name the group that wrote the standard, not the format,
@@ -80,6 +81,7 @@
 //! `JH7110_VisionFive2_devel` was also read at commit `c4c67bb66ae6`, and where the tag and the
 //! branch differ the item says which holds it.
 //!
+
 //! [trm-sys-crg]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/sys_crg.html
 //! [trm-stg-crg]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/stg_crg.html
 //! [trm-aon-crg]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/aon_crg.html

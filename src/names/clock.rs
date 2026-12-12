@@ -1,4 +1,4 @@
-//! **Every clock the upstream bindings name in the three domains this crate describes.**
+//! **Every clock the upstream bindings name in the system, System-Top-Group and always-on domains.**
 //!
 //! The `SYS` (system), `STG` (System-Top-Group) and `AON` (always-on) domains number their
 //! clocks in the upstream device-tree bindings, `JH7110_SYSCLK_*`, `JH7110_STGCLK_*` and
