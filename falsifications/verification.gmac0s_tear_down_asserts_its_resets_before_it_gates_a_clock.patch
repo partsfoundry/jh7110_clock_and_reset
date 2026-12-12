@@ -6,10 +6,10 @@ teardown stops a clock while the controller is still out of reset.
 Expected to fail: `assert!(is_gmac0_tear_down_in_order(&GMAC0_TEAR_DOWN))`.
 
 diff --git a/src/teardown.rs b/src/teardown.rs
-index 5f4e0dc..037515a 100644
+index 70bb72e..42637f9 100644
 --- a/src/teardown.rs
 +++ b/src/teardown.rs
-@@ -178,13 +178,13 @@ impl Gmac0TearDown {
+@@ -173,13 +173,13 @@ impl Gmac0TearDown {
      /// ```
      pub fn steps(&self) -> impl Iterator<Item = Gmac0Step> + use<> {
          [

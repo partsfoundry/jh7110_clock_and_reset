@@ -12,8 +12,10 @@ sentence beside it.
   steps taken and whether the device was already down.
 - Added: a teardown plan for every fixed bring-up plan, each reversing its steps so that it asserts
   every reset before it gates its clocks: `ENTROPY_TEAR_DOWN`,
-  `POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN`, `SD_IO_TEAR_DOWN`, `PCI_EXPRESS_SYSTEM_TEAR_DOWN`,
-  `PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN` and `GMAC0_TEAR_DOWN` (with `Gmac0TearDown`).
+  `POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN`, `SD_IO_TEAR_DOWN`, `PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN`
+  and `GMAC0_TEAR_DOWN` (with `Gmac0TearDown`). No plan reverses `PCI_EXPRESS_SYSTEM_BRING_UP`. Its
+  clock and reset are the bus into the whole System-Top-Group domain, which every device there
+  shares.
   `ENTROPY_TEAR_DOWN` asserts a reset shared with the crypto engine and its direct memory access
   (DMA) engine, and says so.
 - Added: `Error::ClockNotGated` and `Error::ResetNotAsserted`, the two refusals a teardown names. They

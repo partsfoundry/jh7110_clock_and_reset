@@ -84,7 +84,8 @@ SYS and `AON` windows, and `bring_up_specifiers` walks what a node's `clocks` an
 `AssertReset` sets the line's bit and waits for the status word to read asserted. Each fixed plan has
 a teardown plan that reverses its steps, so it asserts every reset before it gates its clocks:
 `ENTROPY_TEAR_DOWN`, `POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN`, `SD_IO_TEAR_DOWN`,
-`PCI_EXPRESS_SYSTEM_TEAR_DOWN`, `PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN` and `GMAC0_TEAR_DOWN`.
+`PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN` and `GMAC0_TEAR_DOWN`. No plan turns off
+`PCI_EXPRESS_SYSTEM_BRING_UP`'s bus, which every STG device shares.
 `tear_down_gmac0` walks the Ethernet controller's teardown across both windows. The TRNG's reset also
 resets the crypto engine and its direct memory access (DMA) engine, so `ENTROPY_TEAR_DOWN` is safe
 only for a caller that owns every device on the line.

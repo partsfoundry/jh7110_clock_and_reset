@@ -1,5 +1,5 @@
-//! **The teardown plans**: one for each fixed bring-up plan, in the reverse order, so that a
-//! teardown asserts every reset before it gates a clock.
+//! **The teardown plans**: one for each fixed bring-up plan but the STG bus's, in the reverse
+//! order, so that a teardown asserts every reset before it gates a clock.
 //!
 //! A plan of one domain is a [`Plan`]; the Ethernet controller's spans two, so it is a
 //! [`Gmac0TearDown`]. The walks that carry them out are [`tear_down`](crate::tear_down) and
@@ -68,20 +68,15 @@ pub const SD_IO_TEAR_DOWN: [Plan<'static, System>; 2] = [
     ]),
 ];
 
-/// **What takes either PCI Express port's SYS half down again**: the STG bus reset asserted before
-/// the STG bus clock is gated, the reverse of [`PCI_EXPRESS_SYSTEM_BRING_UP`]. Walk it after
-/// [`PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN`], whose words sit behind that bus.
-#[doc(alias = "pcie")]
-#[doc(alias = "tear down")]
-pub const PCI_EXPRESS_SYSTEM_TEAR_DOWN: Plan<'static, System> = Plan::new(&[
-    Step::AssertReset(SYSTEM_RESET_SYSTEM_TOP_GROUP_BUS),
-    Step::GateClock(SYSTEM_CLOCK_SYSTEM_TOP_GROUP_BUS),
-]);
-
 /// **What takes each PCI Express port's STG half down again**, port 0 then port 1:
 /// [`PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP`]'s steps in reverse, every one of the port's six resets
-/// asserted before any of its three clocks is gated. Walk it before
-/// [`PCI_EXPRESS_SYSTEM_TEAR_DOWN`], whose words are behind the STG bus.
+/// asserted before any of its three clocks is gated.
+///
+/// It leaves the STG bus on. [`PCI_EXPRESS_SYSTEM_BRING_UP`]'s bus clock and reset are the
+/// network-on-chip port into the whole STG domain: the other port, the TRNG, the crypto engine, its
+/// DMA engine and the STG domain's own clock and reset words sit behind it, and the upstream Linux
+/// driver marks the clock critical so that it is never gated. A bus every STG device shares is not
+/// one device's to turn off, so the crate has no teardown plan for it.
 #[doc(alias = "pcie")]
 #[doc(alias = "stg")]
 #[doc(alias = "tear down")]

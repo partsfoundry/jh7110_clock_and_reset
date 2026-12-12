@@ -331,10 +331,6 @@ fn every_fixed_tear_down_asserts_its_resets_before_it_gates_a_clock() {
     assert!(asserts_before_gating(SD_IO_TEAR_DOWN[0].steps(), &SYSTEM));
     assert!(asserts_before_gating(SD_IO_TEAR_DOWN[1].steps(), &SYSTEM));
     assert!(asserts_before_gating(
-        PCI_EXPRESS_SYSTEM_TEAR_DOWN.steps(),
-        &SYSTEM
-    ));
-    assert!(asserts_before_gating(
         PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN[0].steps(),
         &SYSTEM_TOP_GROUP
     ));

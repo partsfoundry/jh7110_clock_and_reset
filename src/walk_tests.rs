@@ -301,7 +301,6 @@ fn every_fixed_single_domain_tear_down_is_the_reverse_of_its_bring_up() {
     );
     assert_reverse(SD_IO_BRING_UP[0], SD_IO_TEAR_DOWN[0]);
     assert_reverse(SD_IO_BRING_UP[1], SD_IO_TEAR_DOWN[1]);
-    assert_reverse(PCI_EXPRESS_SYSTEM_BRING_UP, PCI_EXPRESS_SYSTEM_TEAR_DOWN);
     assert_reverse(
         PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP[0],
         PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN[0],
@@ -387,11 +386,6 @@ fn every_fixed_single_domain_tear_down_walks_to_its_end_and_leaves_every_step_do
     );
     walk_down(&SYSTEM, SD_IO_BRING_UP[0], SD_IO_TEAR_DOWN[0]);
     walk_down(&SYSTEM, SD_IO_BRING_UP[1], SD_IO_TEAR_DOWN[1]);
-    walk_down(
-        &SYSTEM,
-        PCI_EXPRESS_SYSTEM_BRING_UP,
-        PCI_EXPRESS_SYSTEM_TEAR_DOWN,
-    );
     walk_down(
         &SYSTEM_TOP_GROUP,
         PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP[0],
