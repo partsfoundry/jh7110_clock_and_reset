@@ -12,11 +12,12 @@ VisionFive 2. It holds the register offsets and bit fields of the STG (System-To
 (always-on) and SYS (system) domains, and what each of the chip's two device trees calls the
 controllers. It holds the bring-up plans that the TRNG (true random number generator), the Ethernet
 controller, both Secure Digital (SD) and MultiMediaCard (MMC) controllers and the I2C bus of the
-PMIC (power management integrated circuit) need. It also holds the Ethernet transmit clock's parent
-as a tree assigns it, and a rate tree for every clock of the three domains. It carries a plan out in
-one call, and waits for each reset within a bound you give. It never maps a register: you map the window and
-implement `RegisterAccess` with volatile accesses, and the walk says which word, which bit and in
-what order. It is `no_std`, depends on nothing, and its tests run on the host.
+PMIC (power management integrated circuit) need. Each device has a teardown plan too. The crate also
+holds the Ethernet transmit clock's parent as a tree assigns it, and a rate tree for every clock of
+the three domains. It carries a plan out in one call, in either direction, and waits for each reset
+within a bound you give. It never maps a register: you map the window and implement
+`RegisterAccess` with volatile accesses, and the walk says which word, which bit and in what order.
+It is `no_std`, depends on nothing, and its tests run on the host.
 
 ## EXAMPLES
 
@@ -115,6 +116,15 @@ second call after a fix finishes. `bring_up_gmac0` walks the Ethernet controller
 SYS and `AON` windows, and `bring_up_specifiers` walks what a node's `clocks` and `resets` name.
 `examples/entropy_bring_up.rs` prints each access of the TRNG's walk.
 
+`tear_down` is the other direction. It takes a `TearDownPlan`, a type of its own, so a plan of the
+wrong direction does not compile. `DisableClock` clears bit 31 and reads the word back. `AssertReset`
+sets the line's bit and waits for the status word to read asserted. A teardown that stops answers a
+`TearDownError`, which names the step as `BringUpError` does. Each device has a teardown plan
+that reverses its bring-up, asserting every reset before it gates a clock: `ENTROPY_TEAR_DOWN`,
+`POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN`, `SD_IO_TEAR_DOWN`, `PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN`
+and `GMAC0_TEAR_DOWN`. `tear_down_gmac0` walks the Ethernet controller's across both windows. No plan
+turns off `PCI_EXPRESS_SYSTEM_BRING_UP`'s bus, which every STG device shares.
+
 A caller that holds the window by address and walks by hand uses `clock_physical_address` and
 `reset_bit_physical_addresses`, which answer `None` for a word that is not whole inside the window.
 `clock_offset` and `reset_bit` give the same words as offsets.
@@ -143,66 +153,28 @@ domain as a type parameter instead.
 ## What is proven
 
 Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch under
-`falsifications/` that makes it fail at its own assertion:
+`falsifications/` that makes it fail at its own assertion, that:
 
-- `ClockWord::with_parent` changes only the clock parent field and `ClockWord::with_divider` only
-  the divider field, so every other bit of the word keeps its value. Each setter refuses a value too
-  wide for its field rather than cut it to its low bits.
-- For every domain and every index, `clock_offset` and `reset_bit` answer `None` past the domain's
-  counts. Otherwise they answer a word-aligned offset inside the domain, a reset mask of exactly one
-  bit, and assert and status words the same distance from their first words.
-- For every domain, every index and a window at any base of any size, `clock_physical_address` and
-  `reset_bit_physical_addresses` answer the base plus those offsets. They do so exactly when each word is whole
-  inside the window, below the end of the 64-bit address space and word-aligned, and answer `None`
-  otherwise.
-- Every fixed plan holds only ids in its domain, enables every clock before it releases any reset,
-  and picks a clock's parent before enabling that clock. The fixed plans are the TRNG's, the PMIC
-  bus's, both SD/MMC slots' and the PCI (Peripheral Component Interconnect) Express ports'.
-- The Ethernet controller's plan, in the order `Gmac0BringUp::steps` exports, takes its three SYS
-  clocks first and its always-on steps after. It holds to the same rules in each domain, with no
-  transmit parent and with either of the two.
-- A transmit parent read from a tree's `assigned-clocks` and `assigned-clock-parents` selects one of
-  the Ethernet transmit clock's two inputs and no other clock. Placed in `Gmac0BringUp` by
-  `with_transmit_parent`, it keeps that plan's order and picks the parent while the clock is still off.
-- `DeviceSpecifiers` over a SYS controller's specifiers, up to two clocks and one reset, yields only
-  steps with in-bounds ids or specifiers it makes no step of, and every clock ahead of every reset.
-  Which id each step carries, and which specifiers become `Other`, host tests check. Whole
-  properties yield one item per specifier. A property cut short yields its whole specifiers, then
-  one error, then nothing. The host tests, not Kani, check that `validate` answers that same error:
-  its loop over a symbolic length ran past the queue's time limit.
-- For a `clocks` property of a SYS controller, the walk refuses one that is not a whole number of
-  specifiers, naming its length, and a SYS provider whose `#clock-cells` is absent or anything but
-  one cell, naming its phandle. Host tests cover the other providers and `resets`.
-- `is_deasserted`, `ClockWord::is_enabled` and `ClockWord::divider` read exactly the bit or field
-  their definition names, for every word.
-- `clock_hertz` always answers: with both of `axi_cfg0`'s words symbolic, its chain answers a rate
-  no greater than the largest source rate or a refusal, and a clock past any table is refused rather than
-  indexed past it.
-- A divider field that reads zero is refused: for any `bus_root` word and any `axi_cfg0` word whose
-  divider field reads zero, `clock_hertz` refuses `axi_cfg0` with `RateError::ZeroDivider`.
-- The walk, over a window whose every read answers any word, for any plan of three STG steps with
-  any identifiers and parents and a bound up to two:
-  - writes every clock word before its first reset write, when the plan ungates before it releases;
-  - writes a parent with the enable bit as found, before it enables that clock, and does the same
-    for the Ethernet transmit clock with either parent;
-  - reads a reset's status word no more than the bound after its write, finishes only on a read
-    that shows the line released, and never finishes with a bound of zero (bounds up to four);
-  - writes once for each step it takes, once more when the step that stopped it wrote, and never
-    after;
-  - writes only the bits its step names: bit 31, the parent field, or the one reset bit.
+- every setter changes only its own field, and every offset, mask and physical address stays inside
+  its domain and window;
+- every fixed bring-up plan and teardown plan holds only ids of its domain. A bring-up enables every
+  clock before it releases a reset, and a teardown asserts every reset before it gates a clock;
+- the walks write in the order a plan names, write only the bits a step names, stop at the first
+  refusal, and read a reset's status no more than the bound;
+- `clock_hertz` always answers with a rate or a refusal, and refuses a zero divider field.
 
-Each harness has a falsification record at
-`falsifications/<module.path>.<harness>.patch`, and "Running one falsification patch" below shows
-how to apply one and watch its harness fail.
+[`docs/proofs.md`](docs/proofs.md) lists each property and its limits.
+
+Each harness has a falsification record at `falsifications/<module.path>.<harness>.patch`;
+"Running one falsification patch" below shows how to watch one fail.
 
 Not proved: that a plan's order is the one the silicon needs, which only a board shows. The proofs
-also leave out the walk when the lookup names another provider or fails, walks of more than
-three specifiers, the vendor tree's numbering, the SD divider arithmetic and the rate tree's
-values on silicon. Of the rate chains, the proofs cover only `axi_cfg0`'s and the clock numbers
-past each table. The host tests cover those cases by example, and one walks every clock
-in every table to a source. They also pin every offset against both
-the upstream device-tree bindings' and the vendor U-Boot's numbering, the order of each plan, the rate chain and each
-refusal.
+also leave out the walk when the lookup names another provider or fails, walks of more than three
+specifiers, the vendor tree's numbering, the SD divider arithmetic and the rate tree's values on
+silicon. Of the rate chains, the proofs cover only `axi_cfg0`'s and the clock numbers past each
+table. The host tests cover those cases by example, and one walks every clock in every table to a
+source. They also pin every offset against the numbering of both the upstream device-tree bindings
+and the vendor U-Boot, the order of each plan and each refusal.
 
 ## The two device trees
 
@@ -213,9 +185,8 @@ windows told apart by `reg-names`. `SYSTEM_TOP_GROUP_WINDOW`, `ALWAYS_ON_WINDOW`
 list those spellings in the order to try them. Find the first node carrying one, and hand its `reg`
 entries (as `PhysicalRegion`s) and `reg-names` to `RegisterWindow::locate`, which picks the window
 by name, never by position, and refuses a node it cannot pick from. It takes only the window's own
-spellings, so the location it answers is one of that window's domain. It cannot tell that the
-entries came from the node the spelling matched. A tree that names none,
-or a refused node, gets `RegisterWindow::fallback`, the address both trees agree on, with
+spellings, so the location it answers is one of that window's domain, but it cannot tell that the
+entries came from the node the spelling matched. A tree that names none, or a refused node, gets `RegisterWindow::fallback`, the address both trees agree on, with
 `is_from_tree()` false. Do not store through a fallback on a machine your tree does not name as a
 JH7110.
 
@@ -227,8 +198,8 @@ domain's bounds, such as the vendor tree's virtual clock 298.
 `DeviceSpecifier` is `#[non_exhaustive]`, and a catch-all arm must refuse, as for an `Other` the
 caller does not know. The vendor tree numbers its clocks and resets across the
 three domains in one list, and the walk splits them. It refuses a property that is not whole
-specifiers, and a JH7110 provider of other than one cell. Nobody could read the rest of that list,
-so after an error it yields nothing.
+specifiers, and a JH7110 provider of other than one cell, and then yields nothing, since the rest of
+that list is unreadable.
 
 A step read from a tree is what the node names, not a known gate. Every number inside a domain's
 counts becomes an enable or a release, whether or not its word has a gate. The upstream `gmac0`
@@ -240,7 +211,7 @@ passes over every number that is not a gate it knows ([`stfclock.c`][openbsd-stf
 Validate first, then walk and act: `validate()` walks a clone to the end and answers the first
 error, so a malformed fifth specifier is refused before the first four have touched a register. The
 pattern assumes the lookup answers the same on both walks. The walk copies nothing and has no
-capacity, so a node with nine steps (a PCI Express port) is read whole. OpenBSD acts during its
+capacity, so a node with nine steps (a Peripheral Component Interconnect (PCI) Express port) is read whole. OpenBSD acts during its
 walk: `clock_enable_all` and `reset_deassert_all` (in `ofw_clock.h`) pass index -1 to
 `clock_enable_idx` and `reset_deassert_idx` of [`ofw_clock.c`][openbsd-ofw-clock], which act on each
 entry as they read it. OpenBSD's `clock_next_clock` also reads an absent `#clock-cells` as zero
@@ -255,8 +226,8 @@ The three domains' 233 clocks and 157 resets are public constants: `SYSTEM_CLOCK
 constant carries that identifier in `#[doc(alias)]`, so a reader with the header, a device tree or
 a BSD driver in hand can search for the spelling it uses. The `names` module lists the expansions
 and the components no cited source expands. Each constant is typed by its domain, so a clock of
-one domain does not compile where another domain's belongs. A plan can name the clock it means
-instead of spelling a number the type system cannot check.
+one domain does not compile where another domain's belongs. A plan names the clock it means
+and not a number the type system cannot check.
 
 `bindings/` holds the two upstream headers, and a test checks every constant's number against them.
 A number that drifts from the binding fails the build.
@@ -279,7 +250,7 @@ cargo build --lib --target x86_64-unknown-none
 ```
 
 The crate has no features and no dependencies, so a plain `cargo test` runs every unit test and
-doctest, this README's example among them. The three bare-metal builds are the ones CI runs.
+doctest. The three bare-metal builds are the ones CI runs.
 
 ### Running the proofs
 
@@ -295,7 +266,7 @@ cargo kani
 ```
 
 The harnesses take about half an hour and peak near 14.5 gigabytes of memory, as
-`/usr/bin/time -v cargo kani` (Linux only; macOS has no `-v`) measured on an x86_64 host. The
+`/usr/bin/time -v cargo kani` (Linux only) measured on an x86_64 host. The
 transmit parent harness alone takes about 13 minutes and sets that peak, so run it on a machine
 with 16 gigabytes or more. The harness for the order of the GMAC0 (gigabit media access
 controller 0) bring-up takes about 4 minutes, and each walk harness from 8 seconds to 2.5
@@ -306,12 +277,12 @@ because `--exact` refuses a bare name:
 cargo kani --harness verification::a_clock_offset_is_one_of_the_domains_own_words --exact
 ```
 
-A passing run prints lines that look alarming and mean nothing. Two are warnings: `use of an
-unstable feature` for `register_tool`, and `Found the following unsupported constructs`. Some
-checks read `Status: UNREACHABLE`, and some read `internal error: entered unreachable code` with
-`Status: SUCCESS`. Many `aborting path on assume(false)` lines are paths Kani discards on
-purpose. The answer is the last line, `Complete - 22 successfully verified harnesses, 0
-failures, 22 total.`, and `cargo kani` exits 0.
+A passing run prints alarming lines that mean nothing. Two are warnings: `use of an unstable
+feature` for `register_tool`, and `Found the following unsupported constructs`. Some checks read
+`Status: UNREACHABLE`, and some read `internal error: entered unreachable code` with
+`Status: SUCCESS`. Many `aborting path on assume(false)` lines are paths Kani discards on purpose.
+The answer is the last line, `Complete - 28 successfully verified harnesses, 0
+failures, 28 total.`, and `cargo kani` exits 0.
 
 ### Running one falsification patch
 
@@ -328,8 +299,7 @@ git checkout -- src
 The failing run prints `Failed Checks: assertion failed: index < domain.clock_count` and
 `VERIFICATION:- FAILED`. It ends with `Complete - 0 successfully verified harnesses, 1 failures, 1
 total.`, and `cargo kani` exits 1. Each patch's opening lines name the assertion it expects to
-fail; the transmit parent patch fails inside `transmit_parent_is_an_input`, the helper its harness
-calls.
+fail; the transmit parent patch fails inside `transmit_parent_is_an_input`, its harness's helper.
 
 ### Checking the minimum Rust version
 
@@ -387,8 +357,10 @@ gave 32 bytes.
 - `Step`, `Error`, `DeviceSpecifier`, `ResetBit`, `ResetBitPhysicalAddresses` and `WindowSpelling` are
   `#[non_exhaustive]`, so a later release can add a step kind, an error, a domain or a field without
   a breaking change. Match a `Step`, an `Error` or a `DeviceSpecifier` with a wildcard arm.
-- The reset `SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS` also resets the direct
-  memory access (DMA) engine, so the crate offers no assert.
+- The reset `SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS` also resets the crypto
+  engine and the direct memory access (DMA) engine, and the TRNG's two clocks feed them too.
+  `ENTROPY_TEAR_DOWN` is safe only for a caller that owns every device on those lines, or has
+  stopped them.
 - Some items describe one board and not the chip: the PMIC bus plan and the I2C5 clock chain follow
   the VisionFive 2's `AXP15060` wiring.
 - `TransmitParent::ReducedMediaIndependentInterfaceRtx` is the VisionFive 2
