@@ -6,9 +6,10 @@ against a gated clock can hang forever, which is the order the plans exist to ru
 Expected to fail: the harness's check of `ENTROPY_BRING_UP`, the first assertion in the body.
 
 diff --git a/src/lib.rs b/src/lib.rs
+index d62bab6..8da79b7 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -534,9 +534,9 @@ impl ClockWord {
+@@ -564,9 +564,9 @@ impl ClockWord {
  /// # Ok::<(), &str>(())
  /// ```
  pub const ENTROPY_BRING_UP: Plan<'static, SystemTopGroup> = Plan::new(&[

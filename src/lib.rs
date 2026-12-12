@@ -2,8 +2,8 @@
 #![forbid(unsafe_code)]
 //! The `StarFive` JH7110's clock and reset generator, as pure logic: register offsets, bit
 //! positions, the bring-up plans, and what each of the chip's two device trees calls the
-//! controllers. The `names` module is every clock and reset the upstream bindings give the three
-//! domains, each with the binding's identifier in `#[doc(alias)]`.
+//! controllers. Every clock and reset the upstream bindings give the three domains is a constant
+//! here, each with the binding's identifier in `#[doc(alias)]` ([the names](#the-clock-and-reset-names)).
 //!
 //! This never dereferences a pointer, so it is host-testable and Kani-reachable; the volatile
 //! stores are the caller's. The word layout, the reset offsets and the phase-locked loop fields
@@ -15,6 +15,35 @@
 //! One word per clock at `base + 4 * idx` with enable bit 31; a set reset-status bit means out of
 //! reset ([`is_deasserted`]).
 
+//! # The clock and reset names
+//!
+//! Every clock and reset the upstream bindings give the three domains is a constant at the crate
+//! root, typed by its domain: `SYSTEM_CLOCK_*`, `SYSTEM_TOP_GROUP_CLOCK_*` and `ALWAYS_ON_CLOCK_*`
+//! for `JH7110_SYSCLK_*`, `JH7110_STGCLK_*` and `JH7110_AONCLK_*` ([clock-ids]), and the same with
+//! `RESET` for the resets ([reset-ids]). Each carries the binding's identifier in
+//! `#[doc(alias)]`, so a reader with the header, a device tree or a BSD driver in hand can search
+//! for the spelling it uses.
+//!
+//! Each name spells the binding's identifier out, and every abbreviation is written whole: `AHB`
+//! is `ADVANCED_HIGH_PERFORMANCE_BUS`, `AXI` is `ADVANCED_EXTENSIBLE_INTERFACE`, `APB` is
+//! `ADVANCED_PERIPHERAL_BUS`, `PCIE` is `PCI_EXPRESS`, `SDIO` is `SD_IO`, `PLL` is
+//! `PHASE_LOCKED_LOOP`, `RTC` is `REAL_TIME_CLOCK`, `DMA` is `DIRECT_MEMORY_ACCESS`, `I2C` is
+//! `INTER_INTEGRATED_CIRCUIT`, `UART` is `UNIVERSAL_ASYNCHRONOUS_RECEIVER_TRANSMITTER`, `SPI` is
+//! `SERIAL_PERIPHERAL_INTERFACE`, `DDR` is `DOUBLE_DATA_RATE`, `DDRC` is
+//! `DOUBLE_DATA_RATE_CONTROLLER`, `HDMI` is `HIGH_DEFINITION_MULTIMEDIA_INTERFACE`, `GTXCLK` is
+//! `GIGABIT_TRANSMIT_SOURCE`, `GTXC` is `GIGABIT_TRANSMIT`, a bare `125` is `125_MEGAHERTZ`, `TX`
+//! is `TRANSMIT` and `RX` is `RECEIVE`.
+//!
+//! `GPU`, `JPEG`, `MIPI`, `JTAG` and `UTMI` stay whole: each is said as written, and the
+//! expansions of `JPEG`, `MIPI` and `JTAG` name the group that wrote the standard, not the format,
+//! interface or port the name means. A component no cited source expands stays as written: `TL`,
+//! `RTX`, `E2`, `E24`, `GCLK`, `HIFI4`, `WAVE511`, `WAVE420L`, `CODAJ12`, `BPU`, `VCE`, `ST`,
+//! `DOMA`, `COM`, `1P` and `2X`. The product names are the block's own; `TL` is the manual's
+//! transaction-layer clock, which the manual does not expand.
+//!
+//! Clock 11 of the system domain, `JH7110_SYSCLK_APB_BUS`, keeps the name 0.1.0 published,
+//! [`SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION`], after the manual's `apb_bus_func`.
+//!
 //! # The two device trees
 //!
 //! The crate reads no device tree. The caller finds a node and hands this crate its property
@@ -624,7 +653,7 @@ pub const ALWAYS_ON_CLOCK_GMAC0_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX: ClockId
 pub(crate) const ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX:
     u32 = 1;
 /// `gmac0_tx`'s mux input 0, `gmac0_gtxclk`: the field value that selects
-/// `SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_CLOCK`, the SYS-domain gigabit transmit clock, which is the mux's reset value.
+/// `SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_SOURCE`, the SYS-domain gigabit transmit clock, which is the mux's reset value.
 pub(crate) const ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_GIGABIT_TRANSMIT: u32 = 0;
 /// `JH7110_AONRST_GMAC0_AXI` \[reset-ids\], `gmac0`'s `stmmaceth` reset. Bit 0 at `0x38`.
 #[doc(alias = "JH7110_AONRST_GMAC0_AXI")]
@@ -636,7 +665,7 @@ pub const ALWAYS_ON_RESET_GMAC0_ADVANCED_HIGH_PERFORMANCE_BUS: ResetId<AlwaysOn>
 /// `JH7110_SYSCLK_GMAC0_GTXCLK` \[clock-ids\]: a gated divider of PLL0 (phase-locked loop 0), the parent of
 /// `gmac0_gtxc`. Word `0x1b0` of the SYS window.
 #[doc(alias = "JH7110_SYSCLK_GMAC0_GTXCLK")]
-pub const SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_CLOCK: ClockId<System> = ClockId::new(108);
+pub const SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_SOURCE: ClockId<System> = ClockId::new(108);
 /// `JH7110_SYSCLK_GMAC0_PTP`: a gated divider, `gmac0`'s `ptp_ref`. Word `0x1b4`.
 #[doc(alias = "JH7110_SYSCLK_GMAC0_PTP")]
 pub const SYSTEM_CLOCK_GMAC0_PRECISION_TIME_PROTOCOL: ClockId<System> = ClockId::new(109);
@@ -806,7 +835,7 @@ impl Gmac0BringUp {
 /// **`gmac0`'s steps as the chip gives them**, with no transmit parent; see [`Gmac0BringUp`].
 #[doc(alias = "gmac0")]
 pub const GMAC0_BRING_UP: Gmac0BringUp = Gmac0BringUp {
-    enable_gigabit_transmit_source: Step::EnableClock(SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_CLOCK),
+    enable_gigabit_transmit_source: Step::EnableClock(SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_SOURCE),
     enable_gigabit_transmit: Step::EnableClock(SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT),
     enable_precision_time_protocol: Step::EnableClock(SYSTEM_CLOCK_GMAC0_PRECISION_TIME_PROTOCOL),
     select_transmit_parent: None,
@@ -1037,7 +1066,7 @@ pub fn gmac0_transmit_parent<'t, E>(
                 TransmitParent::ReducedMediaIndependentInterfaceRtx
             }
             (AssignedClockProvider::System, id)
-                if id == SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_CLOCK.index() =>
+                if id == SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_SOURCE.index() =>
             {
                 TransmitParent::GigabitTransmit
             }
@@ -1415,9 +1444,9 @@ pub const SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0: ClockId<Sy
 #[doc(alias = "JH7110_SYSCLK_STG_AXIAHB")]
 pub const SYSTEM_CLOCK_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE_ADVANCED_HIGH_PERFORMANCE_BUS: ClockId<System> = ClockId::new(8);
 
-/// `JH7110_APB_BUS_FUNC`, **11**. Word `0x2c`: a one-based 4-bit divider off `stg_axiahb`, the
+/// `JH7110_SYSCLK_APB_BUS` \[clock-ids\], `JH7110_APB_BUS_FUNC`, **11**. Word `0x2c`: a one-based 4-bit divider off `stg_axiahb`, the
 /// last divider before the advanced peripheral bus (APB) tree that `u5_dw_i2c_clk_apb` (gate id 143, bit 31 only) sits on.
-#[doc(alias = "JH7110_SYSCLK_APB_BUS_FUNC")]
+#[doc(alias = "JH7110_SYSCLK_APB_BUS")]
 pub const SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION: ClockId<System> = ClockId::new(11);
 
 /// The oscillator every JH7110 rate chain is rooted in, 24 MHz, `refclk` in the vendor PLL code.
@@ -1883,7 +1912,7 @@ pub use walk::{
 #[cfg(kani)]
 mod verification;
 
-pub mod names;
+mod names;
 pub use names::*;
 
 #[cfg(test)]

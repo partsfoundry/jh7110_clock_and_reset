@@ -1,8 +1,9 @@
 //! **Every clock and reset the upstream device-tree bindings name in the three domains this
 //! crate describes**, as constants of each domain's own identifier type.
 //!
-//! The module is `names` because it holds the bindings' names; the test table in `tests` reads
-//! the two headers kept in the repository.
+//! The module is private: its constants are re-exported at the crate root, and the crate
+//! documentation gives the rules the names follow. `tests` reads the two headers kept in the
+//! repository.
 
 mod clock;
 mod reset;

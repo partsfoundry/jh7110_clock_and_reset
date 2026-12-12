@@ -271,7 +271,9 @@ fn gmac0s_plan_ungates_every_clock_before_either_reset_and_leaves_the_parent_to_
     assert_eq!(
         steps[..3],
         [
-            Gmac0Step::System(Step::EnableClock(SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_CLOCK)),
+            Gmac0Step::System(Step::EnableClock(
+                SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_SOURCE
+            )),
             Gmac0Step::System(Step::EnableClock(SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT)),
             Gmac0Step::System(Step::EnableClock(
                 SYSTEM_CLOCK_GMAC0_PRECISION_TIME_PROTOCOL
@@ -883,7 +885,9 @@ fn the_upstream_gmac0_node_yields_what_it_names_and_not_the_plan() {
     let enables_transmit = Ok(DeviceSpecifier::AlwaysOn(Step::EnableClock(
         ALWAYS_ON_CLOCK_GMAC0_TRANSMIT,
     )));
-    let enables_source = sys(Step::EnableClock(SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_CLOCK));
+    let enables_source = sys(Step::EnableClock(
+        SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_SOURCE,
+    ));
     assert!(!items.contains(&enables_transmit) && !items.contains(&enables_source));
     // The fixed plan names both.
     let plan = gmac0_steps(&GMAC0_BRING_UP);
@@ -891,7 +895,7 @@ fn the_upstream_gmac0_node_yields_what_it_names_and_not_the_plan() {
         ALWAYS_ON_CLOCK_GMAC0_TRANSMIT
     ))));
     assert!(plan.contains(&Gmac0Step::System(Step::EnableClock(
-        SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_CLOCK
+        SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_SOURCE
     ))));
 }
 
@@ -1621,7 +1625,7 @@ fn a_malformed_assignment_is_refused() {
     // syscrg answers it), the always-on generator's clock 3 and the system generator's clock 4.
     for (pointer_handle, id) in [
         (6, 4),
-        (2, SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_CLOCK.index()),
+        (2, SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_SOURCE.index()),
         (ALWAYS_ON_PHANDLE, 3),
         (SYSTEM_PHANDLE, 4),
     ] {

@@ -6,23 +6,7 @@
 //! Each constant is one number of one domain, typed by that domain, so a reset of one domain
 //! cannot be handed to another domain's window.
 //!
-//! # The names
-//!
-//! Each name spells the binding's identifier out: the prefix names the domain and the kind, and
-//! every abbreviation is written whole. So `SYSCLK` is `SYSTEM_CLOCK`, `STGCLK` is
-//! `SYSTEM_TOP_GROUP_CLOCK`, `AHB` is `ADVANCED_HIGH_PERFORMANCE_BUS`, `AXI` is
-//! `ADVANCED_EXTENSIBLE_INTERFACE`, `APB` is `ADVANCED_PERIPHERAL_BUS`, `PCIE` is `PCI_EXPRESS`,
-//! `SDIO` is `SD_IO`, `PLL` is `PHASE_LOCKED_LOOP`, `RTC` is `REAL_TIME_CLOCK`, `DMA` is
-//! `DIRECT_MEMORY_ACCESS`, `I2C` is `INTER_INTEGRATED_CIRCUIT`, `UART` is
-//! `UNIVERSAL_ASYNCHRONOUS_RECEIVER_TRANSMITTER`, `SPI` is `SERIAL_PERIPHERAL_INTERFACE`, `TX` is
-//! `TRANSMIT` and `RX` is `RECEIVE`.
-//!
-//! A component no cited source expands stays as written: `ST`, `DOMA`, `E2`, `E24`, `HIFI4`,
-//! `WAVE511`, `WAVE420L`, `CODAJ12`, `BPU`, `VCE`, `COM` and `DDR`. The product names are the
-//! block's own, and `DOMA` and `ST` are the binding's words, which no source expands.
-//!
-//! Each constant carries the binding's identifier in `#[doc(alias)]`, so a reader with the header,
-//! a device tree or a BSD driver in hand can search for the spelling it uses.
+//! The crate documentation's section on the names gives the expansion of each abbreviation.
 
 use crate::*;
 
@@ -30,8 +14,7 @@ use crate::*;
 
 /// **`JH7110_SYSRST_JTAG_APB`** \[reset-ids\], **0**: the `SYS` domain's reset 0, bit 0 of the word at byte offset `0x2f8`.
 #[doc(alias = "JH7110_SYSRST_JTAG_APB")]
-pub const SYSTEM_RESET_JOINT_TEST_ACTION_GROUP_ADVANCED_PERIPHERAL_BUS: ResetId<System> =
-    ResetId::new(0);
+pub const SYSTEM_RESET_JTAG_ADVANCED_PERIPHERAL_BUS: ResetId<System> = ResetId::new(0);
 
 /// **`JH7110_SYSRST_SYSCON_APB`** \[reset-ids\], **1**: the `SYS` domain's reset 1, bit 1 of the word at byte offset `0x2f8`.
 #[doc(alias = "JH7110_SYSRST_SYSCON_APB")]
@@ -152,7 +135,8 @@ pub const SYSTEM_RESET_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTEN
 
 /// **`JH7110_SYSRST_NOC_BUS_DDRC`** \[reset-ids\], **29**: the `SYS` domain's reset 29, bit 29 of the word at byte offset `0x2f8`.
 #[doc(alias = "JH7110_SYSRST_NOC_BUS_DDRC")]
-pub const SYSTEM_RESET_NETWORK_ON_CHIP_BUS_DDR_CONTROLLER: ResetId<System> = ResetId::new(29);
+pub const SYSTEM_RESET_NETWORK_ON_CHIP_BUS_DOUBLE_DATA_RATE_CONTROLLER: ResetId<System> =
+    ResetId::new(29);
 
 /// **`JH7110_SYSRST_NOC_BUS_VDEC_AXI`** \[reset-ids\], **31**: the `SYS` domain's reset 31, bit 31 of the word at byte offset `0x2f8`.
 #[doc(alias = "JH7110_SYSRST_NOC_BUS_VDEC_AXI")]
@@ -192,15 +176,16 @@ pub const SYSTEM_RESET_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0_HIFI4: Rese
 
 /// **`JH7110_SYSRST_DDR_AXI`** \[reset-ids\], **38**: the `SYS` domain's reset 38, bit 6 of the word at byte offset `0x2fc`.
 #[doc(alias = "JH7110_SYSRST_DDR_AXI")]
-pub const SYSTEM_RESET_DDR_ADVANCED_EXTENSIBLE_INTERFACE: ResetId<System> = ResetId::new(38);
+pub const SYSTEM_RESET_DOUBLE_DATA_RATE_ADVANCED_EXTENSIBLE_INTERFACE: ResetId<System> =
+    ResetId::new(38);
 
 /// **`JH7110_SYSRST_DDR_OSC`** \[reset-ids\], **39**: the `SYS` domain's reset 39, bit 7 of the word at byte offset `0x2fc`.
 #[doc(alias = "JH7110_SYSRST_DDR_OSC")]
-pub const SYSTEM_RESET_DDR_OSCILLATOR: ResetId<System> = ResetId::new(39);
+pub const SYSTEM_RESET_DOUBLE_DATA_RATE_OSCILLATOR: ResetId<System> = ResetId::new(39);
 
 /// **`JH7110_SYSRST_DDR_APB`** \[reset-ids\], **40**: the `SYS` domain's reset 40, bit 8 of the word at byte offset `0x2fc`.
 #[doc(alias = "JH7110_SYSRST_DDR_APB")]
-pub const SYSTEM_RESET_DDR_ADVANCED_PERIPHERAL_BUS: ResetId<System> = ResetId::new(40);
+pub const SYSTEM_RESET_DOUBLE_DATA_RATE_ADVANCED_PERIPHERAL_BUS: ResetId<System> = ResetId::new(40);
 
 /// **`JH7110_SYSRST_ISP_TOP`** \[reset-ids\], **41**: the `SYS` domain's reset 41, bit 9 of the word at byte offset `0x2fc`.
 #[doc(alias = "JH7110_SYSRST_ISP_TOP")]
@@ -580,12 +565,12 @@ pub const SYSTEM_RESET_TEMPERATURE_SENSOR_CORE: ResetId<System> = ResetId::new(1
 
 /// **`JH7110_SYSRST_JTAG_CERTIFICATION`** \[reset-ids\], **125**: the `SYS` domain's reset 125, bit 29 of the word at byte offset `0x304`.
 #[doc(alias = "JH7110_SYSRST_JTAG_CERTIFICATION")]
-pub const SYSTEM_RESET_JOINT_TEST_ACTION_GROUP_CERTIFICATION: ResetId<System> = ResetId::new(125);
+pub const SYSTEM_RESET_JTAG_CERTIFICATION: ResetId<System> = ResetId::new(125);
 
 /// Every reset the `SYSRST` binding names, in binding order, for the test that reads the header.
 #[cfg(test)]
 pub(crate) const SYSTEM_RESETS: &[(&str, ResetId<System>)] = &[
-    ("JH7110_SYSRST_JTAG_APB", SYSTEM_RESET_JOINT_TEST_ACTION_GROUP_ADVANCED_PERIPHERAL_BUS),
+    ("JH7110_SYSRST_JTAG_APB", SYSTEM_RESET_JTAG_ADVANCED_PERIPHERAL_BUS),
     ("JH7110_SYSRST_SYSCON_APB", SYSTEM_RESET_SYSTEM_CONTROLLER_ADVANCED_PERIPHERAL_BUS),
     ("JH7110_SYSRST_IOMUX_APB", SYSTEM_RESET_IO_MULTIPLEXER_ADVANCED_PERIPHERAL_BUS),
     ("JH7110_SYSRST_BUS", SYSTEM_RESET_BUS),
@@ -614,7 +599,7 @@ pub(crate) const SYSTEM_RESETS: &[(&str, ResetId<System>)] = &[
     ("JH7110_SYSRST_NOC_BUS_DISP_AXI", SYSTEM_RESET_NETWORK_ON_CHIP_BUS_DISPLAY_ADVANCED_EXTENSIBLE_INTERFACE),
     ("JH7110_SYSRST_NOC_BUS_GPU_AXI", SYSTEM_RESET_NETWORK_ON_CHIP_BUS_GPU_ADVANCED_EXTENSIBLE_INTERFACE),
     ("JH7110_SYSRST_NOC_BUS_ISP_AXI", SYSTEM_RESET_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE),
-    ("JH7110_SYSRST_NOC_BUS_DDRC", SYSTEM_RESET_NETWORK_ON_CHIP_BUS_DDR_CONTROLLER),
+    ("JH7110_SYSRST_NOC_BUS_DDRC", SYSTEM_RESET_NETWORK_ON_CHIP_BUS_DOUBLE_DATA_RATE_CONTROLLER),
     ("JH7110_SYSRST_NOC_BUS_STG_AXI", SYSTEM_RESET_NETWORK_ON_CHIP_BUS_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE),
     ("JH7110_SYSRST_NOC_BUS_VDEC_AXI", SYSTEM_RESET_NETWORK_ON_CHIP_BUS_VIDEO_DECODER_ADVANCED_EXTENSIBLE_INTERFACE),
     ("JH7110_SYSRST_NOC_BUS_VENC_AXI", SYSTEM_RESET_NETWORK_ON_CHIP_BUS_VIDEO_ENCODER_ADVANCED_EXTENSIBLE_INTERFACE),
@@ -623,9 +608,9 @@ pub(crate) const SYSTEM_RESETS: &[(&str, ResetId<System>)] = &[
     ("JH7110_SYSRST_AXI_CFG0_MAIN", SYSTEM_RESET_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0_MAIN),
     ("JH7110_SYSRST_AXI_CFG0_MAIN_DIV", SYSTEM_RESET_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0_MAIN_DIVIDER),
     ("JH7110_SYSRST_AXI_CFG0_HIFI4", SYSTEM_RESET_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0_HIFI4),
-    ("JH7110_SYSRST_DDR_AXI", SYSTEM_RESET_DDR_ADVANCED_EXTENSIBLE_INTERFACE),
-    ("JH7110_SYSRST_DDR_OSC", SYSTEM_RESET_DDR_OSCILLATOR),
-    ("JH7110_SYSRST_DDR_APB", SYSTEM_RESET_DDR_ADVANCED_PERIPHERAL_BUS),
+    ("JH7110_SYSRST_DDR_AXI", SYSTEM_RESET_DOUBLE_DATA_RATE_ADVANCED_EXTENSIBLE_INTERFACE),
+    ("JH7110_SYSRST_DDR_OSC", SYSTEM_RESET_DOUBLE_DATA_RATE_OSCILLATOR),
+    ("JH7110_SYSRST_DDR_APB", SYSTEM_RESET_DOUBLE_DATA_RATE_ADVANCED_PERIPHERAL_BUS),
     ("JH7110_SYSRST_ISP_TOP", SYSTEM_RESET_IMAGE_SIGNAL_PROCESSOR_TOP),
     ("JH7110_SYSRST_ISP_TOP_AXI", SYSTEM_RESET_IMAGE_SIGNAL_PROCESSOR_TOP_ADVANCED_EXTENSIBLE_INTERFACE),
     ("JH7110_SYSRST_VOUT_TOP_SRC", SYSTEM_RESET_VIDEO_OUTPUT_TOP_SOURCE),
@@ -710,7 +695,7 @@ pub(crate) const SYSTEM_RESETS: &[(&str, ResetId<System>)] = &[
     ("JH7110_SYSRST_INT_CTRL_APB", SYSTEM_RESET_INTERRUPT_CONTROLLER_ADVANCED_PERIPHERAL_BUS),
     ("JH7110_SYSRST_TEMP_APB", SYSTEM_RESET_TEMPERATURE_SENSOR_ADVANCED_PERIPHERAL_BUS),
     ("JH7110_SYSRST_TEMP_CORE", SYSTEM_RESET_TEMPERATURE_SENSOR_CORE),
-    ("JH7110_SYSRST_JTAG_CERTIFICATION", SYSTEM_RESET_JOINT_TEST_ACTION_GROUP_CERTIFICATION),
+    ("JH7110_SYSRST_JTAG_CERTIFICATION", SYSTEM_RESET_JTAG_CERTIFICATION),
 ];
 
 // ===== STGRST =====
