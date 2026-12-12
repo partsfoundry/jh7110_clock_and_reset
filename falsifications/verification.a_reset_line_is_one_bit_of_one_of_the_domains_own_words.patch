@@ -8,7 +8,7 @@ Expected to fail: the harness's `assert!(id < domain.reset_count())` on a return
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1543,7 +1543,7 @@ impl<D> Domain<D> {
+@@ -1762,7 +1762,7 @@ impl<D> Domain<D> {
      #[must_use]
      pub const fn reset_bit(&self, reset: ResetId<D>) -> Option<ResetBit> {
          let id = reset.index;

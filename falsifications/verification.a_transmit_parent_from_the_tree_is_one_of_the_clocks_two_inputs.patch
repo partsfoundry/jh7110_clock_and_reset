@@ -9,8 +9,8 @@ Expected to fail: the harness's check that the parent the tree named is the inpu
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1056,12 +1056,7 @@ pub fn gmac0_transmit_parent<'t, E>(
-             (AssignedClockProvider::System, id) if id == SYSCLK_GMAC0_GTXCLK.index() => {
+@@ -1070,12 +1070,7 @@ pub fn gmac0_transmit_parent<'t, E>(
+             {
                  TransmitParent::GigabitTransmit
              }
 -            _ => {
