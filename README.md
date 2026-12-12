@@ -12,7 +12,7 @@ VisionFive 2. It holds the register offsets and bit fields of the STG (System-To
 (always-on) and SYS (system) domains, and what each of the chip's two device trees calls the
 controllers. It holds the bring-up plans that the TRNG (true random number generator), the Ethernet
 controller, both Secure Digital (SD) and MultiMediaCard (MMC) controllers and the I2C bus of the
-PMIC (power management integrated circuit) need. It holds a teardown plan for each of them. It also
+PMIC (power management integrated circuit) need. It holds a teardown plan for each device. It also
 holds the Ethernet transmit clock's parent as a tree assigns it, and the I2C input-clock arithmetic.
 It carries a plan out in one call, in either direction, and waits for each reset within a bound you
 give. It never maps a register: you map
@@ -80,15 +80,13 @@ second call after a fix finishes. `bring_up_gmac0` walks the Ethernet controller
 SYS and `AON` windows, and `bring_up_specifiers` walks what a node's `clocks` and `resets` name.
 `examples/entropy_bring_up.rs` prints each access of the TRNG's walk.
 
-`tear_down` is the other direction: `GateClock` clears bit 31 and reads the word back, and
-`AssertReset` sets the line's bit and waits for the status word to read asserted. Each fixed plan has
-a teardown plan that reverses its steps, so it asserts every reset before it gates its clocks:
-`ENTROPY_TEAR_DOWN`, `POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN`, `SD_IO_TEAR_DOWN`,
-`PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN` and `GMAC0_TEAR_DOWN`. No plan turns off
-`PCI_EXPRESS_SYSTEM_BRING_UP`'s bus, which every STG device shares.
-`tear_down_gmac0` walks the Ethernet controller's teardown across both windows. The TRNG's reset also
-resets the crypto engine and its direct memory access (DMA) engine, so `ENTROPY_TEAR_DOWN` is safe
-only for a caller that owns every device on the line.
+`tear_down` is the other direction. It takes a `TearDownPlan`, a type of its own, so a plan of the
+wrong direction does not compile. `GateClock` clears bit 31 and reads the word back. `AssertReset`
+sets the line's bit and waits for the status word to read asserted. Each device has a teardown plan
+that reverses its bring-up, asserting every reset before it gates a clock: `ENTROPY_TEAR_DOWN`,
+`POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN`, `SD_IO_TEAR_DOWN`, `PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN`
+and `GMAC0_TEAR_DOWN`. `tear_down_gmac0` walks the Ethernet controller's across both windows. No plan
+turns off `PCI_EXPRESS_SYSTEM_BRING_UP`'s bus, which every STG device shares.
 
 A caller that holds the window by address and walks by hand uses `clock_physical_address` and
 `reset_bit_physical_addresses`, which answer `None` for a word that is not whole inside the window.
@@ -133,13 +131,12 @@ Twenty-four Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsifi
 - Every fixed plan holds only ids in its domain, enables every clock before it releases any reset,
   and picks a clock's parent before enabling that clock. The fixed plans are the TRNG's, the PMIC
   bus's, both SD/MMC slots' and the PCI (Peripheral Component Interconnect) Express ports'.
-- Every fixed teardown holds only ids in its domain, asserts every reset before it gates any clock,
-  and holds no bring-up step. Each is the reverse of its bring-up plan. The fixed teardowns are the
-  same devices'.
+- Every fixed teardown holds only ids in its domain and asserts every reset before it gates any
+  clock. Each is the reverse of its bring-up plan.
 - The Ethernet controller's plan, in the order `Gmac0BringUp::steps` exports, takes its three SYS
   clocks first and its always-on steps after. It holds to the same rules in each domain, with no
   transmit parent and with either of the two.
-- The Ethernet controller's teardown, in the order `Gmac0TearDown::steps` exports, takes its two
+- The Ethernet controller's teardown, in the order `tear_down_gmac0` walks it, takes its two
   always-on resets first, then its always-on clocks, then its SYS clocks, so every reset assert comes
   before the first gate.
 - A transmit parent read from a tree's `assigned-clocks` and `assigned-clock-parents` selects one of
@@ -170,7 +167,10 @@ Twenty-four Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsifi
   identifiers and a bound up to two:
   - asserts every reset before its first gate write, when the plan asserts before it gates;
   - reads a reset's status word no more than the bound after its write, finishes only on a read
-    that shows the line asserted, and never finishes with a bound of zero (bounds up to four).
+    that shows the line asserted, and never finishes with a bound of zero (bounds up to four);
+  - writes once for each step it takes, once more when the step that stopped it wrote, and never
+    after;
+  - writes only the bits its step names: bit 31 or the one reset bit.
 
 Each harness has a falsification record at
 `falsifications/<module.path>.<harness>.patch`, and "Running one falsification patch" below shows
@@ -335,9 +335,9 @@ gave 32 bytes.
 - One plan has run with the walk on a board: the TRNG's, at the commit above. No other plan, and
   no other commit, has. The walk's order is the plan's, and only a board shows that the silicon
   needs it.
-- The names `RegisterAccess`, `bring_up`, `bring_up_gmac0`, `bring_up_specifiers`, `tear_down`,
-  `tear_down_gmac0`, `BringUp`, `TearDown`, `BringUpError` and the walk's `Error` variants are
-  provisional.
+- The names `RegisterAccess`, `bring_up`, `bring_up_gmac0`, `bring_up_specifiers`, `BringUp`,
+  `BringUpError` and the walk's `Error` variants are provisional, and so is every name the teardown
+  adds. The CHANGELOG lists them.
 - One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
   `inter_integrated_circuit_5_clock_hertz` gives there. The crate makes no claim about any
   other board.

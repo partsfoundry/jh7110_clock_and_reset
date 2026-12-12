@@ -5,28 +5,35 @@ sentence beside it.
 
 ## Unreleased
 
-- Added: a caller can turn a device back off. `Step` gains `GateClock`, which clears bit 31 and reads
-  the word back, and `AssertReset`, which sets the reset bit and waits for the status word to read
-  asserted within the same bound as a release. `tear_down` walks a teardown plan in one domain and
-  `tear_down_gmac0` walks the Ethernet controller's across both, each answering `TearDown` with the
-  steps taken and whether the device was already down.
-- Added: a teardown plan for every fixed bring-up plan, each reversing its steps so that it asserts
-  every reset before it gates its clocks: `ENTROPY_TEAR_DOWN`,
+- Added: a caller can turn a device back off. A `TearDownPlan` holds `TearDownStep`s of two kinds.
+  `GateClock` clears bit 31 and reads the word back. `AssertReset` sets the reset bit and waits for
+  the status word to read asserted, within the same bound as a release. `tear_down` walks a
+  teardown plan in one domain. `tear_down_gmac0` walks the Ethernet controller's across both. Each
+  answers `TearDown`: the steps taken, and whether the device was already down.
+- `Step` and `Plan` are unchanged, so the walk's direction is in the plan's type. A bring-up plan
+  handed to `tear_down` does not compile, and neither does a teardown plan handed to `bring_up`.
+- Added: a teardown plan for each device, the reverse of its bring-up, so that it asserts every
+  reset before it gates a clock. They are `ENTROPY_TEAR_DOWN`,
   `POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN`, `SD_IO_TEAR_DOWN`, `PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN`
-  and `GMAC0_TEAR_DOWN` (with `Gmac0TearDown`). No plan reverses `PCI_EXPRESS_SYSTEM_BRING_UP`. Its
-  clock and reset are the bus into the whole System-Top-Group domain, which every device there
-  shares.
-  `ENTROPY_TEAR_DOWN` asserts a reset shared with the crypto engine and its direct memory access
-  (DMA) engine, and says so.
+  and `GMAC0_TEAR_DOWN`. The last is a `Gmac0TearDown`, with an always-on half and a system half.
+- No plan reverses `PCI_EXPRESS_SYSTEM_BRING_UP`. Its clock and reset are the bus into the whole
+  System-Top-Group domain. Every device there shares it, and so do this crate's own words there.
+- `ENTROPY_TEAR_DOWN` asserts a reset that the crypto engine and its direct memory access (DMA)
+  engine share, and says so.
 - Added: `Error::ClockNotGated` and `Error::ResetNotAsserted`, the two refusals a teardown names. They
-  are new variants of a `#[non_exhaustive]` enum, so matching code needs no change beyond its
-  existing wildcard arm.
-- Added: four Kani harnesses with falsification patches, for every fixed teardown's order, the
-  Ethernet controller's, the teardown walk's assert before its first gate, and an assert's bound on
-  status reads. Host tests walk each bring-up plan and then its teardown, and cover a reset that
-  never asserts, a gate that drops its write, and an identifier outside its domain.
-- The names `tear_down`, `tear_down_gmac0`, `TearDown`, `Gmac0TearDown`, `GateClock` and `AssertReset`
-  are provisional, as the names round leaves them.
+  are new variants of a `#[non_exhaustive]` enum, so a match with a wildcard arm needs no change.
+- Added: six Kani harnesses with falsification patches. They cover every fixed teardown's order and
+  the Ethernet controller's. They cover the walk's asserts before its first gate, and an assert's
+  bound on status reads. They cover the writes after a refusal, and the bits each write changes.
+- Host tests walk each bring-up plan and then its teardown. They cover a reset that never asserts,
+  a gate that drops its write, and an identifier outside its domain. Two doctests check that a plan
+  of the wrong direction does not compile.
+- Provisional, as the names round leaves them: `TearDownStep` with `GateClock` and `AssertReset`,
+  and `TearDownPlan`. Also `tear_down`, `tear_down_gmac0`, and `TearDown` with `steps_taken` and
+  `was_already_down`. Also `Gmac0TearDown` with `always_on` and `system`, and every `*_TEAR_DOWN`
+  constant. Also `Error::ClockNotGated` and `Error::ResetNotAsserted`.
+- The teardown walks answer `BringUpError`. Its name goes to the names round as a question of its
+  own.
 
 ## 0.1.0 (2026-12-10)
 

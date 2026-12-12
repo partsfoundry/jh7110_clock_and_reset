@@ -6,10 +6,10 @@ reads as part of the divider.
 Expected to fail: the harness's first assertion, equality with the word's low 24 bits.
 
 diff --git a/src/lib.rs b/src/lib.rs
-index 4fa8893..a520683 100644
+index 9e5404f..32c6332 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -477,7 +477,7 @@ impl ClockWord {
+@@ -460,7 +460,7 @@ impl ClockWord {
      /// `assigned-clock-rates`.
      #[must_use]
      pub const fn divider(self) -> u32 {

@@ -16,7 +16,6 @@ fn ungates_before_releasing<D>(plan: &[Step<D>], domain: &Domain<D>) -> bool {
                     return false;
                 }
             }
-            Step::GateClock(_) | Step::AssertReset(_) => return false,
             Step::SelectParent { clock, parent } => {
                 if released || domain.clock_offset(clock).is_none() || parent > 0x3f {
                     return false;
@@ -41,27 +40,23 @@ fn ungates_before_releasing<D>(plan: &[Step<D>], domain: &Domain<D>) -> bool {
     true
 }
 
-/// True when every id in `plan` is inside `domain`, every reset is asserted before the first clock
-/// is gated, and the plan holds no bring-up step. A teardown plan is the reverse of a bring-up plan,
-/// so its asserts come first.
-fn asserts_before_gating<D>(plan: &[Step<D>], domain: &Domain<D>) -> bool {
+/// True when every id in `plan` is inside `domain` and every reset is asserted before the first
+/// clock is gated. A teardown plan is the reverse of a bring-up plan, so its asserts come first.
+fn asserts_before_gating<D>(plan: &[TearDownStep<D>], domain: &Domain<D>) -> bool {
     let mut gated = false;
     let mut i = 0;
     while i < plan.len() {
         match plan[i] {
-            Step::AssertReset(reset) => {
+            TearDownStep::AssertReset(reset) => {
                 if gated || domain.reset_bit(reset).is_none() {
                     return false;
                 }
             }
-            Step::GateClock(clock) => {
+            TearDownStep::GateClock(clock) => {
                 if domain.clock_offset(clock).is_none() {
                     return false;
                 }
                 gated = true;
-            }
-            Step::EnableClock(_) | Step::DeassertReset(_) | Step::SelectParent { .. } => {
-                return false;
             }
         }
         i += 1;
@@ -69,39 +64,21 @@ fn asserts_before_gating<D>(plan: &[Step<D>], domain: &Domain<D>) -> bool {
     true
 }
 
-/// True when `gmac0`'s teardown, as [`Gmac0TearDown::steps`] orders it, takes its two always-on
-/// resets first, then its three always-on clocks, then its three SYS clocks, and each domain's half
-/// asserts before it gates. The halves are fixed arrays matched by position, as in
-/// [`is_gmac0_in_order`].
+/// True when `gmac0`'s teardown, in the order [`tear_down_gmac0`] walks it, takes its two
+/// always-on resets first, then its three always-on clocks, then its three SYS clocks: the
+/// always-on half is five steps that assert before they gate, and the SYS half three gates, so
+/// every reset of the walk comes before its first gate.
 fn is_gmac0_tear_down_in_order(plan: &Gmac0TearDown) -> bool {
-    use Gmac0Step::{AlwaysOn as On, System as Sys};
-    let mut steps = plan.steps();
-    let (
-        Some(On(a)),
-        Some(On(b)),
-        Some(On(c)),
-        Some(On(d)),
-        Some(On(e)),
-        Some(Sys(f)),
-        Some(Sys(g)),
-        Some(Sys(h)),
-        None,
-    ) = (
-        steps.next(),
-        steps.next(),
-        steps.next(),
-        steps.next(),
-        steps.next(),
-        steps.next(),
-        steps.next(),
-        steps.next(),
-        steps.next(),
-    )
-    else {
-        return false;
-    };
-    asserts_before_gating(&[a, b, c, d, e], &ALWAYS_ON)
-        && asserts_before_gating(&[f, g, h], &SYSTEM)
+    let (always_on, system) = (plan.always_on().steps(), plan.system().steps());
+    always_on.len() == 5
+        && matches!(always_on[0], TearDownStep::AssertReset(_))
+        && matches!(always_on[1], TearDownStep::AssertReset(_))
+        && asserts_before_gating(always_on, &ALWAYS_ON)
+        && system.len() == 3
+        && system
+            .iter()
+            .all(|step| matches!(step, TearDownStep::GateClock(_)))
+        && asserts_before_gating(system, &SYSTEM)
 }
 
 /// True when `gmac0`'s plan, as [`Gmac0BringUp::steps`] orders it, takes its three SYS steps
@@ -314,9 +291,9 @@ fn every_fixed_plan_ungates_its_clocks_before_releasing_a_reset() {
 
 /// Falsification: replayable `falsifications/verification.every_fixed_tear_down_asserts_its_resets_before_it_gates_a_clock.patch`
 /// **Every fixed teardown asserts its resets before it gates a clock**: the TRNG's, the PMIC bus's,
-/// both SD/MMC slots' and the PCI Express ports' teardowns hold only ids inside their own domain,
-/// put every reset assert ahead of every clock gate, and hold no bring-up step. The Ethernet
-/// controller's two-domain teardown has a harness of its own below.
+/// both SD/MMC slots' and both PCI Express ports' STG teardowns hold only ids inside their own
+/// domain and put every reset assert ahead of every clock gate. The Ethernet controller's
+/// two-domain teardown has a harness of its own below.
 #[kani::proof]
 #[kani::unwind(10)]
 fn every_fixed_tear_down_asserts_its_resets_before_it_gates_a_clock() {
@@ -360,7 +337,7 @@ fn gmac0_takes_its_system_clocks_first_and_ungates_before_releasing() {
 
 /// Falsification: replayable `falsifications/verification.gmac0s_tear_down_asserts_its_resets_before_it_gates_a_clock.patch`
 /// **`gmac0`'s teardown asserts its resets before it gates a clock**: in the order
-/// [`Gmac0TearDown::steps`] exports, the two always-on resets come first, then the three always-on
+/// [`tear_down_gmac0`] walks it, the two always-on resets come first, then the three always-on
 /// clocks, then the three SYS clocks, every id is inside its own domain, and every reset assert
 /// comes before the first clock gate.
 #[kani::proof]
@@ -809,23 +786,21 @@ impl<D> RegisterAccess<D> for AnyWindow {
 
 /// Any step of the STG domain, its identifier and its parent any number at all.
 fn any_step() -> Step<SystemTopGroup> {
-    match kani::any::<u8>() % 5 {
+    match kani::any::<u8>() % 3 {
         0 => Step::EnableClock(ClockId::new(kani::any())),
-        1 => Step::GateClock(ClockId::new(kani::any())),
-        2 => Step::SelectParent {
+        1 => Step::SelectParent {
             clock: ClockId::new(kani::any()),
             parent: kani::any(),
         },
-        3 => Step::DeassertReset(ResetId::new(kani::any())),
-        _ => Step::AssertReset(ResetId::new(kani::any())),
+        _ => Step::DeassertReset(ResetId::new(kani::any())),
     }
 }
 
 /// Any teardown step of the STG domain, its identifier any number at all.
-fn any_tear_down_step() -> Step<SystemTopGroup> {
+fn any_tear_down_step() -> TearDownStep<SystemTopGroup> {
     match kani::any::<u8>() % 2 {
-        0 => Step::GateClock(ClockId::new(kani::any())),
-        _ => Step::AssertReset(ResetId::new(kani::any())),
+        0 => TearDownStep::GateClock(ClockId::new(kani::any())),
+        _ => TearDownStep::AssertReset(ResetId::new(kani::any())),
     }
 }
 
@@ -879,7 +854,7 @@ fn a_tear_down_walk_asserts_every_reset_before_its_first_gate_write() {
     let mut window = AnyWindow::new();
     let _ = tear_down(
         &SYSTEM_TOP_GROUP,
-        Plan::new(&steps),
+        TearDownPlan::new(&steps),
         &mut window,
         maximum_status_reads,
     );
@@ -1046,11 +1021,11 @@ fn an_assert_takes_at_most_the_bounds_count_of_status_reads() {
     let reset = ResetId::<SystemTopGroup>::new(kani::any());
     let maximum_status_reads: u32 = kani::any();
     kani::assume(maximum_status_reads <= 4);
-    let steps = [Step::AssertReset(reset)];
+    let steps = [TearDownStep::AssertReset(reset)];
     let mut window = AnyWindow::new();
     let walked = tear_down(
         &SYSTEM_TOP_GROUP,
-        Plan::new(&steps),
+        TearDownPlan::new(&steps),
         &mut window,
         maximum_status_reads,
     );
@@ -1087,8 +1062,8 @@ fn an_assert_takes_at_most_the_bounds_count_of_status_reads() {
 /// Falsification: replayable `falsifications/verification.after_a_refusal_the_walk_makes_no_further_write.patch`
 /// **After a refusal, the walk makes no further write**: for any plan of three STG steps, with
 /// any identifiers and parents, any bound up to two and any register contents, each step the walk
-/// takes writes once, a refusal after the step's write (a clock not enabled or gated, a reset not
-/// released or asserted) adds that one write, any other refusal adds none, and no write follows.
+/// takes writes once, a refusal after the step's write (a clock not enabled or a reset not
+/// released) adds that one write, any other refusal adds none, and no write follows.
 #[kani::proof]
 #[kani::unwind(26)]
 fn after_a_refusal_the_walk_makes_no_further_write() {
@@ -1109,10 +1084,7 @@ fn after_a_refusal_the_walk_makes_no_further_write() {
         Err(refused) => {
             assert!(refused.step_index() < 3);
             let wrote = match refused.error() {
-                Error::ClockNotEnabled { .. }
-                | Error::ClockNotGated { .. }
-                | Error::ResetNotDeasserted { .. }
-                | Error::ResetNotAsserted { .. } => 1,
+                Error::ClockNotEnabled { .. } | Error::ResetNotDeasserted { .. } => 1,
                 _ => 0,
             };
             assert_eq!(window.writes(), refused.step_index() + wrote);
@@ -1126,9 +1098,9 @@ fn after_a_refusal_the_walk_makes_no_further_write() {
 
 /// Falsification: replayable `falsifications/verification.each_write_changes_only_the_bits_its_step_names.patch`
 /// **Each write changes only the bits its step names**: for any STG step and any register
-/// contents, an enable writes the word it read with bit 31 set, a gate writes it with bit 31
-/// clear, a parent writes it with only the parent field changed, and a reset release or assert
-/// writes the assert word it read with only the line's bit cleared or set.
+/// contents, an enable writes the word it read with bit 31 set, a parent writes it with only the
+/// parent field changed, and a reset release writes the assert word it read with only the line's
+/// bit cleared.
 #[kani::proof]
 #[kani::unwind(26)]
 fn each_write_changes_only_the_bits_its_step_names() {
@@ -1150,7 +1122,6 @@ fn each_write_changes_only_the_bits_its_step_names() {
             assert_eq!(read_at, offset);
             match step {
                 Step::EnableClock(_) => assert_eq!(value, found | CLOCK_ENABLE),
-                Step::GateClock(_) => assert_eq!(value, found & !CLOCK_ENABLE),
                 Step::SelectParent { parent, .. } => {
                     assert_eq!(
                         value & !CLOCK_MULTIPLEXER_MASK,
@@ -1162,7 +1133,80 @@ fn each_write_changes_only_the_bits_its_step_names() {
                     let bit = SYSTEM_TOP_GROUP.reset_bit(reset).unwrap();
                     assert_eq!(value, found & !bit.mask);
                 }
-                Step::AssertReset(reset) => {
+            }
+        }
+        index += 1;
+    }
+    assert!(window.writes() <= 1);
+}
+
+/// Falsification: replayable `falsifications/verification.after_a_refusal_the_teardown_makes_no_further_write.patch`
+/// **After a refusal, the teardown makes no further write**: for any plan of three STG teardown
+/// steps, with any identifiers, any bound up to two and any register contents, each step the walk
+/// takes writes once, a refusal after the step's write (a clock not gated or a reset not asserted)
+/// adds that one write, any other refusal adds none, and no write follows.
+#[kani::proof]
+#[kani::unwind(26)]
+fn after_a_refusal_the_teardown_makes_no_further_write() {
+    let steps = [
+        any_tear_down_step(),
+        any_tear_down_step(),
+        any_tear_down_step(),
+    ];
+    let maximum_status_reads: u32 = kani::any();
+    kani::assume(maximum_status_reads <= 2);
+    let mut window = AnyWindow::new();
+    match tear_down(
+        &SYSTEM_TOP_GROUP,
+        TearDownPlan::new(&steps),
+        &mut window,
+        maximum_status_reads,
+    ) {
+        Ok(done) => {
+            assert_eq!(done.steps_taken(), 3);
+            assert_eq!(window.writes(), 3);
+        }
+        Err(refused) => {
+            assert!(refused.step_index() < 3);
+            let wrote = match refused.error() {
+                Error::ClockNotGated { .. } | Error::ResetNotAsserted { .. } => 1,
+                _ => 0,
+            };
+            assert_eq!(window.writes(), refused.step_index() + wrote);
+            let last = window.accesses().last().copied().flatten();
+            if wrote == 1 && maximum_status_reads > 0 {
+                assert!(matches!(last, Some(Logged::Read { .. })));
+            }
+        }
+    }
+}
+
+/// Falsification: replayable `falsifications/verification.each_teardown_write_changes_only_the_bits_its_step_names.patch`
+/// **Each teardown write changes only the bits its step names**: for any STG teardown step and any
+/// register contents, a gate writes the word it read with bit 31 clear, and a reset assert writes
+/// the assert word it read with only the line's bit set.
+#[kani::proof]
+#[kani::unwind(26)]
+fn each_teardown_write_changes_only_the_bits_its_step_names() {
+    let step = any_tear_down_step();
+    let steps = [step];
+    let mut window = AnyWindow::new();
+    let _ = tear_down(&SYSTEM_TOP_GROUP, TearDownPlan::new(&steps), &mut window, 1);
+    let accesses = window.accesses();
+    let mut index = 1;
+    while index < accesses.len() {
+        if let (
+            Some(Logged::Read {
+                offset: read_at,
+                value: found,
+            }),
+            Some(Logged::Write { offset, value }),
+        ) = (accesses[index - 1], accesses[index])
+        {
+            assert_eq!(read_at, offset);
+            match step {
+                TearDownStep::GateClock(_) => assert_eq!(value, found & !CLOCK_ENABLE),
+                TearDownStep::AssertReset(reset) => {
                     let bit = SYSTEM_TOP_GROUP.reset_bit(reset).unwrap();
                     assert_eq!(value, found | bit.mask);
                 }

@@ -259,7 +259,6 @@ fn every_fixed_single_domain_plan_walks_to_its_end_and_leaves_every_step_up() {
                     assert!(is_deasserted(window.word(bit.status_offset), bit.mask));
                 }
                 Step::SelectParent { .. } => unreachable!("no fixed plan selects a parent"),
-                _ => unreachable!("no fixed plan tears a device down"),
             }
         }
         // Walked again, the device is found up.
@@ -277,21 +276,71 @@ fn every_fixed_single_domain_plan_walks_to_its_end_and_leaves_every_step_up() {
 
 /// The reverse of a bring-up plan: each clock gated, each reset asserted, and any parent step
 /// dropped, since a teardown leaves a multiplexer as it found it.
-fn reverse_of<D>(plan: Plan<'_, D>) -> Vec<Step<D>> {
+fn reverse_of<D>(plan: Plan<'_, D>) -> Vec<TearDownStep<D>> {
     plan.steps()
         .iter()
         .rev()
         .filter_map(|step| match *step {
-            Step::EnableClock(clock) => Some(Step::GateClock(clock)),
-            Step::DeassertReset(reset) => Some(Step::AssertReset(reset)),
+            Step::EnableClock(clock) => Some(TearDownStep::GateClock(clock)),
+            Step::DeassertReset(reset) => Some(TearDownStep::AssertReset(reset)),
             _ => None,
         })
         .collect()
 }
 
+/// One teardown step of each kind, the clock and the reset with the same number.
+const EVERY_TEAR_DOWN_KIND: [TearDownStep<System>; 3] = [
+    TearDownStep::GateClock(ClockId::new(3)),
+    TearDownStep::AssertReset(ResetId::new(3)),
+    TearDownStep::AssertReset(ResetId::new(4)),
+];
+
+/// What [`core::hash::Hash`] feeds a hasher.
+fn hashed(value: &impl core::hash::Hash) -> u64 {
+    use core::hash::Hasher as _;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    value.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// A clone through [`Clone`] rather than a copy.
+fn cloned<T: Clone>(value: &T) -> T {
+    value.clone()
+}
+
+#[test]
+fn tear_down_steps_and_plans_are_equal_and_hash_alike_only_when_they_agree() {
+    for (i, a) in EVERY_TEAR_DOWN_KIND.iter().enumerate() {
+        for (j, b) in EVERY_TEAR_DOWN_KIND.iter().enumerate() {
+            assert_eq!(cloned(a) == *b, i == j, "{a:?} {b:?}");
+            assert_eq!(hashed(a) == hashed(b), i == j, "{a:?} {b:?}");
+        }
+    }
+    assert_eq!(
+        std::format!("{:?}", EVERY_TEAR_DOWN_KIND[0]),
+        "GateClock(ClockId(3))"
+    );
+    assert_eq!(
+        std::format!("{:?}", EVERY_TEAR_DOWN_KIND[1]),
+        "AssertReset(ResetId(3))"
+    );
+
+    let short = TearDownPlan::new(&EVERY_TEAR_DOWN_KIND[..1]);
+    let long = TearDownPlan::new(&EVERY_TEAR_DOWN_KIND[..2]);
+    let copy = cloned(&short);
+    assert!(short == copy && short != long);
+    assert_eq!(hashed(&short), hashed(&copy));
+    assert_ne!(hashed(&short), hashed(&long));
+    assert_eq!(
+        std::format!("{short:?}"),
+        "TearDownPlan([GateClock(ClockId(3))])"
+    );
+    assert_eq!(GMAC0_TEAR_DOWN, cloned(&GMAC0_TEAR_DOWN));
+}
+
 #[test]
 fn every_fixed_single_domain_tear_down_is_the_reverse_of_its_bring_up() {
-    fn assert_reverse<D>(bring_up: Plan<'_, D>, tear_down: Plan<'_, D>) {
+    fn assert_reverse<D>(bring_up: Plan<'_, D>, tear_down: TearDownPlan<'_, D>) {
         assert_eq!(reverse_of(bring_up).as_slice(), tear_down.steps());
     }
     assert_reverse(ENTROPY_BRING_UP, ENTROPY_TEAR_DOWN);
@@ -313,25 +362,29 @@ fn every_fixed_single_domain_tear_down_is_the_reverse_of_its_bring_up() {
 
 #[test]
 fn gmac0s_tear_down_is_the_reverse_of_its_bring_up() {
-    let expected: Vec<Gmac0Step> = GMAC0_BRING_UP
-        .steps()
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-        .filter_map(|step| match step {
+    // The bring-up takes the SYS half first and the always-on half second, so its reverse is the
+    // always-on half's reverse followed by the SYS half's.
+    let mut always_on = Vec::new();
+    let mut system = Vec::new();
+    for step in GMAC0_BRING_UP.steps().collect::<Vec<_>>().into_iter().rev() {
+        match step {
             Gmac0Step::System(Step::EnableClock(clock)) => {
-                Some(Gmac0Step::System(Step::GateClock(clock)))
+                system.push(TearDownStep::GateClock(clock));
             }
             Gmac0Step::AlwaysOn(Step::EnableClock(clock)) => {
-                Some(Gmac0Step::AlwaysOn(Step::GateClock(clock)))
+                always_on.push(TearDownStep::GateClock(clock));
             }
             Gmac0Step::AlwaysOn(Step::DeassertReset(reset)) => {
-                Some(Gmac0Step::AlwaysOn(Step::AssertReset(reset)))
+                always_on.push(TearDownStep::AssertReset(reset));
             }
-            _ => None,
-        })
-        .collect();
-    assert_eq!(GMAC0_TEAR_DOWN.steps().collect::<Vec<_>>(), expected);
+            Gmac0Step::System(Step::DeassertReset(_)) => {
+                unreachable!("gmac0 has no SYS reset")
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(GMAC0_TEAR_DOWN.always_on().steps(), always_on.as_slice());
+    assert_eq!(GMAC0_TEAR_DOWN.system().steps(), system.as_slice());
 }
 
 #[test]
@@ -355,23 +408,26 @@ fn the_trng_walk_brings_up_then_takes_down_in_that_order() {
 
 #[test]
 fn every_fixed_single_domain_tear_down_walks_to_its_end_and_leaves_every_step_down() {
-    fn walk_down<D>(domain: &Domain<D>, bring_up_plan: Plan<'_, D>, tear_down_plan: Plan<'_, D>) {
+    fn walk_down<D>(
+        domain: &Domain<D>,
+        bring_up_plan: Plan<'_, D>,
+        tear_down_plan: TearDownPlan<'_, D>,
+    ) {
         let mut window = Window::held(domain);
         bring_up(domain, bring_up_plan, &mut window, 4).unwrap();
         let down = tear_down(domain, tear_down_plan, &mut window, 4).unwrap();
         assert_eq!(down.steps_taken(), tear_down_plan.steps().len());
         for step in tear_down_plan.steps() {
             match *step {
-                Step::GateClock(clock) => {
+                TearDownStep::GateClock(clock) => {
                     let word = window.word(domain.clock_offset(clock).unwrap());
                     assert!(!ClockWord::from_bits(word).is_enabled());
                 }
-                Step::AssertReset(reset) => {
+                TearDownStep::AssertReset(reset) => {
                     let bit = domain.reset_bit(reset).unwrap();
                     assert_eq!(window.word(bit.assert_offset) & bit.mask, bit.mask);
                     assert!(!is_deasserted(window.word(bit.status_offset), bit.mask));
                 }
-                _ => unreachable!("a fixed teardown has only gates and asserts"),
             }
         }
         // Walked again, the device is found down.
@@ -492,19 +548,31 @@ fn a_bound_of_zero_reads_no_status_after_the_assert_and_reports_the_reset_not_as
 
 #[test]
 fn an_identifier_outside_its_domain_stops_the_tear_down_before_any_access_for_it() {
-    let past_reset = [Step::AssertReset(ResetId::new(
+    let past_reset = [TearDownStep::AssertReset(ResetId::new(
         SYSTEM_TOP_GROUP.reset_count(),
     ))];
     let mut window = Window::held(&SYSTEM_TOP_GROUP);
-    let refused = tear_down(&SYSTEM_TOP_GROUP, Plan::new(&past_reset), &mut window, 1).unwrap_err();
+    let refused = tear_down(
+        &SYSTEM_TOP_GROUP,
+        TearDownPlan::new(&past_reset),
+        &mut window,
+        1,
+    )
+    .unwrap_err();
     assert_eq!(refused.step_index(), 0);
     assert_eq!(refused.error(), &Error::ResetOutsideDomain { reset: 23 });
     assert!(window.log.is_empty());
 
-    let past_clock = [Step::GateClock(ClockId::new(
+    let past_clock = [TearDownStep::GateClock(ClockId::new(
         SYSTEM_TOP_GROUP.clock_count(),
     ))];
-    let refused = tear_down(&SYSTEM_TOP_GROUP, Plan::new(&past_clock), &mut window, 1).unwrap_err();
+    let refused = tear_down(
+        &SYSTEM_TOP_GROUP,
+        TearDownPlan::new(&past_clock),
+        &mut window,
+        1,
+    )
+    .unwrap_err();
     assert_eq!(refused.step_index(), 0);
     assert_eq!(refused.error(), &Error::ClockOutsideDomain { clock: 29 });
     assert!(window.log.is_empty());
@@ -1114,7 +1182,7 @@ fn each_walk_cause_says_what_held_and_a_walk_error_names_its_step_and_source() {
     let refused = tear_down(&SYSTEM_TOP_GROUP, ENTROPY_TEAR_DOWN, &mut window, 1).unwrap_err();
     assert_eq!(
         refused.to_string(),
-        "the tear-down stopped at step 0: the reset did not read asserted; its status word last \
+        "the teardown stopped at step 0: the reset did not read asserted; its status word last \
          read 0x00000008"
     );
 }

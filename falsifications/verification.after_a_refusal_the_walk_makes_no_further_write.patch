@@ -6,10 +6,10 @@ That is an undo, and the walk stops at a refusal and leaves every word as its la
 Expected to fail: the count of writes against the steps taken, `assert_eq!(window.writes(), refused.step_index() + wrote)`.
 
 diff --git a/src/walk.rs b/src/walk.rs
-index 339fec4..019dd0d 100644
+index 37f4e0d..e4f56f0 100644
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -261,6 +261,7 @@ where
+@@ -262,6 +262,7 @@ where
              registers.write(offset, found.with_enable(true).to_bits());
              let read_back = ClockWord::from_bits(registers.read(offset));
              if !read_back.is_enabled() {

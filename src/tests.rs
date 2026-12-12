@@ -1779,19 +1779,19 @@ fn each_pci_express_tear_down_is_its_ports_resets_then_its_clocks() {
         assert!(
             steps[..6]
                 .iter()
-                .all(|step| matches!(step, Step::AssertReset(_)))
+                .all(|step| matches!(step, TearDownStep::AssertReset(_)))
         );
         assert!(
             steps[6..]
                 .iter()
-                .all(|step| matches!(step, Step::GateClock(_)))
+                .all(|step| matches!(step, TearDownStep::GateClock(_)))
         );
         let first_reset = 11 + 6 * port as u32;
         let resets: Vec<u32> = steps[..6]
             .iter()
             .map(|step| match *step {
-                Step::AssertReset(reset) => reset.index(),
-                _ => unreachable!(),
+                TearDownStep::AssertReset(reset) => reset.index(),
+                TearDownStep::GateClock(_) => unreachable!(),
             })
             .collect();
         assert_eq!(
@@ -1807,8 +1807,8 @@ fn each_pci_express_tear_down_is_its_ports_resets_then_its_clocks() {
         let clocks: Vec<u32> = steps[6..]
             .iter()
             .map(|step| match *step {
-                Step::GateClock(clock) => clock.index(),
-                _ => unreachable!(),
+                TearDownStep::GateClock(clock) => clock.index(),
+                TearDownStep::AssertReset(_) => unreachable!(),
             })
             .collect();
         assert_eq!(
@@ -1853,11 +1853,9 @@ fn identifiers_compare_hash_and_print_by_their_number() {
 }
 
 /// One step of each kind, with two that differ only in their parent.
-const EVERY_KIND: [Step<System>; 6] = [
+const EVERY_KIND: [Step<System>; 4] = [
     Step::EnableClock(ClockId::new(3)),
-    Step::GateClock(ClockId::new(3)),
     Step::DeassertReset(ResetId::new(3)),
-    Step::AssertReset(ResetId::new(3)),
     Step::SelectParent {
         clock: ClockId::new(3),
         parent: 0,
@@ -1880,17 +1878,12 @@ fn steps_are_equal_and_hash_alike_only_when_kind_and_numbers_agree() {
         std::format!("{:?}", EVERY_KIND[0]),
         "EnableClock(ClockId(3))"
     );
-    assert_eq!(std::format!("{:?}", EVERY_KIND[1]), "GateClock(ClockId(3))");
     assert_eq!(
-        std::format!("{:?}", EVERY_KIND[2]),
+        std::format!("{:?}", EVERY_KIND[1]),
         "DeassertReset(ResetId(3))"
     );
     assert_eq!(
         std::format!("{:?}", EVERY_KIND[3]),
-        "AssertReset(ResetId(3))"
-    );
-    assert_eq!(
-        std::format!("{:?}", EVERY_KIND[5]),
         "SelectParent { clock: ClockId(3), parent: 1 }"
     );
 }

@@ -45,7 +45,7 @@ fn main() -> Result<(), jh7110_clock_and_reset::BringUpError> {
 
     let down = tear_down(&SYSTEM_TOP_GROUP, ENTROPY_TEAR_DOWN, &mut window, 1000)?;
     println!(
-        "{} steps taken; the TRNG was {}down before the tear-down",
+        "{} steps taken; the TRNG was {}down before the teardown",
         down.steps_taken(),
         if down.was_already_down() { "" } else { "not " }
     );

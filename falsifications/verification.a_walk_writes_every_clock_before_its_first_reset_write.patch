@@ -6,10 +6,10 @@ released before either of its clocks is enabled, against a gated clock.
 Expected to fail: the check that no clock write follows a reset write, `assert!(!reset_written)`.
 
 diff --git a/src/walk.rs b/src/walk.rs
-index 339fec4..fbe2c31 100644
+index e20cbfb..b8fa210 100644
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -429,7 +429,7 @@ where
+@@ -444,7 +444,7 @@ where
      R: RegisterAccess<D> + ?Sized,
  {
      let mut progress = Progress::new(Walk::BringUp);

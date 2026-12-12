@@ -191,31 +191,20 @@ impl<D> ResetId<D> {
     }
 }
 
-/// A single step of a device's bring-up or teardown sequence in the domain `D`, in the order it
-/// must be taken.
+/// A single step of a device's bring-up sequence in the domain `D`, in the order it must be taken.
 ///
 /// Deliberately a plan rather than a pair of methods on a driver: the order is the load-bearing
 /// part (OpenBSD's `stfrng_attach` enables both of the TRNG's clocks *before* it deasserts the
 /// reset, \[openbsd-stfrng\], and `stfpcie_attach` every clock before every reset,
 /// \[openbsd-stfpcie\]), and a plan is the only shape that lets a host test assert on the order
-/// without a device. A driver walks the steps; it does not know which device it is bringing up or
-/// tearing down. [`EnableClock`](Self::EnableClock) and [`DeassertReset`](Self::DeassertReset) bring
-/// a device up; [`GateClock`](Self::GateClock) and [`AssertReset`](Self::AssertReset) take it down.
+/// without a device. A driver walks the steps; it does not know which device it is bringing up.
 #[non_exhaustive]
 pub enum Step<D> {
     /// Set [`CLOCK_ENABLE`] in the domain's word for this clock.
     EnableClock(ClockId<D>),
-    /// **Clear [`CLOCK_ENABLE`] in the domain's word for this clock**, every other bit as found,
-    /// then read the word back. A word that still reads enabled stops the walk, as a clock whose
-    /// gate did not take its write.
-    GateClock(ClockId<D>),
     /// Clear this reset's bit in the domain's assert word, then wait for its status bit to read
     /// as [`is_deasserted`].
     DeassertReset(ResetId<D>),
-    /// **Set this reset's bit in the domain's assert word**, then wait for its status bit to read
-    /// as asserted: the inverse of [`DeassertReset`](Self::DeassertReset), and the step that holds
-    /// a device in reset. A line that never reads asserted within the walk's bound stops the walk.
-    AssertReset(ResetId<D>),
     /// **Choose a multiplexed clock's parent**: replace the [`CLOCK_MULTIPLEXER_MASK`] field of this
     /// clock's word with `parent`, as FreeBSD's `jh7110_clk_set_mux` writes
     /// `idx << JH7110_MUX_SHIFT` under `JH7110_MUX_MASK` (\[freebsd-jh7110-clk\]). Taken before the same clock's
@@ -325,9 +314,7 @@ impl<D> PartialEq for Step<D> {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Step::EnableClock(a), Step::EnableClock(b)) => a == b,
-            (Step::GateClock(a), Step::GateClock(b)) => a == b,
             (Step::DeassertReset(a), Step::DeassertReset(b)) => a == b,
-            (Step::AssertReset(a), Step::AssertReset(b)) => a == b,
             (
                 Step::SelectParent { clock, parent },
                 Step::SelectParent {
@@ -347,9 +334,7 @@ impl<D> core::hash::Hash for Step<D> {
         core::mem::discriminant(self).hash(state);
         match self {
             Step::EnableClock(clock) => clock.hash(state),
-            Step::GateClock(clock) => clock.hash(state),
             Step::DeassertReset(reset) => reset.hash(state),
-            Step::AssertReset(reset) => reset.hash(state),
             Step::SelectParent { clock, parent } => (clock, parent).hash(state),
         }
     }
@@ -359,9 +344,7 @@ impl<D> core::fmt::Debug for Step<D> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Step::EnableClock(clock) => f.debug_tuple("EnableClock").field(clock).finish(),
-            Step::GateClock(clock) => f.debug_tuple("GateClock").field(clock).finish(),
             Step::DeassertReset(reset) => f.debug_tuple("DeassertReset").field(reset).finish(),
-            Step::AssertReset(reset) => f.debug_tuple("AssertReset").field(reset).finish(),
             Step::SelectParent { clock, parent } => f
                 .debug_struct("SelectParent")
                 .field("clock", clock)

@@ -7,10 +7,10 @@ gated could come up running mid-switch, which the function exists to prevent.
 Expected to fail: the harness's `assert!(parent <= 0x3f)` on an accepted parent.
 
 diff --git a/src/lib.rs b/src/lib.rs
-index 4fa8893..1735b59 100644
+index 9e5404f..2b7aff7 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -497,7 +497,7 @@ impl ClockWord {
+@@ -480,7 +480,7 @@ impl ClockWord {
      ///
      /// [`Error::ParentTooWide`] when `parent` does not fit the six-bit field.
      pub const fn with_parent(self, parent: u32) -> Result<Self, Error> {
