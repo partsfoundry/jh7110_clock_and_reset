@@ -1800,6 +1800,58 @@ fn each_pci_express_plan_stays_in_its_domain_and_names_only_its_own_ports_ids() 
     }
 }
 
+#[test]
+fn each_pci_express_tear_down_is_its_ports_resets_then_its_clocks() {
+    for port in 0..2 {
+        let steps = port_tear_down_steps(port);
+        assert_eq!(steps.len(), 9);
+        assert!(
+            steps[..6]
+                .iter()
+                .all(|step| matches!(step, TearDownStep::AssertReset(_)))
+        );
+        assert!(
+            steps[6..]
+                .iter()
+                .all(|step| matches!(step, TearDownStep::DisableClock(_)))
+        );
+        let first_reset = 11 + 6 * port as u32;
+        let resets: Vec<u32> = steps[..6]
+            .iter()
+            .map(|step| match *step {
+                TearDownStep::AssertReset(reset) => reset.index(),
+                TearDownStep::DisableClock(_) => unreachable!(),
+            })
+            .collect();
+        assert_eq!(
+            resets,
+            SYSTEM_TOP_GROUP_RESETS_PCI_EXPRESS[port]
+                .iter()
+                .rev()
+                .map(|reset| reset.index())
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(resets[5], first_reset);
+        let first_clock = 8 + 3 * port as u32;
+        let clocks: Vec<u32> = steps[6..]
+            .iter()
+            .map(|step| match *step {
+                TearDownStep::DisableClock(clock) => clock.index(),
+                TearDownStep::AssertReset(_) => unreachable!(),
+            })
+            .collect();
+        assert_eq!(
+            clocks,
+            SYSTEM_TOP_GROUP_CLOCKS_PCI_EXPRESS[port]
+                .iter()
+                .rev()
+                .map(|clock| clock.index())
+                .collect::<Vec<_>>()
+        );
+        assert!(clocks.contains(&first_clock));
+    }
+}
+
 // ===== The value traits, written by hand because the marker types have none =====
 
 /// What [`core::hash::Hash`] feeds a hasher.

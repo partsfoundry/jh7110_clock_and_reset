@@ -1,0 +1,25 @@
+Falsifies `jh7110_clock_and_reset::verification::gmac0s_tear_down_asserts_its_resets_before_it_gates_a_clock`.
+
+The defect: the always-on half of `GMAC0_TEAR_DOWN` gates the transmit clock before the two
+resets, so the teardown stops a clock while the controller is still out of reset.
+
+Expected to fail: `assert!(is_gmac0_tear_down_in_order(&GMAC0_TEAR_DOWN))`.
+
+diff --git a/src/teardown.rs b/src/teardown.rs
+index 9cb273e..fded22c 100644
+--- a/src/teardown.rs
++++ b/src/teardown.rs
+@@ -324,12 +324,12 @@ impl Gmac0TearDown {
+ 
+ /// `gmac0`'s always-on teardown steps.
+ const GMAC0_ALWAYS_ON_TEAR_DOWN_STEPS: [TearDownStep<AlwaysOn>; 5] = [
++    TearDownStep::DisableClock(ALWAYS_ON_CLOCK_GMAC0_TRANSMIT),
+     // `JH7110_AONRST_GMAC0_AHB` (1), the node's `ahb` reset.
+     TearDownStep::AssertReset(ALWAYS_ON_RESET_GMAC0_ADVANCED_HIGH_PERFORMANCE_BUS),
+     // `JH7110_AONRST_GMAC0_AXI` (0), the node's `stmmaceth` reset.
+     TearDownStep::AssertReset(ALWAYS_ON_RESET_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE),
+     // `JH7110_AONCLK_GMAC0_TX` (5), the node's `tx`.
+-    TearDownStep::DisableClock(ALWAYS_ON_CLOCK_GMAC0_TRANSMIT),
+     // `JH7110_AONCLK_GMAC0_AHB` (2), the node's `pclk`.
+     TearDownStep::DisableClock(ALWAYS_ON_CLOCK_GMAC0_ADVANCED_HIGH_PERFORMANCE_BUS),
+     // `JH7110_AONCLK_GMAC0_AXI` (3), the node's `stmmaceth`.

@@ -588,9 +588,9 @@ pub const SYSTEM_TOP_GROUP_CLOCK_SECURITY_MISCELLANEOUS_ADVANCED_HIGH_PERFORMANC
 ///
 /// **It is a *shared* reset.** The manual names it `rstn_u0_sec_top_hresetn`, bit 3 of the STG
 /// reset word (\[trm-stg-crg\]). By its name, it resets the whole security top block. The upstream tree
-/// (\[dts\]) lists it in three nodes, the crypto engine at `0x1600_0000`, the `PL080` DMA at
-/// `0x1600_8000` and the TRNG at `0x1600_c000`. Deasserting it is safe; asserting
-/// it would reset a neighbor, which is why nothing in this crate offers an assert.
+/// (\[dts\]) lists it in three nodes, the crypto engine at `0x1600_0000`, the `PL080` direct memory
+/// access (DMA) engine at `0x1600_8000` and the TRNG at `0x1600_c000`. Deasserting it is safe; asserting it resets all
+/// three, which is why [`ENTROPY_TEAR_DOWN`] says a caller must own every device on the line.
 #[doc(alias = "JH7110_STGRST_SEC_AHB")]
 pub const SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS: ResetId<SystemTopGroup> =
     ResetId::new(3);
@@ -1900,12 +1900,16 @@ fn name_index(list: &[u8], want: &[u8]) -> Option<usize> {
 mod specifiers;
 pub use specifiers::{DeviceProperties, DeviceSpecifier, DeviceSpecifiers};
 
+mod teardown;
+pub use teardown::*;
+
 mod window;
 pub use window::*;
 
 mod walk;
 pub use walk::{
-    BringUp, BringUpError, RegisterAccess, bring_up, bring_up_gmac0, bring_up_specifiers,
+    BringUp, BringUpError, RegisterAccess, TearDown, TearDownError, bring_up, bring_up_gmac0,
+    bring_up_specifiers, tear_down, tear_down_gmac0,
 };
 
 // The Kani proofs, compiled only by `cargo kani`.

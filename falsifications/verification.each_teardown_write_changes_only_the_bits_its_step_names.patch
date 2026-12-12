@@ -1,0 +1,20 @@
+Falsifies `jh7110_clock_and_reset::verification::each_teardown_write_changes_only_the_bits_its_step_names`.
+
+The defect: asserting a reset writes the assert word as the line's bit alone, so it releases
+every other line of the word, the TRNG's neighbors among them.
+
+Expected to fail: the reset arm's `assert_eq!(value, found | bit.mask)`.
+
+diff --git a/src/walk.rs b/src/walk.rs
+index dc6d5aa..53302a4 100644
+--- a/src/walk.rs
++++ b/src/walk.rs
+@@ -393,7 +393,7 @@ where
+             let mut status_word = registers.read(bit.status_offset);
+             let found = !is_deasserted(status_word, bit.mask);
+             let assert_word = registers.read(bit.assert_offset);
+-            registers.write(bit.assert_offset, assert_word | bit.mask);
++            registers.write(bit.assert_offset, bit.mask);
+             for _ in 0..maximum_status_reads {
+                 status_word = registers.read(bit.status_offset);
+                 if !is_deasserted(status_word, bit.mask) {
