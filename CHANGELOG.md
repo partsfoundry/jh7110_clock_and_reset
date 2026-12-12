@@ -22,12 +22,76 @@ sentence beside it.
   falsification patch.
 - The names `ImageSignalProcessing`, `VideoOutput`, the domain constants and the four plans are
   provisional, as the names round leaves them. The board run for the two new plans is outstanding.
+- Docs: the README says the crate implements no clock or reset trait, because demand for the
+  `rdif` traits stays in one framework family and they carry dependency weight.
+- Added: `clock_hertz` computes any clock's rate from the words a caller reads, back to the
+  oscillator, the phase-locked loops (PLLs) and the board clocks the caller supplies. It answers a
+  `Result` and never a rate of zero. `RateError` names a clock in no table, a missing word, a
+  multiplexer value with no input, a divider field that reads zero and a source rate left at zero. It
+  also names a chain longer than the bound, and a divider whose format the sources disagree on
+  (`uart3_core`, `uart4_core` and `uart5_core`). It reads the whole 6-bit multiplexer and 24-bit
+  divider fields. `ClockWords::new()` starts empty and `with_system`, `with_system_top_group` and
+  `with_always_on` add each domain's words. Kani proves the computation total and a zero divider
+  refused, each with a falsification patch.
+- `one_based_divider`, `advanced_extensible_interface_configuration_0_hertz` and
+  `inter_integrated_circuit_5_clock_hertz` keep their 0.1.0 answers: they read a zero divider as
+  one, and the two rate functions keep their 2-, 2- and 4-bit field widths.
+- Added: a caller can turn a device back off. A `TearDownPlan` holds `TearDownStep`s of two kinds.
+  `DisableClock` clears bit 31 and reads the word back. `AssertReset` sets the reset bit and waits for
+  the status word to read asserted, within the same bound as a release. `tear_down` walks a
+  teardown plan in one domain. `tear_down_gmac0` walks the Ethernet controller's across both. Each
+  answers `TearDown`: the steps taken, and whether the device was already down.
+- `Step` and `Plan` are unchanged, so the walk's direction is in the plan's type. A bring-up plan
+  handed to `tear_down` does not compile, and neither does a teardown plan handed to `bring_up`.
+- Added: a teardown plan for each device, the reverse of its bring-up, so that it asserts every
+  reset before it gates a clock. They are `ENTROPY_TEAR_DOWN`,
+  `POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN`, `SD_IO_TEAR_DOWN`, `PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN`
+  and `GMAC0_TEAR_DOWN`. The last is a `Gmac0TearDown`, with an always-on half and a system half.
+- No plan reverses `PCI_EXPRESS_SYSTEM_BRING_UP`. Its clock and reset are the bus into the whole
+  System-Top-Group domain. Every device there shares it, and so do this crate's own words there.
+- `ENTROPY_TEAR_DOWN` asserts a reset and gates two clocks that the crypto engine and its direct
+  memory access (DMA) engine share, and says so.
+- Added: `Error::ClockNotDisabled` and `Error::ResetNotAsserted`, the two refusals a teardown names. They
+  are new variants of a `#[non_exhaustive]` enum, so a match with a wildcard arm needs no change.
+- Added: six Kani harnesses with falsification patches. They cover every fixed teardown's order and
+  the Ethernet controller's. They cover the walk's asserts before its first gate, and an assert's
+  bound on status reads. They cover the writes after a refusal, and the bits each write changes.
+- Host tests walk each bring-up plan and then its teardown. They cover a reset that never asserts,
+  a gate that drops its write, and an identifier outside its domain. Two doctests check that a plan
+  of the wrong direction does not compile.
+- Added: `TearDownError`, what a teardown that stops answers. It has `BringUpError`'s step index
+  and error, and is a type of its own, so an error of one direction does not pass for the other.
+- The names round in issue #45 settled every name above.
+- Added: every clock and reset the upstream bindings give the system (SYS), System-Top-Group (STG)
+  and always-on (AON) domains is a public constant of that domain's `ClockId` or `ResetId`, 233 clocks and 157 resets. Each name spells the
+  binding's identifier out, each constant carries that identifier in `#[doc(alias)]`, and the
+  crate documentation lists the expansions. The names round in issue #45 settled them.
+- Added: `bindings/` holds the two upstream headers from the commit its README names, and a test
+  checks every constant's number against them and that every constant passes `Domain::clock_offset`
+  or `Domain::reset_bit`.
+- Changed: the plans' private constants are public, or take the new names. `STGCLK_SEC_AHB` and
+  `STGCLK_SEC_MISC_AHB` are `SYSTEM_TOP_GROUP_CLOCK_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS` and
+  `SYSTEM_TOP_GROUP_CLOCK_SECURITY_MISCELLANEOUS_ADVANCED_HIGH_PERFORMANCE_BUS`;
+  `SYSCLK_GMAC0_GTXCLK`, `SYSCLK_GMAC0_PTP` and `SYSCLK_GMAC0_GTXC` are
+  `SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_SOURCE`, `SYSTEM_CLOCK_GMAC0_PRECISION_TIME_PROTOCOL` and
+  `SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT`; `SYSCLK_I2C5_APB` and `SYSRST_I2C5_APB` are
+  `SYSTEM_CLOCK_INTER_INTEGRATED_CIRCUIT_5_ADVANCED_PERIPHERAL_BUS` and
+  `SYSTEM_RESET_INTER_INTEGRATED_CIRCUIT_5_ADVANCED_PERIPHERAL_BUS`;
+  `SYSTEM_CLOCK_SYSTEM_TOP_GROUP_BUS` and `SYSTEM_RESET_SYSTEM_TOP_GROUP_BUS` are
+  `SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE` and
+  `SYSTEM_RESET_NETWORK_ON_CHIP_BUS_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE`. No alias keeps
+  an old spelling: the old names were private, so no release carries them.
+- Fixed: clock 11 of the system domain, `SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION`, carried
+  the alias `JH7110_SYSCLK_APB_BUS_FUNC`, which names nothing in the binding header. Its alias is
+  now the header's `JH7110_SYSCLK_APB_BUS`. The constant keeps its 0.1.0 name and value, so the
+  fix is additive.
+- Fixed: the package carries `examples/`, which the README points at (issue 31).
 
 ## 0.1.0 (2026-12-10)
 
 - First version. The register offsets, bit fields and bring-up plans of the JH7110's clock and
-  reset generator in its STG (System-Top-Group), SYS (system) and always-on domains. The domain
-  types each one, so a clock or reset of one domain handed to another does not compile. `bring_up`
+  reset generator in its STG (System-Top-Group), SYS (system) and always-on domains. Each carries
+  its domain in its type, so a clock or reset of one domain handed to another does not compile. `bring_up`
   walks a plan through a caller's register access, and `DeviceSpecifiers` reads either of the
   chip's two device trees' clock and reset specifiers into those steps. Kani harnesses prove its
   claims, and each carries a patch that makes it fail.
