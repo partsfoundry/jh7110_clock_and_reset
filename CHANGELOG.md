@@ -5,10 +5,8 @@ sentence beside it.
 
 ## Unreleased
 
-- Docs: the README states that the crate implements no clock or reset trait, and why.
-  `rdif-clk` requires `get_rate` and `set_rate` for every clock, `rdif-reset` requires `assert`,
-  and embedded-hal 1.0 defines neither. The question comes back when a driver outside the crate
-  wants an adapter.
+- Docs: the README says the crate implements no clock or reset trait, because demand for the
+  `rdif` traits stays in one framework family and they carry dependency weight.
 
 ## 0.1.0 (2026-12-10)
 
