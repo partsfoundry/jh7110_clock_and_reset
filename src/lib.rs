@@ -2,7 +2,7 @@
 #![forbid(unsafe_code)]
 //! The `StarFive` JH7110's clock and reset generator, as pure logic: register offsets, bit
 //! positions, the bring-up plans, and what each of the chip's two device trees calls the
-//! controllers. Every clock and reset the upstream bindings give the three domains is a constant
+//! controllers. Every clock and reset the upstream bindings give the five domains is a constant
 //! here, each with the binding's identifier in `#[doc(alias)]` ([the names](#the-clock-and-reset-names)).
 //!
 //! This never dereferences a pointer, so it is host-testable and Kani-reachable; the volatile
@@ -11,7 +11,10 @@
 //! [trm-sys-syscon]). The clock and reset numbers and the controller nodes come from the upstream
 //! device-tree bindings and sources, cited through the copies FreeBSD carries ([dts], [reset-ids],
 //! [clock-ids]), and from the vendor U-Boot ([vendor-dts], [vendor-ids]), which agree. The BSD
-//! drivers ([openbsd-stfclock], [freebsd-jh7110-clk], [netbsd-jh7110-clkc]) are the cross-checks.
+//! drivers ([openbsd-stfclock], [freebsd-jh7110-clk], [netbsd-jh7110-clkc]) are the cross-checks;
+//! the ISP and VOUT domains, which the BSD drivers do not describe, come from Linux
+//! ([linux-jh7110-isp], [linux-jh7110-vout], [linux-jh7110-reset], [linux-jh7110-pmu]), and their
+//! power domains' numbers from the upstream bindings ([pmu-ids]).
 //! One word per clock at `base + 4 * idx` with enable bit 31; a set reset-status bit means out of
 //! reset ([`is_deasserted`]). [`clock_hertz`] follows a clock's parent and divider fields from the
 //! words a caller reads to the oscillator, a phase-locked loop or a board clock, whose rates the
@@ -19,10 +22,11 @@
 
 //! # The clock and reset names
 //!
-//! Every clock and reset the upstream bindings give the three domains is a constant at the crate
-//! root, typed by its domain: `SYSTEM_CLOCK_*`, `SYSTEM_TOP_GROUP_CLOCK_*` and `ALWAYS_ON_CLOCK_*`
-//! for `JH7110_SYSCLK_*`, `JH7110_STGCLK_*` and `JH7110_AONCLK_*` ([clock-ids]), and the same with
-//! `RESET` for the resets ([reset-ids]). Each carries the binding's identifier in
+//! Every clock and reset the upstream bindings give the five domains is a constant at the crate
+//! root, typed by its domain: `SYSTEM_CLOCK_*`, `SYSTEM_TOP_GROUP_CLOCK_*`, `ALWAYS_ON_CLOCK_*`,
+//! `IMAGE_SIGNAL_PROCESSOR_CLOCK_*` and `VIDEO_OUTPUT_CLOCK_*` for `JH7110_SYSCLK_*`,
+//! `JH7110_STGCLK_*`, `JH7110_AONCLK_*`, `JH7110_ISPCLK_*` and `JH7110_VOUTCLK_*` ([clock-ids]),
+//! and the same with `RESET` for the resets ([reset-ids]). Each carries the binding's identifier in
 //! `#[doc(alias)]`, so a reader with the header, a device tree or a BSD driver in hand can search
 //! for the spelling it uses.
 //!
@@ -34,13 +38,22 @@
 //! `SERIAL_PERIPHERAL_INTERFACE`, `DDR` is `DOUBLE_DATA_RATE`, `DDRC` is
 //! `DOUBLE_DATA_RATE_CONTROLLER`, `HDMI` is `HIGH_DEFINITION_MULTIMEDIA_INTERFACE`, `GTXCLK` is
 //! `GIGABIT_TRANSMIT_SOURCE`, `GTXC` is `GIGABIT_TRANSMIT`, a bare `125` is `125_MEGAHERTZ`, `TX`
-//! is `TRANSMIT` and `RX` is `RECEIVE`.
+//! is `TRANSMIT` and `RX` is `RECEIVE`. In the image signal processor and video output domains,
+//! `DOM` is `DOMAIN`, `FUNC` is `FUNCTION`, `PXL` and `PIX` are `PIXEL`, `INV` is `INVERTED`,
+//! `CFG` is `CONFIGURATION`, `REF` is `REFERENCE`, `IN` is `INPUT`, `ESC` is `ESCAPE`, `LAN` is
+//! `LANE`, `VIN` is `VIDEO_INPUT`, `IF` is `INTERFACE`, `WR` is `WRITE`, `RD` is `READ`, `ISPV2`
+//! is `IMAGE_SIGNAL_PROCESSOR_VERSION_2`, `HW` is `HARDWARE`, `AON` is `ALWAYS_ON`, `SYS` is
+//! `SYSTEM`, `DSI` is `DISPLAY_SERIAL_INTERFACE`, `DPI` is `DISPLAY_PIXEL_INTERFACE`, `LCD` is
+//! `LIQUID_CRYSTAL_DISPLAY`, `HS` is `HIGH_SPEED`, `MCLK` is `MASTER_CLOCK`, `BCLK` is
+//! `BIT_CLOCK`, and `DPHY` is `D_PHYSICAL_LAYER_DEVICE`, for the physical (PHY) layer device the
+//! camera and display standards call the D-PHY.
 //!
 //! `GPU`, `JPEG`, `MIPI`, `JTAG` and `UTMI` stay whole: each is said as written, and the
 //! expansions of `JPEG`, `MIPI` and `JTAG` name the group that wrote the standard, not the format,
 //! interface or port the name means. A component no cited source expands stays as written: `TL`,
 //! `RTX`, `E2`, `E24`, `GCLK`, `HIFI4`, `WAVE511`, `WAVE420L`, `CODAJ12`, `BPU`, `VCE`, `ST`,
-//! `DOMA`, `COM`, `1P` and `2X`. The product names are the block's own; `TL` is the manual's
+//! `DOMA`, `COM`, `1P`, `2X`, `M31`, `B09`, `DC8200` and `DVP`, and the `P` and `C` of the
+//! video input's and the ISP wrapper's ports. The product names are the block's own; `TL` is the manual's
 //! transaction-layer clock, which the manual does not expand.
 //!
 //! Clock 11 of the system domain, `JH7110_SYSCLK_APB_BUS`, keeps the name 0.1.0 published,
@@ -49,9 +62,11 @@
 //! # The two device trees
 //!
 //! The crate reads no device tree. The caller finds a node and hands this crate its property
-//! values. The upstream tree names one controller node per domain (`starfive,jh7110-stgcrg`, `-aoncrg`,
-//! `-syscrg`); the vendor U-Boot names one clock node (`starfive,jh7110-clkgen`) and one reset node
-//! (`starfive,jh7110-reset`), each carrying several windows told apart by `reg-names`. Each
+//! values. The upstream tree names one controller node per domain (`starfive,jh7110-stgcrg`,
+//! `-aoncrg`, `-syscrg`, `-ispcrg`, `-voutcrg`); the vendor U-Boot names one clock node
+//! (`starfive,jh7110-clkgen`), one vendor clock node per imaging or display domain (`-clk-isp`,
+//! `-clk-vout`) and one reset node (`starfive,jh7110-reset`), each carrying the windows its
+//! `reg-names` tells apart. Each
 //! [`RegisterWindow`] lists its spellings in the order to try them, and
 //! [`RegisterWindow::locate`] picks the window out of a matched node's `reg`.
 //! [`DeviceSpecifiers`] turns a node's `clocks` and `resets` into typed steps, one at a time,
@@ -60,16 +75,20 @@
 //! The manual is the `StarFive` JH7110 Technical Reference Manual, Preliminary V2, 2023/4/24,
 //! `JH7110-TRMEN-001`. FreeBSD links are pinned to `freebsd/freebsd-src` commit `f5f924ebd309`,
 //! OpenBSD links to `openbsd/src` commit `67bfa48e18f3` and NetBSD links to `NetBSD/src` commit
-//! `9a62250b4c30`; vendor links to `starfive-tech/u-boot` tag `VF2_v2.10.4`, commit `1ae835c25e3d`, the release a VisionFive 2
-//! ships with. Every claim that names a revision was checked against these commits. The vendor branch `JH7110_VisionFive2_devel` was also read
-//! at commit `c4c67bb66ae6`, and where the tag and the branch differ the item says which holds it.
+//! `9a62250b4c30`; vendor links to `starfive-tech/u-boot` tag `VF2_v2.10.4`, commit `1ae835c25e3d`,
+//! the release a VisionFive 2 ships with; Linux links to `torvalds/linux` commit `03b7d7c0643b`.
+//! Every claim that names a revision was checked against these commits. The vendor branch
+//! `JH7110_VisionFive2_devel` was also read at commit `c4c67bb66ae6`, and where the tag and the
+//! branch differ the item says which holds it.
 //!
+
 //! [trm-sys-crg]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/sys_crg.html
 //! [trm-stg-crg]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/stg_crg.html
 //! [trm-aon-crg]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/aon_crg.html
 //! [trm-pll]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/system_pll.html
 //! [trm-sys-syscon]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/sys_syscon.html
 //! [dts]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/contrib/device-tree/src/riscv/starfive/jh7110.dtsi
+//! [pmu-ids]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/contrib/device-tree/include/dt-bindings/power/starfive,jh7110-pmu.h
 //! [reset-ids]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/contrib/device-tree/include/dt-bindings/reset/starfive,jh7110-crg.h
 //! [clock-ids]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/contrib/device-tree/include/dt-bindings/clock/starfive,jh7110-crg.h
 //! [openbsd-stfclock]: https://github.com/openbsd/src/blob/67bfa48e18f3f4f81c6fac4fde6b56b5a5ffc2c1/sys/arch/riscv64/dev/stfclock.c
@@ -85,6 +104,10 @@
 //! [common-dts]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/contrib/device-tree/src/riscv/starfive/jh7110-common.dtsi
 //! [vendor-dts]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/arch/riscv/dts/jh7110.dtsi
 //! [vendor-ids]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/include/dt-bindings/clock/starfive-jh7110-clkgen.h
+//! [linux-jh7110-isp]: https://github.com/torvalds/linux/blob/03b7d7c0643bfc79f56f3b94ba170b808d483b79/drivers/clk/starfive/clk-starfive-jh7110-isp.c
+//! [linux-jh7110-vout]: https://github.com/torvalds/linux/blob/03b7d7c0643bfc79f56f3b94ba170b808d483b79/drivers/clk/starfive/clk-starfive-jh7110-vout.c
+//! [linux-jh7110-reset]: https://github.com/torvalds/linux/blob/03b7d7c0643bfc79f56f3b94ba170b808d483b79/drivers/reset/starfive/reset-starfive-jh7110.c
+//! [linux-jh7110-pmu]: https://github.com/torvalds/linux/blob/03b7d7c0643bfc79f56f3b94ba170b808d483b79/drivers/pmdomain/starfive/jh71xx-pmu.c
 
 // Runs the README's usage example as a doctest, so a stranger's first copy of it compiles.
 #[cfg(doctest)]
@@ -1133,9 +1156,9 @@ const WORD_BYTES: u32 = 4;
 /// One clock-and-reset domain of the JH7110: a register window, and where the resets sit in it.
 ///
 /// The JH7110 has five ([vendor-dts]'s `reg-names = "syscrg", "stgcrg", "aoncrg", "ispcrg",
-/// "voutcrg"`); [`SYSTEM_TOP_GROUP`], [`ALWAYS_ON`] and [`SYSTEM`] are described here, each only
-/// as far as the devices this crate plans for need it. The arithmetic is general, so another domain is a
-/// table entry rather than a rewrite: [`Domain::new`] describes it.
+/// "voutcrg"`), and this crate describes all five: [`SYSTEM_TOP_GROUP`], [`ALWAYS_ON`],
+/// [`SYSTEM`], [`IMAGE_SIGNAL_PROCESSOR`] and [`VIDEO_OUTPUT`]. The arithmetic is general, so
+/// another domain is a table entry rather than a rewrite: [`Domain::new`] describes it.
 ///
 /// [vendor-dts]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/arch/riscv/dts/jh7110.dtsi
 pub struct Domain<D> {
@@ -1899,6 +1922,8 @@ fn name_index(list: &[u8], want: &[u8]) -> Option<usize> {
     list.split(|&b| b == 0).position(|s| s == want)
 }
 
+mod display_and_camera;
+pub use display_and_camera::*;
 mod rate;
 pub use rate::*;
 
@@ -1923,6 +1948,9 @@ mod verification;
 
 mod names;
 pub use names::*;
+
+#[cfg(test)]
+mod display_and_camera_tests;
 
 #[cfg(test)]
 mod tests;

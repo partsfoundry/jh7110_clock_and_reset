@@ -5,6 +5,32 @@ sentence beside it.
 
 ## Unreleased
 
+- Added: the image signal processor (ISP) and video output (VOUT) domains, each with a marker
+  type (`ImageSignalProcessor`, `VideoOutput`) and a `Domain` constant with its reset offsets,
+  counts and window (`IMAGE_SIGNAL_PROCESSOR`, `VIDEO_OUTPUT`). Each domain's documentation names
+  the power domain a caller must turn on first, and the power management unit (PMU) writes and
+  status read that do it. `DeviceSpecifiers` still reads the three domains it did, so an ISP or
+  VOUT specifier is `Other`.
+- Added: every clock and reset the upstream bindings give the ISP and VOUT domains is a public
+  constant, under `IMAGE_SIGNAL_PROCESSOR_CLOCK_`, `IMAGE_SIGNAL_PROCESSOR_RESET_`,
+  `VIDEO_OUTPUT_CLOCK_` and `VIDEO_OUTPUT_RESET_`. Each spells the binding's identifier out as the
+  names round in issue #45 did for the other three domains, carries that identifier in
+  `#[doc(alias)]`, and says when its word has no gate. The header test checks them as it checks
+  the others.
+- Added: `IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP` and `VIDEO_OUTPUT_SYSTEM_BRING_UP`, the system
+  (SYS) parent clocks and resets each controller needs, and
+  `MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP` and `DISPLAY_CONTROLLER_BRING_UP`, one block in
+  each domain. No plan enables a clock whose word has no gate, since such a word reads back with
+  bit 31 clear and would stop the walk; a host test walks every fixed plan over windows that drop
+  those writes.
+- The offsets, counts and window of each new domain cite Linux's clock and reset drivers at
+  `torvalds/linux` commit `03b7d7c0643b`, the identifiers cite the upstream bindings, and the
+  power domain numbers cite the PMU binding header.
+- The Kani harnesses for a clock offset, a reset line and both physical-address pairs now range
+  over all five domains, and every-fixed-plan covers the four new plans. Each harness keeps its
+  falsification patch.
+- The ISP and VOUT names, the marker types, the domain constants and the four plans are
+  provisional until a names round settles them. The board run for the new plans is outstanding.
 - Docs: the README says the crate implements no clock or reset trait, because demand for the
   `rdif` traits stays in one framework family and they carry dependency weight.
 - Added: `clock_hertz` computes any clock's rate from the words a caller reads, back to the

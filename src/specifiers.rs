@@ -72,8 +72,9 @@ impl<'a> DeviceProperties<'a> {
 }
 
 /// **What one specifier of a node's `clocks` or `resets` names**, as [`DeviceSpecifiers`] yields
-/// it: a step of one of the three domains this crate describes, typed by its domain, or a
-/// specifier this crate makes no step of.
+/// it: a step of one of the three domains that walk reads, typed by its domain, or a specifier
+/// this crate makes no step of. The ISP and VOUT domains have their own constants, windows and
+/// plans, but this walk does not read their providers.
 ///
 /// It is `#[non_exhaustive]`: a later release can add a domain. A `match`'s catch-all arm must
 /// refuse, as it does for an [`Other`](DeviceSpecifier::Other) the caller does not know: the node
@@ -88,10 +89,9 @@ pub enum DeviceSpecifier<'a> {
     /// A clock to enable or a reset to release in the always-on domain.
     AlwaysOn(Step<AlwaysOn>),
     /// **A specifier this crate makes no step of**: another provider's, or a JH7110 provider's
-    /// number that has no register word in the three domains (the vendor tree's virtual clock 298,
-    /// or a reset of the image signal processor or video output domains, which the vendor tree
-    /// numbers in the same list). The caller sees it and
-    /// decides what it costs.
+    /// number that has no register word in the three domains this walk reads. The vendor tree's
+    /// virtual clock 298 is one; any specifier of an ISP or VOUT provider is another, since this
+    /// walk does not read those two domains. The caller sees it and decides what it costs.
     Other {
         /// The provider's pointer handle, the device tree `phandle`.
         #[doc(alias = "phandle")]
@@ -102,7 +102,7 @@ pub enum DeviceSpecifier<'a> {
     },
 }
 
-/// Which of the three described domains a provider's number falls in.
+/// Which of the three domains this walk reads a provider's number falls in.
 #[derive(Clone, Copy)]
 enum DescribedDomain {
     System,
@@ -217,10 +217,11 @@ fn numbering(compatible: &[u8], is_clock: bool) -> Option<Option<DescribedDomain
 /// parent of `gtxc` (108); OpenBSD's `stfclock` turns 6 into 5 and passes over every number that
 /// is not a gate it knows (\[openbsd-stfclock\]). For `gmac0`, walk [`Gmac0BringUp`] instead.
 ///
-/// The known providers are the upstream tree's three controllers (`syscrg`, `stgcrg`, `aoncrg`)
-/// and the vendor U-Boot's `clkgen` and `rstgen` nodes, whose one numbering is split by domain
-/// here. `provider(phandle, name)` returns the property `name` of the node carrying `phandle`, as
-/// the caller's device-tree reader finds it. An answer is not evidence of a JH7110.
+/// The known providers are the upstream tree's three controllers this walk reads (`syscrg`,
+/// `stgcrg`, `aoncrg`) and the vendor U-Boot's `clkgen` and `rstgen` nodes, whose one numbering is
+/// split by domain here. The ISP and VOUT controllers are not among them.
+/// `provider(phandle, name)` returns the property `name` of the node carrying `phandle`, as the
+/// caller's device-tree reader finds it. An answer is not evidence of a JH7110.
 ///
 /// **Validate first, then walk and act.** [`DeviceSpecifiers::validate`] walks a clone to the end,
 /// so a caller learns of a malformed fifth specifier before it has enabled the first four clocks.
