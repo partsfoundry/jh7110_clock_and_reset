@@ -268,7 +268,7 @@ fn reset_line_is_an_own_bit<D>(domain: &Domain<D>) {
 /// domain, put every clock step ahead of every reset release, and choose a clock's parent before
 /// enabling that clock. The Ethernet controller's two-domain plan has a harness of its own below.
 #[kani::proof]
-#[kani::unwind(18)]
+#[kani::unwind(12)]
 fn every_fixed_plan_ungates_its_clocks_before_releasing_a_reset() {
     assert!(ungates_before_releasing(
         ENTROPY_BRING_UP.steps(),

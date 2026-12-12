@@ -1201,3 +1201,182 @@ fn each_walk_cause_says_what_held_and_a_walk_error_names_its_step_and_source() {
         Error::ResetNotAsserted { status_word: 0x08 }
     );
 }
+
+/// **Every clock the bindings name that has no gate**, by its binding name: Linux builds each with
+/// `JH71X0__DIV`, `__MUX`, `__INV`, `MDIV` or `FDIV` (\[linux-jh7110-isp\], \[linux-jh7110-vout\],
+/// and the same macros in its SYS, STG and always-on drivers at that commit). A write to bit 31 of
+/// such a word is dropped, so it reads back clear.
+const NO_GATE_CLOCKS: &[(&str, &[&str])] = &[
+    (
+        "JH7110_SYSCLK_",
+        &[
+            "CPU_ROOT",
+            "CPU_CORE",
+            "CPU_BUS",
+            "GPU_ROOT",
+            "PERH_ROOT",
+            "BUS_ROOT",
+            "NOCSTG_BUS",
+            "AXI_CFG0",
+            "STG_AXIAHB",
+            "APB_BUS",
+            "PLL0_DIV2",
+            "PLL1_DIV2",
+            "PLL2_DIV2",
+            "AUDIO_ROOT",
+            "MCLK_INNER",
+            "MCLK",
+            "ISP_2X",
+            "ISP_AXI",
+            "RTC_TOGGLE",
+            "OSC_DIV2",
+            "PLL1_DIV4",
+            "PLL1_DIV8",
+            "DDR_BUS",
+            "GPU_CORE",
+            "HIFI4_CORE",
+            "HIFI4_AXI",
+            "VOUT_AXI",
+            "VOUT_TOP_MIPIPHY_REF",
+            "JPEGC_AXI",
+            "VDEC_AXI",
+            "VENC_AXI",
+            "QSPI_REF_SRC",
+            "USB_125M",
+            "GMAC_SRC",
+            "GMAC1_GTXCLK",
+            "GMAC1_RMII_RTX",
+            "GMAC1_RX",
+            "GMAC1_RX_INV",
+            "GMAC1_TX_INV",
+            "I2STX0_BCLK_MST_INV",
+            "I2STX0_LRCK_MST",
+            "I2STX0_BCLK",
+            "I2STX0_BCLK_INV",
+            "I2STX0_LRCK",
+            "I2STX1_BCLK_MST_INV",
+            "I2STX1_LRCK_MST",
+            "I2STX1_BCLK",
+            "I2STX1_BCLK_INV",
+            "I2STX1_LRCK",
+            "I2SRX_BCLK_MST_INV",
+            "I2SRX_LRCK_MST",
+            "I2SRX_BCLK",
+            "I2SRX_BCLK_INV",
+            "I2SRX_LRCK",
+            "TDM_TDM",
+            "TDM_TDM_INV",
+            "JTAG_CERTIFICATION_TRNG",
+        ],
+    ),
+    ("JH7110_STGCLK_", &["USB0_REFCLK"]),
+    (
+        "JH7110_AONCLK_",
+        &[
+            "OSC_DIV4",
+            "APB_FUNC",
+            "GMAC0_RMII_RTX",
+            "GMAC0_TX_INV",
+            "GMAC0_RX",
+            "GMAC0_RX_INV",
+            "RTC_INTERNAL",
+            "RTC_32K",
+        ],
+    ),
+    (
+        "JH7110_ISPCLK_",
+        &[
+            "DOM4_APB_FUNC",
+            "MIPI_RX0_PXL",
+            "DVP_INV",
+            "M31DPHY_CFG_IN",
+            "M31DPHY_REF_IN",
+            "M31DPHY_TX_ESC_LAN0",
+            "VIN_SYS",
+            "VIN_P_AXI_WR",
+        ],
+    ),
+    (
+        "JH7110_VOUTCLK_",
+        &["APB", "DC8200_PIX", "DSI_SYS", "TX_ESC"],
+    ),
+];
+
+/// The word offsets of the clocks with no gate under `prefix`, each number read from the vendored
+/// binding header so a misspelled name fails rather than drops nothing.
+fn no_gate_offsets(prefix: &str) -> Vec<u32> {
+    let header = include_str!("../bindings/clock/starfive,jh7110-crg.h");
+    let (_, names) = NO_GATE_CLOCKS
+        .iter()
+        .find(|(domain, _)| *domain == prefix)
+        .expect("a domain the table lists");
+    names
+        .iter()
+        .map(|name| {
+            let wanted = std::format!("{prefix}{name}");
+            let number: u32 = header
+                .lines()
+                .filter_map(|line| line.trim().strip_prefix("#define "))
+                .find_map(|rest| {
+                    let mut fields = rest.split_whitespace();
+                    (fields.next() == Some(wanted.as_str())).then(|| fields.next())?
+                })
+                .and_then(|value| value.parse().ok())
+                .unwrap_or_else(|| panic!("`{wanted}` is not in the clock header"));
+            number * 4
+        })
+        .collect()
+}
+
+/// A held window of `domain` that drops every write to a clock word with no gate.
+fn held_without_gates<D>(domain: &Domain<D>, prefix: &str) -> Window {
+    let mut window = Window::held(domain);
+    window.dropped_offsets = no_gate_offsets(prefix);
+    window
+}
+
+/// Walks `plan` over a window where every clock with no gate reads back clear, and expects it to
+/// finish.
+fn walks_without_gates<D>(domain: &Domain<D>, prefix: &str, plan: Plan<'_, D>) {
+    let mut window = held_without_gates(domain, prefix);
+    if let Err(error) = bring_up(domain, plan, &mut window, 1000) {
+        panic!("a {prefix} plan enables a clock with no gate: {error:?}");
+    }
+}
+
+#[test]
+fn no_fixed_plan_enables_a_clock_that_has_no_gate() {
+    walks_without_gates(&SYSTEM_TOP_GROUP, "JH7110_STGCLK_", ENTROPY_BRING_UP);
+    for plan in PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP {
+        walks_without_gates(&SYSTEM_TOP_GROUP, "JH7110_STGCLK_", plan);
+    }
+    let system = [
+        POWER_MANAGEMENT_CHIP_BUS_BRING_UP,
+        SD_IO_BRING_UP[0],
+        SD_IO_BRING_UP[1],
+        PCI_EXPRESS_SYSTEM_BRING_UP,
+        IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP,
+        VIDEO_OUTPUT_SYSTEM_BRING_UP,
+    ];
+    for plan in system {
+        walks_without_gates(&SYSTEM, "JH7110_SYSCLK_", plan);
+    }
+    walks_without_gates(
+        &IMAGE_SIGNAL_PROCESSOR,
+        "JH7110_ISPCLK_",
+        MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP,
+    );
+    walks_without_gates(
+        &VIDEO_OUTPUT,
+        "JH7110_VOUTCLK_",
+        DISPLAY_CONTROLLER_BRING_UP,
+    );
+    let mut windows = Windows {
+        system: held_without_gates(&SYSTEM, "JH7110_SYSCLK_"),
+        system_top_group: held_without_gates(&SYSTEM_TOP_GROUP, "JH7110_STGCLK_"),
+        always_on: held_without_gates(&ALWAYS_ON, "JH7110_AONCLK_"),
+    };
+    if let Err(error) = bring_up_gmac0(&GMAC0_BRING_UP, &mut windows, 1000) {
+        panic!("GMAC0's plan enables a clock with no gate: {error:?}");
+    }
+}
