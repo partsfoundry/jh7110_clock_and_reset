@@ -13,7 +13,9 @@
 //! [clock-ids]), and from the vendor U-Boot ([vendor-dts], [vendor-ids]), which agree. The BSD
 //! drivers ([openbsd-stfclock], [freebsd-jh7110-clk], [netbsd-jh7110-clkc]) are the cross-checks.
 //! One word per clock at `base + 4 * idx` with enable bit 31; a set reset-status bit means out of
-//! reset ([`is_deasserted`]).
+//! reset ([`is_deasserted`]). [`clock_hertz`] follows a clock's parent and divider fields from the
+//! words a caller reads to the oscillator, a phase-locked loop or a board clock, whose rates the
+//! caller supplies.
 
 //! # The clock and reset names
 //!
@@ -588,9 +590,9 @@ pub const SYSTEM_TOP_GROUP_CLOCK_SECURITY_MISCELLANEOUS_ADVANCED_HIGH_PERFORMANC
 ///
 /// **It is a *shared* reset.** The manual names it `rstn_u0_sec_top_hresetn`, bit 3 of the STG
 /// reset word (\[trm-stg-crg\]). By its name, it resets the whole security top block. The upstream tree
-/// (\[dts\]) lists it in three nodes, the crypto engine at `0x1600_0000`, the `PL080` DMA at
-/// `0x1600_8000` and the TRNG at `0x1600_c000`. Deasserting it is safe; asserting
-/// it would reset a neighbor, which is why nothing in this crate offers an assert.
+/// (\[dts\]) lists it in three nodes, the crypto engine at `0x1600_0000`, the `PL080` direct memory
+/// access (DMA) engine at `0x1600_8000` and the TRNG at `0x1600_c000`. Deasserting it is safe; asserting it resets all
+/// three, which is why [`ENTROPY_TEAR_DOWN`] says a caller must own every device on the line.
 #[doc(alias = "JH7110_STGRST_SEC_AHB")]
 pub const SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS: ResetId<SystemTopGroup> =
     ResetId::new(3);
@@ -1897,15 +1899,22 @@ fn name_index(list: &[u8], want: &[u8]) -> Option<usize> {
     list.split(|&b| b == 0).position(|s| s == want)
 }
 
+mod rate;
+pub use rate::*;
+
 mod specifiers;
 pub use specifiers::{DeviceProperties, DeviceSpecifier, DeviceSpecifiers};
+
+mod teardown;
+pub use teardown::*;
 
 mod window;
 pub use window::*;
 
 mod walk;
 pub use walk::{
-    BringUp, BringUpError, RegisterAccess, bring_up, bring_up_gmac0, bring_up_specifiers,
+    BringUp, BringUpError, RegisterAccess, TearDown, TearDownError, bring_up, bring_up_gmac0,
+    bring_up_specifiers, tear_down, tear_down_gmac0,
 };
 
 // The Kani proofs, compiled only by `cargo kani`.
@@ -1917,6 +1926,9 @@ pub use names::*;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod rate_tests;
 
 #[cfg(test)]
 mod walk_tests;
