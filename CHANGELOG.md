@@ -31,6 +31,7 @@ sentence beside it.
 - Added: `TearDownError`, what a teardown that stops answers. It has `BringUpError`'s step index
   and error, and is a type of its own, so an error of one direction does not pass for the other.
 - The names round in issue #45 settled every name above.
+- Fixed: the package carries `examples/`, which the README points at (issue 31).
 
 ## 0.1.0 (2026-12-10)
 
