@@ -3,6 +3,10 @@
 Dates are UTC. One line per release, what changed and why, so a reader of the diff has the
 sentence beside it.
 
+## Unreleased
+
+- Fixed: the package carries `examples/`, which the README points at (issue 31).
+
 ## 0.1.0 (2026-12-10)
 
 - First version. The register offsets, bit fields and bring-up plans of the JH7110's clock and
