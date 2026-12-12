@@ -316,9 +316,10 @@ The reasons are demand and weight, and they hold whatever else the crate gains:
   macro), `paste`, `as-any`, `thiserror` and `rdif-def`. That cost does not belong in the default
   graph of a `no_std` register crate, and it would not belong behind a feature either, because the
   feature still puts the dependencies in the lockfile of every user.
-- The traits would not stop an adapter today: `rdif-clk` and `rdif-reset` let a provider refuse an
-  id (`KError::InvalidArg`, `ResetError::Unsupported`). Such an adapter could answer a rate only
-  for the clocks this crate computes and an assert for none, which is of little use to a driver.
+- The traits would not stop an adapter: `rdif-clk` and `rdif-reset` let a provider refuse an id
+  (`KError::InvalidArg`, `ResetError::Unsupported`), so an adapter answers what this crate
+  computes and refuses the rest. Nothing in the crate is missing for one; what is missing is a
+  driver that wants it.
 - FreeBSD's `clknode` and `hwreset` and Linux's common clock and reset frameworks are C interfaces
   to a kernel's own provider registry, not Rust traits.
 
