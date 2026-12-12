@@ -8,7 +8,7 @@ Expected to fail: the harness's check of `ENTROPY_BRING_UP`, the first assertion
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -564,9 +564,9 @@ impl ClockWord {
+@@ -566,9 +566,9 @@ impl ClockWord {
  /// # Ok::<(), &str>(())
  /// ```
  pub const ENTROPY_BRING_UP: Plan<'static, SystemTopGroup> = Plan::new(&[
