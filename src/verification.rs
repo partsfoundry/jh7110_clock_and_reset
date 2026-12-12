@@ -204,7 +204,7 @@ fn a_clock_offset_is_one_of_the_domains_own_words() {
         0 => clock_offset_is_an_own_word(&SYSTEM_TOP_GROUP),
         1 => clock_offset_is_an_own_word(&ALWAYS_ON),
         2 => clock_offset_is_an_own_word(&SYSTEM),
-        3 => clock_offset_is_an_own_word(&IMAGE_SIGNAL_PROCESSING),
+        3 => clock_offset_is_an_own_word(&IMAGE_SIGNAL_PROCESSOR),
         _ => clock_offset_is_an_own_word(&VIDEO_OUTPUT),
     }
 }
@@ -236,7 +236,7 @@ fn a_reset_line_is_one_bit_of_one_of_the_domains_own_words() {
         0 => reset_line_is_an_own_bit(&SYSTEM_TOP_GROUP),
         1 => reset_line_is_an_own_bit(&ALWAYS_ON),
         2 => reset_line_is_an_own_bit(&SYSTEM),
-        3 => reset_line_is_an_own_bit(&IMAGE_SIGNAL_PROCESSING),
+        3 => reset_line_is_an_own_bit(&IMAGE_SIGNAL_PROCESSOR),
         _ => reset_line_is_an_own_bit(&VIDEO_OUTPUT),
     }
 }
@@ -293,12 +293,12 @@ fn every_fixed_plan_ungates_its_clocks_before_releasing_a_reset() {
         &SYSTEM_TOP_GROUP
     ));
     assert!(ungates_before_releasing(
-        IMAGE_SIGNAL_PROCESSING_SYSTEM_BRING_UP.steps(),
+        IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP.steps(),
         &SYSTEM
     ));
     assert!(ungates_before_releasing(
-        MIPI_CSI_RECEIVER_BRING_UP.steps(),
-        &IMAGE_SIGNAL_PROCESSING
+        MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP.steps(),
+        &IMAGE_SIGNAL_PROCESSOR
     ));
     assert!(ungates_before_releasing(
         VIDEO_OUTPUT_SYSTEM_BRING_UP.steps(),
@@ -664,7 +664,7 @@ fn a_clock_physical_address_is_one_whole_word_of_the_window() {
     check_clock_physical_address(&SYSTEM_TOP_GROUP);
     check_clock_physical_address(&ALWAYS_ON);
     check_clock_physical_address(&SYSTEM);
-    check_clock_physical_address(&IMAGE_SIGNAL_PROCESSING);
+    check_clock_physical_address(&IMAGE_SIGNAL_PROCESSOR);
     check_clock_physical_address(&VIDEO_OUTPUT);
 }
 
@@ -703,7 +703,7 @@ fn a_reset_bit_physical_addresses_is_two_whole_words_of_the_window() {
     check_reset_bit_physical_addresses(&SYSTEM_TOP_GROUP);
     check_reset_bit_physical_addresses(&ALWAYS_ON);
     check_reset_bit_physical_addresses(&SYSTEM);
-    check_reset_bit_physical_addresses(&IMAGE_SIGNAL_PROCESSING);
+    check_reset_bit_physical_addresses(&IMAGE_SIGNAL_PROCESSOR);
     check_reset_bit_physical_addresses(&VIDEO_OUTPUT);
 }
 

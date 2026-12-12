@@ -126,27 +126,27 @@ pub const COMPATIBLE_VENDOR_CLOCK_GENERATOR: &[u8] = b"starfive,jh7110-clkgen";
 #[doc(alias = "reset generator")]
 pub const COMPATIBLE_VENDOR_RESET_GENERATOR: &[u8] = b"starfive,jh7110-reset";
 
-/// **ISP clock and reset generator (CRG)**, the device tree's `ispcrg` node (\[linux-jh7110-dtsi\]):
-/// the upstream tree's dedicated image signal processing clock-and-reset controller node,
+/// **ISP clock and reset generator (CRG)**, the device tree's `ispcrg` node (\[dts\]):
+/// the upstream tree's dedicated image signal processor clock-and-reset controller node,
 /// `ispcrg: clock-controller@19810000`.
 #[doc(alias = "clock and reset generator")]
-#[doc(alias = "image signal processing")]
-pub const COMPATIBLE_IMAGE_SIGNAL_PROCESSING_CLOCK_AND_RESET_GENERATOR: &[u8] =
+#[doc(alias = "image signal processor")]
+pub const COMPATIBLE_IMAGE_SIGNAL_PROCESSOR_CLOCK_AND_RESET_GENERATOR: &[u8] =
     b"starfive,jh7110-ispcrg";
 
 /// **Vendor ISP clock generator** (the `clkisp` node, \[vendor-dts\]): the vendor U-Boot's clock
-/// controller for the image signal processing domain, whose single window `reg-names` calls `isp`.
+/// controller for the image signal processor domain, whose single window `reg-names` calls `isp`.
 #[doc(alias = "clock generator")]
-#[doc(alias = "image signal processing")]
-pub const COMPATIBLE_VENDOR_IMAGE_SIGNAL_PROCESSING_CLOCK_GENERATOR: &[u8] =
+#[doc(alias = "image signal processor")]
+pub const COMPATIBLE_VENDOR_IMAGE_SIGNAL_PROCESSOR_CLOCK_GENERATOR: &[u8] =
     b"starfive,jh7110-clk-isp";
 
 /// The `reg-names` entries naming the ISP window, in each vendor node's own spelling (`"isp"` in
 /// `clkisp`, `"ispcrg"` in `rstgen`; \[vendor-dts\]).
-const VENDOR_CLOCK_GENERATOR_IMAGE_SIGNAL_PROCESSING_NAME: &[u8] = b"isp";
-const VENDOR_RESET_GENERATOR_IMAGE_SIGNAL_PROCESSING_NAME: &[u8] = b"ispcrg";
+const VENDOR_CLOCK_GENERATOR_IMAGE_SIGNAL_PROCESSOR_NAME: &[u8] = b"isp";
+const VENDOR_RESET_GENERATOR_IMAGE_SIGNAL_PROCESSOR_NAME: &[u8] = b"ispcrg";
 
-/// **VOUT clock and reset generator (CRG)**, the device tree's `voutcrg` node (\[linux-jh7110-dtsi\]):
+/// **VOUT clock and reset generator (CRG)**, the device tree's `voutcrg` node (\[dts\]):
 /// the upstream tree's dedicated video output clock-and-reset controller node,
 /// `voutcrg: clock-controller@295c0000`.
 #[doc(alias = "clock and reset generator")]
@@ -416,25 +416,25 @@ pub const SYSTEM_WINDOW: RegisterWindow<System> = RegisterWindow {
 
 /// **The ISP window**, where the camera pipeline's own clocks and resets live. It answers only
 /// after the PMU's `JH7110_PD_ISP` domain and [`SYSTEM`]'s parent clocks are on; see
-/// [`IMAGE_SIGNAL_PROCESSING`].
+/// [`IMAGE_SIGNAL_PROCESSOR`].
 #[doc(alias = "isp", alias = "ISP_WINDOW")]
-pub const IMAGE_SIGNAL_PROCESSING_WINDOW: RegisterWindow<ImageSignalProcessing> = RegisterWindow {
+pub const IMAGE_SIGNAL_PROCESSOR_WINDOW: RegisterWindow<ImageSignalProcessor> = RegisterWindow {
     spellings: &[
         WindowSpelling {
-            compatible: COMPATIBLE_IMAGE_SIGNAL_PROCESSING_CLOCK_AND_RESET_GENERATOR,
+            compatible: COMPATIBLE_IMAGE_SIGNAL_PROCESSOR_CLOCK_AND_RESET_GENERATOR,
             window: None,
         },
         WindowSpelling {
-            compatible: COMPATIBLE_VENDOR_IMAGE_SIGNAL_PROCESSING_CLOCK_GENERATOR,
-            window: Some(VENDOR_CLOCK_GENERATOR_IMAGE_SIGNAL_PROCESSING_NAME),
+            compatible: COMPATIBLE_VENDOR_IMAGE_SIGNAL_PROCESSOR_CLOCK_GENERATOR,
+            window: Some(VENDOR_CLOCK_GENERATOR_IMAGE_SIGNAL_PROCESSOR_NAME),
         },
         WindowSpelling {
             compatible: COMPATIBLE_VENDOR_RESET_GENERATOR,
-            window: Some(VENDOR_RESET_GENERATOR_IMAGE_SIGNAL_PROCESSING_NAME),
+            window: Some(VENDOR_RESET_GENERATOR_IMAGE_SIGNAL_PROCESSOR_NAME),
         },
     ],
-    base_physical_address: IMAGE_SIGNAL_PROCESSING_BASE_PHYSICAL_ADDRESS,
-    size_bytes: IMAGE_SIGNAL_PROCESSING_SIZE_BYTES,
+    base_physical_address: IMAGE_SIGNAL_PROCESSOR_BASE_PHYSICAL_ADDRESS,
+    size_bytes: IMAGE_SIGNAL_PROCESSOR_SIZE_BYTES,
     domain: PhantomData,
 };
 

@@ -5,13 +5,13 @@ sentence beside it.
 
 ## Unreleased
 
-- Added: the image signal processing (ISP) and video output (VOUT) domains, each with a marker
-  type (`ImageSignalProcessing`, `VideoOutput`) and a `Domain` constant with its reset offsets,
-  counts and window (`IMAGE_SIGNAL_PROCESSING`, `VIDEO_OUTPUT`). Each domain carries every clock
+- Added: the image signal processor (ISP) and video output (VOUT) domains, each with a marker
+  type (`ImageSignalProcessor`, `VideoOutput`) and a `Domain` constant with its reset offsets,
+  counts and window (`IMAGE_SIGNAL_PROCESSOR`, `VIDEO_OUTPUT`). Each domain carries every clock
   and reset the upstream bindings name, and the window's spellings in both device trees.
   `DeviceSpecifiers` still reads the three domains it did, so an ISP or VOUT specifier is `Other`.
-- Added: `IMAGE_SIGNAL_PROCESSING_SYSTEM_BRING_UP` and `VIDEO_OUTPUT_SYSTEM_BRING_UP`, the system
-  (SYS) parent clocks and resets each controller needs, and `MIPI_CSI_RECEIVER_BRING_UP` and
+- Added: `IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP` and `VIDEO_OUTPUT_SYSTEM_BRING_UP`, the system
+  (SYS) parent clocks and resets each controller needs, and `MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP` and
   `DISPLAY_CONTROLLER_BRING_UP`, one block in each domain. Each domain's constant names the power
   domain a caller must turn on first, and the power management unit (PMU) register and bit that
   does it.
@@ -20,7 +20,7 @@ sentence beside it.
 - The Kani harnesses for a clock offset, a reset line and both physical-address pairs now range
   over all five domains, and every-fixed-plan covers the four new plans. Each harness keeps its
   falsification patch.
-- The names `ImageSignalProcessing`, `VideoOutput`, the domain constants and the four plans are
+- The names `ImageSignalProcessor`, `VideoOutput`, the domain constants and the four plans are
   provisional, as the names round leaves them. The board run for the two new plans is outstanding.
 - Docs: the README says the crate implements no clock or reset trait, because demand for the
   `rdif` traits stays in one framework family and they carry dependency weight.

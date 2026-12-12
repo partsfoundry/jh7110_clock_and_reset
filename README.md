@@ -136,7 +136,7 @@ that waits for a reset, by a count of status reads, and `maximum_status_reads` i
 [`stfclock.c`][openbsd-stfclock] sets the bits and returns, and leaves the order to each driver.
 Here the order is the plan's, and the walk reads each clock word back, which neither does.
 
-Each domain is a type: `System`, `SystemTopGroup`, `AlwaysOn`, `ImageSignalProcessing` and
+Each domain is a type: `System`, `SystemTopGroup`, `AlwaysOn`, `ImageSignalProcessor` and
 `VideoOutput`. A clock is a `ClockId<D>`, a reset a `ResetId<D>`, a step a `Step<D>`, a plan a
 `Plan<D>`, a window a `RegisterWindow<D>` and where it is a `WindowLocation<D>`. The compiler
 refuses an STG clock handed to the SYS domain's `clock_offset`, and the SYS window's location
@@ -186,7 +186,7 @@ The upstream device tree names one controller node per domain (`starfive,jh7110-
 node (`starfive,jh7110-clkgen`), one clock node for each of ISP and VOUT (`starfive,jh7110-clk-isp`,
 `-clk-vout`) and one reset node (`starfive,jh7110-reset`), each carrying the windows its `reg-names`
 tells apart. `SYSTEM_TOP_GROUP_WINDOW`, `ALWAYS_ON_WINDOW`, `SYSTEM_WINDOW`,
-`IMAGE_SIGNAL_PROCESSING_WINDOW` and `VIDEO_OUTPUT_WINDOW` list those spellings in the order to try
+`IMAGE_SIGNAL_PROCESSOR_WINDOW` and `VIDEO_OUTPUT_WINDOW` list those spellings in the order to try
 them. Find the first node carrying one, and hand its `reg`
 entries (as `PhysicalRegion`s) and `reg-names` to `RegisterWindow::locate`, which picks the window
 by name, never by position, and refuses a node it cannot pick from. It takes only the window's own
@@ -370,7 +370,7 @@ gave 32 bytes.
 
 - One plan has run with the walk on a board: the TRNG's, at the commit above. No other plan, and
   no other commit, has. The walk's order is the plan's, and only a board shows that the silicon
-  needs it. Neither imaging plan (`MIPI_CSI_RECEIVER_BRING_UP` or `DISPLAY_CONTROLLER_BRING_UP`)
+  needs it. Neither imaging plan (`MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP` or `DISPLAY_CONTROLLER_BRING_UP`)
   has run on a board.
 - One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
   `inter_integrated_circuit_5_clock_hertz` gives there. The crate makes no claim about any
