@@ -22,7 +22,8 @@ pub enum TearDownStep<D> {
     /// **Clear [`CLOCK_ENABLE`] in the domain's word for this clock**, every other bit as found,
     /// then read the word back. A word that still reads enabled stops the walk, as a clock whose
     /// gate did not take its write.
-    GateClock(ClockId<D>),
+    #[doc(alias = "gate")]
+    DisableClock(ClockId<D>),
     /// **Set this reset's bit in the domain's assert word**, then wait for its status bit to read
     /// as asserted (not [`is_deasserted`]): the step that holds a device in reset. A line that never
     /// reads asserted within the walk's bound stops the walk.
@@ -101,7 +102,7 @@ impl<D> Copy for TearDownStep<D> {}
 impl<D> PartialEq for TearDownStep<D> {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
-            (TearDownStep::GateClock(a), TearDownStep::GateClock(b)) => a == b,
+            (TearDownStep::DisableClock(a), TearDownStep::DisableClock(b)) => a == b,
             (TearDownStep::AssertReset(a), TearDownStep::AssertReset(b)) => a == b,
             _ => false,
         }
@@ -114,7 +115,7 @@ impl<D> core::hash::Hash for TearDownStep<D> {
     fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
         core::mem::discriminant(self).hash(state);
         match self {
-            TearDownStep::GateClock(clock) => clock.hash(state),
+            TearDownStep::DisableClock(clock) => clock.hash(state),
             TearDownStep::AssertReset(reset) => reset.hash(state),
         }
     }
@@ -123,7 +124,9 @@ impl<D> core::hash::Hash for TearDownStep<D> {
 impl<D> core::fmt::Debug for TearDownStep<D> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            TearDownStep::GateClock(clock) => f.debug_tuple("GateClock").field(clock).finish(),
+            TearDownStep::DisableClock(clock) => {
+                f.debug_tuple("DisableClock").field(clock).finish()
+            }
             TearDownStep::AssertReset(reset) => f.debug_tuple("AssertReset").field(reset).finish(),
         }
     }
@@ -181,16 +184,16 @@ impl<D> core::fmt::Debug for TearDownPlan<'_, D> {
 ///     ENTROPY_TEAR_DOWN.steps(),
 ///     [
 ///         TearDownStep::AssertReset(ResetId::new(3)),
-///         TearDownStep::GateClock(ClockId::new(16)),
-///         TearDownStep::GateClock(ClockId::new(15)),
+///         TearDownStep::DisableClock(ClockId::new(16)),
+///         TearDownStep::DisableClock(ClockId::new(15)),
 ///     ]
 /// );
 /// ```
 #[doc(alias = "tear down")]
 pub const ENTROPY_TEAR_DOWN: TearDownPlan<'static, SystemTopGroup> = TearDownPlan::new(&[
     TearDownStep::AssertReset(SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
-    TearDownStep::GateClock(STGCLK_SECURITY_MISC_AHB),
-    TearDownStep::GateClock(STGCLK_SECURITY_AHB),
+    TearDownStep::DisableClock(STGCLK_SECURITY_MISC_AHB),
+    TearDownStep::DisableClock(STGCLK_SECURITY_AHB),
 ]);
 
 /// **What takes the PMIC bus down again**: [`POWER_MANAGEMENT_CHIP_BUS_BRING_UP`]'s steps in
@@ -199,7 +202,7 @@ pub const ENTROPY_TEAR_DOWN: TearDownPlan<'static, SystemTopGroup> = TearDownPla
 pub const POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN: TearDownPlan<'static, System> =
     TearDownPlan::new(&[
         TearDownStep::AssertReset(SYSRST_I2C5_APB),
-        TearDownStep::GateClock(SYSCLK_I2C5_APB),
+        TearDownStep::DisableClock(SYSCLK_I2C5_APB),
     ]);
 
 /// **What takes each SD/MMC controller down again**, slot 0 (the eMMC socket) then slot 1 (the
@@ -211,13 +214,13 @@ pub const POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN: TearDownPlan<'static, System> =
 pub const SD_IO_TEAR_DOWN: [TearDownPlan<'static, System>; 2] = [
     TearDownPlan::new(&[
         TearDownStep::AssertReset(SYSTEM_RESET_SD_IO_0_ADVANCED_HIGH_PERFORMANCE_BUS),
-        TearDownStep::GateClock(SYSTEM_CLOCK_SD_IO_0_SD_CARD),
-        TearDownStep::GateClock(SYSTEM_CLOCK_SD_IO_0_ADVANCED_HIGH_PERFORMANCE_BUS),
+        TearDownStep::DisableClock(SYSTEM_CLOCK_SD_IO_0_SD_CARD),
+        TearDownStep::DisableClock(SYSTEM_CLOCK_SD_IO_0_ADVANCED_HIGH_PERFORMANCE_BUS),
     ]),
     TearDownPlan::new(&[
         TearDownStep::AssertReset(SYSTEM_RESET_SD_IO_1_ADVANCED_HIGH_PERFORMANCE_BUS),
-        TearDownStep::GateClock(SYSTEM_CLOCK_SD_IO_1_SD_CARD),
-        TearDownStep::GateClock(SYSTEM_CLOCK_SD_IO_1_ADVANCED_HIGH_PERFORMANCE_BUS),
+        TearDownStep::DisableClock(SYSTEM_CLOCK_SD_IO_1_SD_CARD),
+        TearDownStep::DisableClock(SYSTEM_CLOCK_SD_IO_1_ADVANCED_HIGH_PERFORMANCE_BUS),
     ]),
 ];
 
@@ -257,9 +260,9 @@ pub(crate) const fn port_tear_down_steps(port: usize) -> [TearDownStep<SystemTop
         TearDownStep::AssertReset(resets[2]),
         TearDownStep::AssertReset(resets[1]),
         TearDownStep::AssertReset(resets[0]),
-        TearDownStep::GateClock(clocks[2]),
-        TearDownStep::GateClock(clocks[1]),
-        TearDownStep::GateClock(clocks[0]),
+        TearDownStep::DisableClock(clocks[2]),
+        TearDownStep::DisableClock(clocks[1]),
+        TearDownStep::DisableClock(clocks[0]),
     ]
 }
 
@@ -294,7 +297,7 @@ pub(crate) const fn port_tear_down_steps(port: usize) -> [TearDownStep<SystemTop
 ///         .system()
 ///         .steps()
 ///         .iter()
-///         .all(|step| matches!(step, TearDownStep::GateClock(_)))
+///         .all(|step| matches!(step, TearDownStep::DisableClock(_)))
 /// );
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -324,21 +327,21 @@ const GMAC0_ALWAYS_ON_TEAR_DOWN_STEPS: [TearDownStep<AlwaysOn>; 5] = [
     // `JH7110_AONRST_GMAC0_AXI` (0), the node's `stmmaceth` reset.
     TearDownStep::AssertReset(ALWAYS_ON_RESET_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE),
     // `JH7110_AONCLK_GMAC0_TX` (5), the node's `tx`.
-    TearDownStep::GateClock(ALWAYS_ON_CLOCK_GMAC0_TRANSMIT),
+    TearDownStep::DisableClock(ALWAYS_ON_CLOCK_GMAC0_TRANSMIT),
     // `JH7110_AONCLK_GMAC0_AHB` (2), the node's `pclk`.
-    TearDownStep::GateClock(ALWAYS_ON_CLOCK_GMAC0_ADVANCED_HIGH_PERFORMANCE_BUS),
+    TearDownStep::DisableClock(ALWAYS_ON_CLOCK_GMAC0_ADVANCED_HIGH_PERFORMANCE_BUS),
     // `JH7110_AONCLK_GMAC0_AXI` (3), the node's `stmmaceth`.
-    TearDownStep::GateClock(ALWAYS_ON_CLOCK_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE),
+    TearDownStep::DisableClock(ALWAYS_ON_CLOCK_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE),
 ];
 
 /// `gmac0`'s SYS teardown steps.
 const GMAC0_SYSTEM_TEAR_DOWN_STEPS: [TearDownStep<System>; 3] = [
     // `JH7110_SYSCLK_GMAC0_PTP` (109), the node's `ptp_ref`.
-    TearDownStep::GateClock(SYSCLK_GMAC0_PTP),
+    TearDownStep::DisableClock(SYSCLK_GMAC0_PTP),
     // `JH7110_SYSCLK_GMAC0_GTXC` (111), the node's `gtx`.
-    TearDownStep::GateClock(SYSCLK_GMAC0_GTXC),
+    TearDownStep::DisableClock(SYSCLK_GMAC0_GTXC),
     // `JH7110_SYSCLK_GMAC0_GTXCLK` (108), the parent of `gtxc`.
-    TearDownStep::GateClock(SYSCLK_GMAC0_GTXCLK),
+    TearDownStep::DisableClock(SYSCLK_GMAC0_GTXCLK),
 ];
 
 /// **`gmac0`'s teardown as the chip gives it**; see [`Gmac0TearDown`].

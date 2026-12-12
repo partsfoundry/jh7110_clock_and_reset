@@ -7,10 +7,10 @@ Expected to fail: the check in `parent_write_then_enable_write` that the parent'
 enable bit as read.
 
 diff --git a/src/walk.rs b/src/walk.rs
-index 37f4e0d..f1ca74e 100644
+index dc6d5aa..6b7079c 100644
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -278,7 +278,7 @@ where
+@@ -348,7 +348,7 @@ where
              let Ok(word) = found.with_parent(parent) else {
                  return Err(Error::ParentTooWide { parent });
              };

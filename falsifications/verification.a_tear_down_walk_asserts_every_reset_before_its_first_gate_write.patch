@@ -6,15 +6,15 @@ are gated before its resets are asserted.
 Expected to fail: the check that no assert write follows a gate write, `assert!(!gate_written)`.
 
 diff --git a/src/walk.rs b/src/walk.rs
-index e20cbfb..6c29757 100644
+index dc6d5aa..8d064fd 100644
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -539,7 +539,7 @@ fn walk_tear_down<D, R>(
+@@ -605,7 +605,7 @@ fn walk_tear_down<D, R>(
  where
      R: RegisterAccess<D> + ?Sized,
  {
 -    for &step in plan.steps() {
 +    for &step in plan.steps().iter().rev() {
-         progress.record(take_tear_down_step(
-             domain,
-             step,
+         progress
+             .record(take_tear_down_step(
+                 domain,

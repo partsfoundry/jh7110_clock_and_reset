@@ -6,10 +6,10 @@ every other line of the word, the TRNG's neighbors among them.
 Expected to fail: the reset arm's `assert_eq!(value, found | bit.mask)`.
 
 diff --git a/src/walk.rs b/src/walk.rs
-index 37f4e0d..0b7621c 100644
+index dc6d5aa..53302a4 100644
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -323,7 +323,7 @@ where
+@@ -393,7 +393,7 @@ where
              let mut status_word = registers.read(bit.status_offset);
              let found = !is_deasserted(status_word, bit.mask);
              let assert_word = registers.read(bit.assert_offset);

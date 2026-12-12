@@ -52,7 +52,7 @@ fn asserts_before_gating<D>(plan: &[TearDownStep<D>], domain: &Domain<D>) -> boo
                     return false;
                 }
             }
-            TearDownStep::GateClock(clock) => {
+            TearDownStep::DisableClock(clock) => {
                 if domain.clock_offset(clock).is_none() {
                     return false;
                 }
@@ -77,7 +77,7 @@ fn is_gmac0_tear_down_in_order(plan: &Gmac0TearDown) -> bool {
         && system.len() == 3
         && system
             .iter()
-            .all(|step| matches!(step, TearDownStep::GateClock(_)))
+            .all(|step| matches!(step, TearDownStep::DisableClock(_)))
         && asserts_before_gating(system, &SYSTEM)
 }
 
@@ -799,7 +799,7 @@ fn any_step() -> Step<SystemTopGroup> {
 /// Any teardown step of the STG domain, its identifier any number at all.
 fn any_tear_down_step() -> TearDownStep<SystemTopGroup> {
     match kani::any::<u8>() % 2 {
-        0 => TearDownStep::GateClock(ClockId::new(kani::any())),
+        0 => TearDownStep::DisableClock(ClockId::new(kani::any())),
         _ => TearDownStep::AssertReset(ResetId::new(kani::any())),
     }
 }
@@ -1169,7 +1169,7 @@ fn after_a_refusal_the_teardown_makes_no_further_write() {
         Err(refused) => {
             assert!(refused.step_index() < 3);
             let wrote = match refused.error() {
-                Error::ClockNotGated { .. } | Error::ResetNotAsserted { .. } => 1,
+                Error::ClockNotDisabled { .. } | Error::ResetNotAsserted { .. } => 1,
                 _ => 0,
             };
             assert_eq!(window.writes(), refused.step_index() + wrote);
@@ -1205,7 +1205,7 @@ fn each_teardown_write_changes_only_the_bits_its_step_names() {
         {
             assert_eq!(read_at, offset);
             match step {
-                TearDownStep::GateClock(_) => assert_eq!(value, found & !CLOCK_ENABLE),
+                TearDownStep::DisableClock(_) => assert_eq!(value, found & !CLOCK_ENABLE),
                 TearDownStep::AssertReset(reset) => {
                     let bit = SYSTEM_TOP_GROUP.reset_bit(reset).unwrap();
                     assert_eq!(value, found | bit.mask);

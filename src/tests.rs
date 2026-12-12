@@ -1784,14 +1784,14 @@ fn each_pci_express_tear_down_is_its_ports_resets_then_its_clocks() {
         assert!(
             steps[6..]
                 .iter()
-                .all(|step| matches!(step, TearDownStep::GateClock(_)))
+                .all(|step| matches!(step, TearDownStep::DisableClock(_)))
         );
         let first_reset = 11 + 6 * port as u32;
         let resets: Vec<u32> = steps[..6]
             .iter()
             .map(|step| match *step {
                 TearDownStep::AssertReset(reset) => reset.index(),
-                TearDownStep::GateClock(_) => unreachable!(),
+                TearDownStep::DisableClock(_) => unreachable!(),
             })
             .collect();
         assert_eq!(
@@ -1807,7 +1807,7 @@ fn each_pci_express_tear_down_is_its_ports_resets_then_its_clocks() {
         let clocks: Vec<u32> = steps[6..]
             .iter()
             .map(|step| match *step {
-                TearDownStep::GateClock(clock) => clock.index(),
+                TearDownStep::DisableClock(clock) => clock.index(),
                 TearDownStep::AssertReset(_) => unreachable!(),
             })
             .collect();

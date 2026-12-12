@@ -29,7 +29,7 @@ impl RegisterAccess<SystemTopGroup> for Memory {
     }
 }
 
-fn main() -> Result<(), jh7110_clock_and_reset::BringUpError> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut window = Memory { words: [0; 64] };
     // Every line held in reset, as the chip leaves them.
     window.words[SYSTEM_TOP_GROUP.reset_assert_offset() as usize / 4] = u32::MAX;

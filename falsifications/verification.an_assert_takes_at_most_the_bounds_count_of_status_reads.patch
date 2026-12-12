@@ -6,10 +6,10 @@ after its write.
 Expected to fail: `assert!(status_reads <= maximum_status_reads)`.
 
 diff --git a/src/walk.rs b/src/walk.rs
-index 339fec4..f57604f 100644
+index dc6d5aa..4be8524 100644
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -324,7 +324,7 @@ where
+@@ -394,7 +394,7 @@ where
              let found = !is_deasserted(status_word, bit.mask);
              let assert_word = registers.read(bit.assert_offset);
              registers.write(bit.assert_offset, assert_word | bit.mask);

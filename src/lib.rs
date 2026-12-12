@@ -1847,8 +1847,8 @@ pub use window::*;
 
 mod walk;
 pub use walk::{
-    BringUp, BringUpError, RegisterAccess, TearDown, bring_up, bring_up_gmac0, bring_up_specifiers,
-    tear_down, tear_down_gmac0,
+    BringUp, BringUpError, RegisterAccess, TearDown, TearDownError, bring_up, bring_up_gmac0,
+    bring_up_specifiers, tear_down, tear_down_gmac0,
 };
 
 // The Kani proofs, compiled only by `cargo kani`.

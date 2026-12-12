@@ -281,7 +281,7 @@ fn reverse_of<D>(plan: Plan<'_, D>) -> Vec<TearDownStep<D>> {
         .iter()
         .rev()
         .filter_map(|step| match *step {
-            Step::EnableClock(clock) => Some(TearDownStep::GateClock(clock)),
+            Step::EnableClock(clock) => Some(TearDownStep::DisableClock(clock)),
             Step::DeassertReset(reset) => Some(TearDownStep::AssertReset(reset)),
             _ => None,
         })
@@ -290,7 +290,7 @@ fn reverse_of<D>(plan: Plan<'_, D>) -> Vec<TearDownStep<D>> {
 
 /// One teardown step of each kind, the clock and the reset with the same number.
 const EVERY_TEAR_DOWN_KIND: [TearDownStep<System>; 3] = [
-    TearDownStep::GateClock(ClockId::new(3)),
+    TearDownStep::DisableClock(ClockId::new(3)),
     TearDownStep::AssertReset(ResetId::new(3)),
     TearDownStep::AssertReset(ResetId::new(4)),
 ];
@@ -318,7 +318,7 @@ fn tear_down_steps_and_plans_are_equal_and_hash_alike_only_when_they_agree() {
     }
     assert_eq!(
         std::format!("{:?}", EVERY_TEAR_DOWN_KIND[0]),
-        "GateClock(ClockId(3))"
+        "DisableClock(ClockId(3))"
     );
     assert_eq!(
         std::format!("{:?}", EVERY_TEAR_DOWN_KIND[1]),
@@ -333,7 +333,7 @@ fn tear_down_steps_and_plans_are_equal_and_hash_alike_only_when_they_agree() {
     assert_ne!(hashed(&short), hashed(&long));
     assert_eq!(
         std::format!("{short:?}"),
-        "TearDownPlan([GateClock(ClockId(3))])"
+        "TearDownPlan([DisableClock(ClockId(3))])"
     );
     assert_eq!(GMAC0_TEAR_DOWN, cloned(&GMAC0_TEAR_DOWN));
 }
@@ -369,10 +369,10 @@ fn gmac0s_tear_down_is_the_reverse_of_its_bring_up() {
     for step in GMAC0_BRING_UP.steps().collect::<Vec<_>>().into_iter().rev() {
         match step {
             Gmac0Step::System(Step::EnableClock(clock)) => {
-                system.push(TearDownStep::GateClock(clock));
+                system.push(TearDownStep::DisableClock(clock));
             }
             Gmac0Step::AlwaysOn(Step::EnableClock(clock)) => {
-                always_on.push(TearDownStep::GateClock(clock));
+                always_on.push(TearDownStep::DisableClock(clock));
             }
             Gmac0Step::AlwaysOn(Step::DeassertReset(reset)) => {
                 always_on.push(TearDownStep::AssertReset(reset));
@@ -419,7 +419,7 @@ fn every_fixed_single_domain_tear_down_walks_to_its_end_and_leaves_every_step_do
         assert_eq!(down.steps_taken(), tear_down_plan.steps().len());
         for step in tear_down_plan.steps() {
             match *step {
-                TearDownStep::GateClock(clock) => {
+                TearDownStep::DisableClock(clock) => {
                     let word = window.word(domain.clock_offset(clock).unwrap());
                     assert!(!ClockWord::from_bits(word).is_enabled());
                 }
@@ -521,7 +521,7 @@ fn a_gate_that_drops_its_write_stops_the_tear_down_at_its_step() {
     assert_eq!(refused.step_index(), 1);
     assert_eq!(
         refused.error(),
-        &Error::ClockNotGated {
+        &Error::ClockNotDisabled {
             clock_word: CLOCK_ENABLE
         }
     );
@@ -563,7 +563,7 @@ fn an_identifier_outside_its_domain_stops_the_tear_down_before_any_access_for_it
     assert_eq!(refused.error(), &Error::ResetOutsideDomain { reset: 23 });
     assert!(window.log.is_empty());
 
-    let past_clock = [TearDownStep::GateClock(ClockId::new(
+    let past_clock = [TearDownStep::DisableClock(ClockId::new(
         SYSTEM_TOP_GROUP.clock_count(),
     ))];
     let refused = tear_down(
@@ -1133,7 +1133,7 @@ fn each_walk_cause_says_what_held_and_a_walk_error_names_its_step_and_source() {
             "the clock word reads 0x00000002 after its enable, with bit 31 clear",
         ),
         (
-            Error::ClockNotGated {
+            Error::ClockNotDisabled {
                 clock_word: CLOCK_ENABLE,
             },
             "the clock word reads 0x80000000 after its gate, with bit 31 set",
@@ -1184,5 +1184,13 @@ fn each_walk_cause_says_what_held_and_a_walk_error_names_its_step_and_source() {
         refused.to_string(),
         "the teardown stopped at step 0: the reset did not read asserted; its status word last \
          read 0x00000008"
+    );
+    assert_eq!(
+        refused.source().map(ToString::to_string),
+        Some(refused.error().to_string())
+    );
+    assert_eq!(
+        refused.into_error(),
+        Error::ResetNotAsserted { status_word: 0x08 }
     );
 }

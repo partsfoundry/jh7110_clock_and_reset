@@ -6,7 +6,7 @@ sentence beside it.
 ## Unreleased
 
 - Added: a caller can turn a device back off. A `TearDownPlan` holds `TearDownStep`s of two kinds.
-  `GateClock` clears bit 31 and reads the word back. `AssertReset` sets the reset bit and waits for
+  `DisableClock` clears bit 31 and reads the word back. `AssertReset` sets the reset bit and waits for
   the status word to read asserted, within the same bound as a release. `tear_down` walks a
   teardown plan in one domain. `tear_down_gmac0` walks the Ethernet controller's across both. Each
   answers `TearDown`: the steps taken, and whether the device was already down.
@@ -20,7 +20,7 @@ sentence beside it.
   System-Top-Group domain. Every device there shares it, and so do this crate's own words there.
 - `ENTROPY_TEAR_DOWN` asserts a reset and gates two clocks that the crypto engine and its direct
   memory access (DMA) engine share, and says so.
-- Added: `Error::ClockNotGated` and `Error::ResetNotAsserted`, the two refusals a teardown names. They
+- Added: `Error::ClockNotDisabled` and `Error::ResetNotAsserted`, the two refusals a teardown names. They
   are new variants of a `#[non_exhaustive]` enum, so a match with a wildcard arm needs no change.
 - Added: six Kani harnesses with falsification patches. They cover every fixed teardown's order and
   the Ethernet controller's. They cover the walk's asserts before its first gate, and an assert's
@@ -28,12 +28,9 @@ sentence beside it.
 - Host tests walk each bring-up plan and then its teardown. They cover a reset that never asserts,
   a gate that drops its write, and an identifier outside its domain. Two doctests check that a plan
   of the wrong direction does not compile.
-- Provisional, as the names round leaves them: `TearDownStep` with `GateClock` and `AssertReset`,
-  and `TearDownPlan`. Also `tear_down`, `tear_down_gmac0`, and `TearDown` with `steps_taken` and
-  `was_already_down`. Also `Gmac0TearDown` with `always_on` and `system`, and every `*_TEAR_DOWN`
-  constant. Also `Error::ClockNotGated` and `Error::ResetNotAsserted`.
-- The teardown walks answer `BringUpError`. Its name goes to the names round as a question of its
-  own.
+- Added: `TearDownError`, what a teardown that stops answers. It has `BringUpError`'s step index
+  and error, and is a type of its own, so an error of one direction does not pass for the other.
+- The names round in issue #45 settled every name above.
 
 ## 0.1.0 (2026-12-10)
 

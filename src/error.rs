@@ -124,8 +124,9 @@ pub enum Error<E = Infallible> {
     },
     /// A walk cleared a clock's enable bit, and the word read back still has bit 31 set: the write
     /// did not land.
+    #[doc(alias = "gate")]
     #[non_exhaustive]
-    ClockNotGated {
+    ClockNotDisabled {
         /// The clock's word as the walk read it back.
         clock_word: u32,
     },
@@ -235,7 +236,7 @@ impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
                 f,
                 "the clock word reads {clock_word:#010x} after its enable, with bit 31 clear"
             ),
-            Error::ClockNotGated { clock_word } => write!(
+            Error::ClockNotDisabled { clock_word } => write!(
                 f,
                 "the clock word reads {clock_word:#010x} after its gate, with bit 31 set"
             ),

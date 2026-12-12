@@ -140,31 +140,13 @@ impl TearDown {
     }
 }
 
-/// Which walk stopped: a bring-up or a teardown. It only chooses the sentence a [`BringUpError`]
-/// prints, and is private so that a later release can add a walk without a breaking change.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum Walk {
-    BringUp,
-    TearDown,
-}
-
-impl Walk {
-    const fn label(self) -> &'static str {
-        match self {
-            Walk::BringUp => "the bring-up",
-            Walk::TearDown => "the teardown",
-        }
-    }
-}
-
-/// **Why a walk stopped, and at which step.** The steps before [`step_index`](Self::step_index) were taken and
+/// **Why a bring-up stopped, and at which step.** The steps before [`step_index`](Self::step_index) were taken and
 /// left as they are; the walk undoes nothing. The step it names may have written its word: a
-/// clock that did not read enabled or gated, or a reset that did not read released or asserted.
+/// clock that did not read enabled, or a reset that did not read released.
 ///
 /// `E` is the error of the caller's phandle lookup, for the walk of a node's specifiers; the
-/// other walks answer `BringUpError<Infallible>`, the default, written `BringUpError`. Its name
-/// predates the teardown walk; the type is the error of either, and [`Display`](core::fmt::Display)
-/// says which one stopped.
+/// other walks answer `BringUpError<Infallible>`, the default, written `BringUpError`. A teardown
+/// answers a [`TearDownError`] instead, so an error of one direction does not pass for the other.
 ///
 /// Every refusal of a walk has a step, so the step sits beside the error and not inside each
 /// variant of [`Error`].
@@ -198,10 +180,14 @@ impl Walk {
 pub struct BringUpError<E = Infallible> {
     step_index: usize,
     error: Error<E>,
-    walk: Walk,
 }
 
 impl<E> BringUpError<E> {
+    /// The error of a bring-up that `stopped` at a step.
+    fn stopped((step_index, error): (usize, Error<E>)) -> Self {
+        BringUpError { step_index, error }
+    }
+
     /// The index of the step that stopped the walk, counted from zero in the order the plan
     /// gives its steps. Every step before it was taken.
     #[must_use]
@@ -226,15 +212,99 @@ impl<E: core::fmt::Display> core::fmt::Display for BringUpError<E> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "{} stopped at step {}: {}",
-            self.walk.label(),
-            self.step_index,
-            self.error
+            "the bring-up stopped at step {}: {}",
+            self.step_index, self.error
         )
     }
 }
 
 impl<E: core::error::Error + 'static> core::error::Error for BringUpError<E> {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        Some(&self.error)
+    }
+}
+
+/// **Why a teardown stopped, and at which step.** The steps before
+/// [`step_index`](Self::step_index) were taken and left as they are; the walk undoes nothing. The
+/// step it names may have written its word: a clock that did not read disabled, or a reset that
+/// did not read asserted.
+///
+/// It has the shape of [`BringUpError`] and is a type of its own, as a [`TearDownPlan`] is beside
+/// a [`Plan`], so an error of one direction does not pass for the other. `E` is the error of a
+/// lookup, as in [`BringUpError`]; the teardown walks answer `TearDownError<Infallible>`, the
+/// default, written `TearDownError`.
+///
+/// # Examples
+///
+/// A reset that never reads asserted stops the TRNG's teardown at step 0, before its clocks:
+///
+/// ```
+/// use jh7110_clock_and_reset::{
+///     tear_down, Error, RegisterAccess, SystemTopGroup, ENTROPY_TEAR_DOWN, SYSTEM_TOP_GROUP,
+/// };
+///
+/// struct Stuck([u32; 64]);
+///
+/// impl RegisterAccess<SystemTopGroup> for Stuck {
+///     fn read(&mut self, offset: u32) -> u32 {
+///         self.0[offset as usize / 4]
+///     }
+///     fn write(&mut self, offset: u32, value: u32) {
+///         self.0[offset as usize / 4] = value;
+///     }
+/// }
+///
+/// // The status word reads every line released, and never changes.
+/// let mut window = Stuck([0; 64]);
+/// window.0[0x78 / 4] = u32::MAX;
+/// let refused = tear_down(&SYSTEM_TOP_GROUP, ENTROPY_TEAR_DOWN, &mut window, 1000)
+///     .expect_err("the status word never clears bit 3");
+/// assert_eq!(refused.step_index(), 0);
+/// assert!(matches!(refused.error(), Error::ResetNotAsserted { .. }));
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TearDownError<E = Infallible> {
+    step_index: usize,
+    error: Error<E>,
+}
+
+impl<E> TearDownError<E> {
+    /// The error of a teardown that `stopped` at a step.
+    fn stopped((step_index, error): (usize, Error<E>)) -> Self {
+        TearDownError { step_index, error }
+    }
+
+    /// The index of the step that stopped the walk, counted from zero in the order the plan
+    /// gives its steps. Every step before it was taken.
+    #[must_use]
+    pub const fn step_index(&self) -> usize {
+        self.step_index
+    }
+
+    /// Why the step stopped the walk.
+    #[must_use]
+    pub const fn error(&self) -> &Error<E> {
+        &self.error
+    }
+
+    /// Why the step stopped the walk, by value.
+    #[must_use]
+    pub fn into_error(self) -> Error<E> {
+        self.error
+    }
+}
+
+impl<E: core::fmt::Display> core::fmt::Display for TearDownError<E> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "the teardown stopped at step {}: {}",
+            self.step_index, self.error
+        )
+    }
+}
+
+impl<E: core::error::Error + 'static> core::error::Error for TearDownError<E> {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         Some(&self.error)
     }
@@ -332,7 +402,7 @@ where
             }
             Err(Error::ResetNotAsserted { status_word })
         }
-        TearDownStep::GateClock(clock) => {
+        TearDownStep::DisableClock(clock) => {
             let Some(offset) = domain.clock_offset(clock) else {
                 return Err(Error::ClockOutsideDomain {
                     clock: clock.index(),
@@ -342,7 +412,7 @@ where
             registers.write(offset, found.with_enable(false).to_bits());
             let read_back = ClockWord::from_bits(registers.read(offset));
             if read_back.is_enabled() {
-                return Err(Error::ClockNotGated {
+                return Err(Error::ClockNotDisabled {
                     clock_word: read_back.to_bits(),
                 });
             }
@@ -351,36 +421,30 @@ where
     }
 }
 
-/// What a walk has done so far: the steps taken, whether each read up before it wrote, and which
-/// direction it walks.
+/// What a walk has done so far: the steps taken, and whether each read in its target state
+/// before the walk wrote it.
 struct Progress {
     steps_taken: usize,
     target_state_held: bool,
-    walk: Walk,
 }
 
 impl Progress {
-    const fn new(walk: Walk) -> Self {
+    const fn new() -> Self {
         Progress {
             steps_taken: 0,
             target_state_held: true,
-            walk,
         }
     }
 
-    /// Count a step the walk took, or name it as the one that stopped the walk.
-    fn record<E>(&mut self, taken: Result<bool, Error<E>>) -> Result<(), BringUpError<E>> {
+    /// Count a step the walk took, or answer its index with the error that stopped the walk.
+    fn record<E>(&mut self, taken: Result<bool, Error<E>>) -> Result<(), (usize, Error<E>)> {
         match taken {
             Ok(was_in_target_state) => {
                 self.target_state_held &= was_in_target_state;
                 self.steps_taken += 1;
                 Ok(())
             }
-            Err(error) => Err(BringUpError {
-                step_index: self.steps_taken,
-                error,
-                walk: self.walk,
-            }),
+            Err(error) => Err((self.steps_taken, error)),
         }
     }
 
@@ -443,9 +507,11 @@ pub fn bring_up<D, R>(
 where
     R: RegisterAccess<D> + ?Sized,
 {
-    let mut progress = Progress::new(Walk::BringUp);
+    let mut progress = Progress::new();
     for &step in plan.steps() {
-        progress.record(take_step(domain, step, registers, maximum_status_reads))?;
+        progress
+            .record(take_step(domain, step, registers, maximum_status_reads))
+            .map_err(BringUpError::stopped)?;
     }
     Ok(progress.finish_bring_up())
 }
@@ -468,7 +534,7 @@ pub fn bring_up_gmac0<R>(
 where
     R: RegisterAccess<System> + RegisterAccess<AlwaysOn> + ?Sized,
 {
-    let mut progress = Progress::new(Walk::BringUp);
+    let mut progress = Progress::new();
     for step in plan.steps() {
         let taken = match step {
             Gmac0Step::System(step) => take_step(&SYSTEM, step, registers, maximum_status_reads),
@@ -476,7 +542,7 @@ where
                 take_step(&ALWAYS_ON, step, registers, maximum_status_reads)
             }
         };
-        progress.record(taken)?;
+        progress.record(taken).map_err(BringUpError::stopped)?;
     }
     Ok(progress.finish_bring_up())
 }
@@ -490,7 +556,7 @@ where
 ///   a read and a write, then reads the status word at most `maximum_status_reads` times until the
 ///   line reads asserted (not [`is_deasserted`]). With a `maximum_status_reads` of zero it reads no
 ///   status after its write and reports the line not asserted.
-/// - [`TearDownStep::GateClock`] reads the clock's word, writes it with [`CLOCK_ENABLE`] clear and
+/// - [`TearDownStep::DisableClock`] reads the clock's word, writes it with [`CLOCK_ENABLE`] clear and
 ///   reads it back. A word that still reads back with bit 31 set stops the walk.
 ///
 /// It takes only a [`TearDownPlan`], so it never enables a clock or releases a reset, and its
@@ -499,11 +565,11 @@ where
 ///
 /// # Errors
 ///
-/// A [`BringUpError`] naming the step that stopped the walk, whose error is one of:
+/// A [`TearDownError`] naming the step that stopped the walk, whose error is one of:
 ///
 /// - [`Error::ClockOutsideDomain`] or [`Error::ResetOutsideDomain`] for an identifier past
 ///   `domain`'s counts, before any access for that step;
-/// - [`Error::ClockNotGated`] with the word read back, or [`Error::ResetNotAsserted`] with the last
+/// - [`Error::ClockNotDisabled`] with the word read back, or [`Error::ResetNotAsserted`] with the last
 ///   status word read (with a `maximum_status_reads` of zero, the one read before the write).
 ///
 /// # Examples
@@ -519,11 +585,11 @@ pub fn tear_down<D, R>(
     plan: TearDownPlan<'_, D>,
     registers: &mut R,
     maximum_status_reads: u32,
-) -> Result<TearDown, BringUpError>
+) -> Result<TearDown, TearDownError>
 where
     R: RegisterAccess<D> + ?Sized,
 {
-    let mut progress = Progress::new(Walk::TearDown);
+    let mut progress = Progress::new();
     walk_tear_down(&mut progress, domain, plan, registers, maximum_status_reads)?;
     Ok(progress.finish_tear_down())
 }
@@ -535,17 +601,19 @@ fn walk_tear_down<D, R>(
     plan: TearDownPlan<'_, D>,
     registers: &mut R,
     maximum_status_reads: u32,
-) -> Result<(), BringUpError>
+) -> Result<(), TearDownError>
 where
     R: RegisterAccess<D> + ?Sized,
 {
     for &step in plan.steps() {
-        progress.record(take_tear_down_step(
-            domain,
-            step,
-            registers,
-            maximum_status_reads,
-        ))?;
+        progress
+            .record(take_tear_down_step(
+                domain,
+                step,
+                registers,
+                maximum_status_reads,
+            ))
+            .map_err(TearDownError::stopped)?;
     }
     Ok(())
 }
@@ -567,11 +635,11 @@ pub fn tear_down_gmac0<R>(
     plan: &Gmac0TearDown,
     registers: &mut R,
     maximum_status_reads: u32,
-) -> Result<TearDown, BringUpError>
+) -> Result<TearDown, TearDownError>
 where
     R: RegisterAccess<System> + RegisterAccess<AlwaysOn> + ?Sized,
 {
-    let mut progress = Progress::new(Walk::TearDown);
+    let mut progress = Progress::new();
     walk_tear_down(
         &mut progress,
         &ALWAYS_ON,
@@ -636,7 +704,7 @@ where
     P: FnMut(u32, &[u8]) -> Result<Option<&'t [u8]>, E>,
     R: RegisterAccess<System> + RegisterAccess<SystemTopGroup> + RegisterAccess<AlwaysOn> + ?Sized,
 {
-    let mut progress = Progress::new(Walk::BringUp);
+    let mut progress = Progress::new();
     for specifier in specifiers {
         let taken = match specifier {
             Err(cause) => Err(cause),
@@ -653,7 +721,7 @@ where
                 Err(Error::SpecifierNotAStep { pointer_handle })
             }
         };
-        progress.record(taken)?;
+        progress.record(taken).map_err(BringUpError::stopped)?;
     }
     Ok(progress.finish_bring_up())
 }

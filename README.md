@@ -81,8 +81,9 @@ SYS and `AON` windows, and `bring_up_specifiers` walks what a node's `clocks` an
 `examples/entropy_bring_up.rs` prints each access of the TRNG's walk.
 
 `tear_down` is the other direction. It takes a `TearDownPlan`, a type of its own, so a plan of the
-wrong direction does not compile. `GateClock` clears bit 31 and reads the word back. `AssertReset`
-sets the line's bit and waits for the status word to read asserted. Each device has a teardown plan
+wrong direction does not compile. `DisableClock` clears bit 31 and reads the word back. `AssertReset`
+sets the line's bit and waits for the status word to read asserted. A teardown that stops answers a
+`TearDownError`, which names the step as `BringUpError` does. Each device has a teardown plan
 that reverses its bring-up, asserting every reset before it gates a clock: `ENTROPY_TEAR_DOWN`,
 `POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN`, `SD_IO_TEAR_DOWN`, `PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN`
 and `GMAC0_TEAR_DOWN`. `tear_down_gmac0` walks the Ethernet controller's across both windows. No plan
@@ -335,9 +336,6 @@ gave 32 bytes.
 - One plan has run with the walk on a board: the TRNG's, at the commit above. No other plan, and
   no other commit, has. The walk's order is the plan's, and only a board shows that the silicon
   needs it.
-- The names `RegisterAccess`, `bring_up`, `bring_up_gmac0`, `bring_up_specifiers`, `BringUp`,
-  `BringUpError` and the walk's `Error` variants are provisional, and so is every name the teardown
-  adds. The CHANGELOG lists them.
 - One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
   `inter_integrated_circuit_5_clock_hertz` gives there. The crate makes no claim about any
   other board.
