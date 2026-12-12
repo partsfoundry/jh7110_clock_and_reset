@@ -28,6 +28,7 @@ sentence beside it.
   the alias `JH7110_SYSCLK_APB_BUS_FUNC`, which names nothing in the binding header. Its alias is
   now the header's `JH7110_SYSCLK_APB_BUS`. The constant keeps its 0.1.0 name and value, so the
   fix is additive.
+- Fixed: the package carries `examples/`, which the README points at (issue 31).
 
 ## 0.1.0 (2026-12-10)
 
