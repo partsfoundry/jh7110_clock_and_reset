@@ -5,6 +5,8 @@ sentence beside it.
 
 ## Unreleased
 
+- Docs: the README says the crate implements no clock or reset trait, because demand for the
+  `rdif` traits stays in one framework family and they carry dependency weight.
 - Added: every clock and reset the upstream bindings give the system (SYS), System-Top-Group (STG)
   and always-on (AON) domains is a public constant of that domain's `ClockId` or `ResetId`, 233 clocks and 157 resets. Each name spells the
   binding's identifier out, each constant carries that identifier in `#[doc(alias)]`, and the

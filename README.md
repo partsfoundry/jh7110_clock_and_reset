@@ -314,6 +314,31 @@ or name it in `Cargo.toml`:
 jh7110_clock_and_reset = "0.1"
 ```
 
+## Clock and reset traits
+
+The crate implements no clock or reset trait and has no feature for one. A caller that already
+speaks such a trait writes a small adapter over the public pieces: `clock_offset`, `reset_bit`, a
+`RegisterAccess` of its own, and `bring_up`.
+
+The reasons are demand and weight, and they hold whatever else the crate gains:
+
+- embedded-hal 1.0 defines no clock or reset trait, so there is nothing there to implement.
+- The Rust traits that exist belong to one framework family. `rdif-clk` 0.5 and `rdif-reset` 0.2
+  have five and two dependents on crates.io (2026-12-12), all in the rcore-os tgoskits family,
+  and no user of this crate has asked for either.
+- Every `rdif` crate brings `alloc` and `rdif-base`, which pulls in `async-trait` (a procedural
+  macro), `paste`, `as-any`, `thiserror` and `rdif-def`. That cost does not belong in the default
+  graph of a `no_std` register crate, and it would not belong behind a feature either, because the
+  feature still puts the dependencies in the lockfile of every user.
+- The traits would not stop an adapter: `rdif-clk` and `rdif-reset` let a provider refuse an id
+  (`KError::InvalidArg`, `ResetError::Unsupported`), so an adapter answers what this crate
+  computes and refuses the rest. Nothing in the crate is missing for one; what is missing is a
+  driver that wants it.
+- FreeBSD's `clknode` and `hwreset` and Linux's common clock and reset frameworks are C interfaces
+  to a kernel's own provider registry, not Rust traits.
+
+An adapter belongs in a separate crate, written when a driver outside this one wants it.
+
 ## Hardware evidence
 
 Version 0.1.0-pre.5 (tag `v0.1.0-pre.5`, commit `bef6a0c`) has run on a VisionFive 2 (JH7110). The
