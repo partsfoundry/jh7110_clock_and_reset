@@ -17,3 +17,6 @@ jobs:
   # whose models need a preemption bound passes `loom-max-preemptions: <n>` under `with:`.
   proofs:
     uses: partsfoundry/crate-workflows/.github/workflows/proofs.yml@7409e7a8078b61ba431ea9aa7e59d3df2bd272c3
+    with:
+      # One shard runs the 28 harnesses in about 22 minutes against the 20 minute budget; two halve it.
+      kani-shards: 2
