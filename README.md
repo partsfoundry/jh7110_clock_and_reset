@@ -12,12 +12,12 @@ VisionFive 2. It holds the register offsets and bit fields of the STG (System-To
 (always-on) and SYS (system) domains, and what each of the chip's two device trees calls the
 controllers. It holds the bring-up plans that the TRNG (true random number generator), the Ethernet
 controller, both Secure Digital (SD) and MultiMediaCard (MMC) controllers and the I2C bus of the
-PMIC (power management integrated circuit) need. It holds a teardown plan for each device. It also
-holds the Ethernet transmit clock's parent as a tree assigns it, and the I2C input-clock arithmetic.
-It carries a plan out in one call, in either direction, and waits for each reset within a bound you
-give. It never maps a register: you map
-the window and implement `RegisterAccess` with volatile accesses, and the walk says which word, which
-bit and in what order. It is `no_std`, depends on nothing, and its tests run on the host.
+PMIC (power management integrated circuit) need. Each device has a teardown plan too. The crate also holds
+the Ethernet transmit clock's parent as a tree assigns it, and the I2C input-clock arithmetic. It
+carries a plan out in one call, in either direction, and waits for each reset within a bound you
+give. It never maps a register: you map the window and implement `RegisterAccess` with volatile
+accesses, and the walk says which word, which bit and in what order. It is `no_std`, depends on
+nothing, and its tests run on the host.
 
 ## EXAMPLES
 
@@ -164,25 +164,18 @@ Twenty-four Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsifi
   - writes once for each step it takes, once more when the step that stopped it wrote, and never
     after;
   - writes only the bits its step names: bit 31, the parent field, or the one reset bit.
-- The teardown walk, over the same kind of window, for any plan of three STG teardown steps with any
-  identifiers and a bound up to two:
-  - asserts every reset before its first gate write, when the plan asserts before it gates;
-  - reads a reset's status word no more than the bound after its write, finishes only on a read
-    that shows the line asserted, and never finishes with a bound of zero (bounds up to four);
-  - writes once for each step it takes, once more when the step that stopped it wrote, and never
-    after;
-  - writes only the bits its step names: bit 31 or the one reset bit.
+- The teardown walk, over the same kind of window, asserts every reset before its first gate write
+  when the plan asserts before it gates. Its other properties are the walk's, with the line shown
+  asserted, and it writes only bit 31 or the one reset bit.
 
-Each harness has a falsification record at
-`falsifications/<module.path>.<harness>.patch`, and "Running one falsification patch" below shows
-how to apply one and watch its harness fail.
+Each harness has a falsification record at `falsifications/<module.path>.<harness>.patch`;
+"Running one falsification patch" below shows how to watch one fail.
 
 Not proved: that a plan's order is the one the silicon needs, which only a board shows. The proofs
-also leave out the walk when the lookup names another provider or fails, walks of more than
-three specifiers, the vendor tree's numbering, and the rate chain and the SD divider
-arithmetic. The host tests cover those cases by example. They also pin every offset against both
-the upstream device-tree bindings' and the vendor U-Boot's numbering, the order of each plan, the rate chain and each
-refusal.
+also leave out the walk when the lookup names another provider or fails, walks of more than three
+specifiers, the vendor tree's numbering, and the rate chain and the SD divider arithmetic. The host
+tests cover those cases by example. They also pin every offset against the numbering of both the
+upstream device-tree bindings and the vendor U-Boot, the order of each plan and each refusal.
 
 ## The two device trees
 
@@ -193,9 +186,8 @@ windows told apart by `reg-names`. `SYSTEM_TOP_GROUP_WINDOW`, `ALWAYS_ON_WINDOW`
 list those spellings in the order to try them. Find the first node carrying one, and hand its `reg`
 entries (as `PhysicalRegion`s) and `reg-names` to `RegisterWindow::locate`, which picks the window
 by name, never by position, and refuses a node it cannot pick from. It takes only the window's own
-spellings, so the location it answers is one of that window's domain. It cannot tell that the
-entries came from the node the spelling matched. A tree that names none,
-or a refused node, gets `RegisterWindow::fallback`, the address both trees agree on, with
+spellings, so the location it answers is one of that window's domain, but it cannot tell that the
+entries came from the node the spelling matched. A tree that names none, or a refused node, gets `RegisterWindow::fallback`, the address both trees agree on, with
 `is_from_tree()` false. Do not store through a fallback on a machine your tree does not name as a
 JH7110.
 
@@ -207,8 +199,8 @@ domain's bounds, such as the vendor tree's virtual clock 298.
 `DeviceSpecifier` is `#[non_exhaustive]`, and a catch-all arm must refuse, as for an `Other` the
 caller does not know. The vendor tree numbers its clocks and resets across the
 three domains in one list, and the walk splits them. It refuses a property that is not whole
-specifiers, and a JH7110 provider of other than one cell. Nobody could read the rest of that list,
-so after an error it yields nothing.
+specifiers, and a JH7110 provider of other than one cell, and then yields nothing, since the rest of
+that list is unreadable.
 
 A step read from a tree is what the node names, not a known gate. Every number inside a domain's
 counts becomes an enable or a release, whether or not its word has a gate. The upstream `gmac0`
@@ -235,8 +227,8 @@ The three domains' 233 clocks and 157 resets are public constants: `SYSTEM_CLOCK
 constant carries that identifier in `#[doc(alias)]`, so a reader with the header, a device tree or
 a BSD driver in hand can search for the spelling it uses. The `names` module lists the expansions
 and the components no cited source expands. Each constant is typed by its domain, so a clock of
-one domain does not compile where another domain's belongs. A plan can name the clock it means
-instead of spelling a number the type system cannot check.
+one domain does not compile where another domain's belongs. A plan names the clock it means
+and not a number the type system cannot check.
 
 `bindings/` holds the two upstream headers, and a test checks every constant's number against them.
 A number that drifts from the binding fails the build.
@@ -259,7 +251,7 @@ cargo build --lib --target x86_64-unknown-none
 ```
 
 The crate has no features and no dependencies, so a plain `cargo test` runs every unit test and
-doctest, this README's example among them. The three bare-metal builds are the ones CI runs.
+doctest. The three bare-metal builds are the ones CI runs.
 
 ### Running the proofs
 
@@ -275,7 +267,7 @@ cargo kani
 ```
 
 The twenty-four harnesses take about 25 minutes and peak near 14.5 gigabytes of memory, as
-`/usr/bin/time -v cargo kani` (Linux only; macOS has no `-v`) measured on an x86_64 host. The
+`/usr/bin/time -v cargo kani` (Linux only) measured on an x86_64 host. The
 transmit parent harness alone takes about 13 minutes and sets that peak, so run it on a machine
 with 16 gigabytes or more. The harness for the order of the GMAC0 (gigabit media access
 controller 0) bring-up takes about 4 minutes, and each walk harness from 8 seconds to 2.5
@@ -286,11 +278,11 @@ because `--exact` refuses a bare name:
 cargo kani --harness verification::a_clock_offset_is_one_of_the_domains_own_words --exact
 ```
 
-A passing run prints lines that look alarming and mean nothing. Two are warnings: `use of an
-unstable feature` for `register_tool`, and `Found the following unsupported constructs`. Some
-checks read `Status: UNREACHABLE`, and some read `internal error: entered unreachable code` with
-`Status: SUCCESS`. Many `aborting path on assume(false)` lines are paths Kani discards on
-purpose. The answer is the last line, `Complete - 24 successfully verified harnesses, 0
+A passing run prints alarming lines that mean nothing. Two are warnings: `use of an unstable
+feature` for `register_tool`, and `Found the following unsupported constructs`. Some checks read
+`Status: UNREACHABLE`, and some read `internal error: entered unreachable code` with
+`Status: SUCCESS`. Many `aborting path on assume(false)` lines are paths Kani discards on purpose.
+The answer is the last line, `Complete - 24 successfully verified harnesses, 0
 failures, 24 total.`, and `cargo kani` exits 0.
 
 ### Running one falsification patch
@@ -308,8 +300,7 @@ git checkout -- src
 The failing run prints `Failed Checks: assertion failed: index < domain.clock_count` and
 `VERIFICATION:- FAILED`. It ends with `Complete - 0 successfully verified harnesses, 1 failures, 1
 total.`, and `cargo kani` exits 1. Each patch's opening lines name the assertion it expects to
-fail; the transmit parent patch fails inside `transmit_parent_is_an_input`, the helper its harness
-calls.
+fail; the transmit parent patch fails inside `transmit_parent_is_an_input`, its harness's helper.
 
 ### Checking the minimum Rust version
 
