@@ -355,3 +355,8 @@ Rust 1.88.
 ## License
 
 MIT OR Apache-2.0, at your option: see `LICENSE-MIT` and `LICENSE-APACHE`.
+
+The two device-tree binding headers under `bindings/` are not this crate's work. They are the
+upstream Linux headers, licensed `GPL-2.0 OR MIT`, and this package ships them under their MIT
+option. Each keeps its own `SPDX-License-Identifier` and copyright lines; `bindings/README.md` names
+the commit they come from.
