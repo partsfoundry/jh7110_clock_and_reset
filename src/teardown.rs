@@ -268,6 +268,96 @@ pub(crate) const fn port_tear_down_steps(port: usize) -> [TearDownStep<SystemTop
     ]
 }
 
+/// **What takes the ISP controller's SYS parent half down again**:
+/// [`IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP`]'s steps in reverse, every reset asserted before any
+/// clock is gated. Walk [`MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN`] first, so the camera
+/// receiver is held in reset before its parent clocks stop.
+#[doc(alias = "ispcrg")]
+#[doc(alias = "tear down")]
+pub const IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN: TearDownPlan<'static, System> =
+    TearDownPlan::new(&[
+        TearDownStep::AssertReset(
+            SYSTEM_RESET_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE,
+        ),
+        TearDownStep::AssertReset(
+            SYSTEM_RESET_IMAGE_SIGNAL_PROCESSOR_TOP_ADVANCED_EXTENSIBLE_INTERFACE,
+        ),
+        TearDownStep::AssertReset(SYSTEM_RESET_IMAGE_SIGNAL_PROCESSOR_TOP),
+        TearDownStep::DisableClock(
+            SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE,
+        ),
+        TearDownStep::DisableClock(
+            SYSTEM_CLOCK_IMAGE_SIGNAL_PROCESSOR_TOP_ADVANCED_EXTENSIBLE_INTERFACE,
+        ),
+        TearDownStep::DisableClock(SYSTEM_CLOCK_IMAGE_SIGNAL_PROCESSOR_TOP_CORE),
+    ]);
+
+/// **What takes the VOUT controller's SYS parent half down again**:
+/// [`VIDEO_OUTPUT_SYSTEM_BRING_UP`]'s steps in reverse, every reset asserted before any clock is
+/// gated. Walk [`DISPLAY_CONTROLLER_TEAR_DOWN`] first, so the display controller is held in reset
+/// before its parent clocks stop.
+#[doc(alias = "voutcrg")]
+#[doc(alias = "tear down")]
+pub const VIDEO_OUTPUT_SYSTEM_TEAR_DOWN: TearDownPlan<'static, System> = TearDownPlan::new(&[
+    TearDownStep::AssertReset(SYSTEM_RESET_VIDEO_OUTPUT_TOP_SOURCE),
+    TearDownStep::AssertReset(
+        SYSTEM_RESET_NETWORK_ON_CHIP_BUS_DISPLAY_ADVANCED_EXTENSIBLE_INTERFACE,
+    ),
+    TearDownStep::DisableClock(
+        SYSTEM_CLOCK_VIDEO_OUTPUT_TOP_HIGH_DEFINITION_MULTIMEDIA_INTERFACE_TRANSMIT_0_MASTER_CLOCK,
+    ),
+    TearDownStep::DisableClock(SYSTEM_CLOCK_VIDEO_OUTPUT_TOP_ADVANCED_EXTENSIBLE_INTERFACE),
+    TearDownStep::DisableClock(SYSTEM_CLOCK_VIDEO_OUTPUT_TOP_ADVANCED_HIGH_PERFORMANCE_BUS),
+    TearDownStep::DisableClock(
+        SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_DISPLAY_ADVANCED_EXTENSIBLE_INTERFACE,
+    ),
+    TearDownStep::DisableClock(SYSTEM_CLOCK_VIDEO_OUTPUT_SOURCE),
+]);
+
+/// **What takes the MIPI camera serial interface 2 receiver down again**:
+/// [`MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP`]'s steps in reverse, every reset asserted
+/// before any clock is gated. A caller walks [`IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP`] first and
+/// turns on `JH7110_PD_ISP` before the bring-up plan; it walks this teardown and then
+/// [`IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN`] to take the whole camera pipeline down.
+#[doc(alias = "csi2rx")]
+#[doc(alias = "MIPI CSI-2")]
+#[doc(alias = "tear down")]
+pub const MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN: TearDownPlan<
+    'static,
+    ImageSignalProcessor,
+> = TearDownPlan::new(&[
+    TearDownStep::AssertReset(IMAGE_SIGNAL_PROCESSOR_RESET_VIDEO_INPUT_PIXEL_INTERFACE_3),
+    TearDownStep::AssertReset(IMAGE_SIGNAL_PROCESSOR_RESET_VIDEO_INPUT_PIXEL_INTERFACE_2),
+    TearDownStep::AssertReset(IMAGE_SIGNAL_PROCESSOR_RESET_VIDEO_INPUT_PIXEL_INTERFACE_1),
+    TearDownStep::AssertReset(IMAGE_SIGNAL_PROCESSOR_RESET_VIDEO_INPUT_PIXEL_INTERFACE_0),
+    TearDownStep::AssertReset(IMAGE_SIGNAL_PROCESSOR_RESET_VIDEO_INPUT_ADVANCED_PERIPHERAL_BUS),
+    TearDownStep::AssertReset(IMAGE_SIGNAL_PROCESSOR_RESET_VIDEO_INPUT_SYSTEM),
+    TearDownStep::DisableClock(IMAGE_SIGNAL_PROCESSOR_CLOCK_VIDEO_INPUT_ADVANCED_PERIPHERAL_BUS),
+    TearDownStep::DisableClock(IMAGE_SIGNAL_PROCESSOR_CLOCK_VIDEO_INPUT_PIXEL_INTERFACE_3),
+    TearDownStep::DisableClock(IMAGE_SIGNAL_PROCESSOR_CLOCK_VIDEO_INPUT_PIXEL_INTERFACE_2),
+    TearDownStep::DisableClock(IMAGE_SIGNAL_PROCESSOR_CLOCK_VIDEO_INPUT_PIXEL_INTERFACE_1),
+    TearDownStep::DisableClock(IMAGE_SIGNAL_PROCESSOR_CLOCK_VIDEO_INPUT_PIXEL_INTERFACE_0),
+]);
+
+/// **What takes the DC8200 display controller down again**:
+/// [`DISPLAY_CONTROLLER_BRING_UP`]'s steps in reverse, every reset asserted before any clock is
+/// gated. A caller walks [`VIDEO_OUTPUT_SYSTEM_BRING_UP`] first and turns on `JH7110_PD_VOUT`
+/// before the bring-up plan; it walks this teardown and then [`VIDEO_OUTPUT_SYSTEM_TEAR_DOWN`] to
+/// take the whole display pipeline down.
+#[doc(alias = "dc8200")]
+#[doc(alias = "display controller")]
+#[doc(alias = "tear down")]
+pub const DISPLAY_CONTROLLER_TEAR_DOWN: TearDownPlan<'static, VideoOutput> = TearDownPlan::new(&[
+    TearDownStep::AssertReset(VIDEO_OUTPUT_RESET_DC8200_CORE),
+    TearDownStep::AssertReset(VIDEO_OUTPUT_RESET_DC8200_ADVANCED_HIGH_PERFORMANCE_BUS),
+    TearDownStep::AssertReset(VIDEO_OUTPUT_RESET_DC8200_ADVANCED_EXTENSIBLE_INTERFACE),
+    TearDownStep::DisableClock(VIDEO_OUTPUT_CLOCK_DC8200_PIXEL_1),
+    TearDownStep::DisableClock(VIDEO_OUTPUT_CLOCK_DC8200_PIXEL_0),
+    TearDownStep::DisableClock(VIDEO_OUTPUT_CLOCK_DC8200_ADVANCED_HIGH_PERFORMANCE_BUS),
+    TearDownStep::DisableClock(VIDEO_OUTPUT_CLOCK_DC8200_CORE),
+    TearDownStep::DisableClock(VIDEO_OUTPUT_CLOCK_DC8200_ADVANCED_EXTENSIBLE_INTERFACE),
+]);
+
 /// **What takes `gmac0` down again**: [`GMAC0_BRING_UP`]'s steps in reverse, each reset asserted
 /// before any clock is gated. It spans the same two domains, so it is two [`TearDownPlan`]s, the
 /// always-on one first, and [`tear_down_gmac0`](crate::tear_down_gmac0) walks each through its own
