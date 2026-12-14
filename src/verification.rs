@@ -1174,7 +1174,7 @@ fn each_write_changes_only_the_bits_its_step_names() {
 /// indexed past. The host test `every_clock_in_every_tree_reaches_a_root_with_every_word_dividing_by_one`
 /// walks every clock.
 #[kani::proof]
-#[kani::unwind(4)]
+#[kani::unwind(6)]
 fn clock_rate_is_total() {
     let rates = ClockSourceRates {
         oscillator_hertz: 24_000_000,
