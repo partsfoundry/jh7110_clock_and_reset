@@ -312,11 +312,12 @@ fn every_fixed_plan_ungates_its_clocks_before_releasing_a_reset() {
 
 /// Falsification: replayable `falsifications/verification.every_fixed_tear_down_asserts_its_resets_before_it_gates_a_clock.patch`
 /// **Every fixed teardown asserts its resets before it gates a clock**: the TRNG's, the PMIC bus's,
-/// both SD/MMC slots' and both PCI Express ports' STG teardowns hold only ids inside their own
-/// domain and put every reset assert ahead of every clock gate. The Ethernet controller's
-/// two-domain teardown has a harness of its own below.
+/// both SD/MMC slots', both PCI Express ports' STG, the ISP controller's SYS parent half, the
+/// camera receiver's, the VOUT controller's SYS parent half and the display controller's teardowns
+/// hold only ids inside their own domain and put every reset assert ahead of every clock gate. The
+/// Ethernet controller's two-domain teardown has a harness of its own below.
 #[kani::proof]
-#[kani::unwind(10)]
+#[kani::unwind(12)]
 fn every_fixed_tear_down_asserts_its_resets_before_it_gates_a_clock() {
     assert!(asserts_before_gating(
         ENTROPY_TEAR_DOWN.steps(),
@@ -335,6 +336,22 @@ fn every_fixed_tear_down_asserts_its_resets_before_it_gates_a_clock() {
     assert!(asserts_before_gating(
         PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN[1].steps(),
         &SYSTEM_TOP_GROUP
+    ));
+    assert!(asserts_before_gating(
+        IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN.steps(),
+        &SYSTEM
+    ));
+    assert!(asserts_before_gating(
+        MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN.steps(),
+        &IMAGE_SIGNAL_PROCESSOR
+    ));
+    assert!(asserts_before_gating(
+        VIDEO_OUTPUT_SYSTEM_TEAR_DOWN.steps(),
+        &SYSTEM
+    ));
+    assert!(asserts_before_gating(
+        DISPLAY_CONTROLLER_TEAR_DOWN.steps(),
+        &VIDEO_OUTPUT
     ));
 }
 

@@ -10,10 +10,10 @@
 The logic of the clock and reset generator in the StarFive JH7110, the RISC-V system-on-chip of the
 VisionFive 2. It holds the register offsets and bit fields of the STG (System-Top-Group), `AON`
 (always-on), SYS (system), ISP (image signal processor) and VOUT (video output) domains, and what
-each of the chip's two device trees calls the controllers. It holds a bring-up and a teardown plan
-for the TRNG (true random number generator), the Ethernet controller, both Secure Digital (SD) and
+each of the chip's two device trees calls the controllers. It holds bring-up and teardown plans
+for the TRNG (true random number generator), the Ethernet controller, Secure Digital (SD) and
 MultiMediaCard (MMC) controllers and the I2C bus of the PMIC (power management integrated circuit).
-The camera receiver and the display controller have bring-up plans. The crate also holds
+So do the camera receiver and display controller. The crate also holds
 the Ethernet transmit clock's parent as a tree assigns it, and a rate tree for every clock of the
 SYS, STG and always-on domains. It carries a plan out in one call, in either direction, and waits
 for each reset within a bound you give. It never maps a register: you map the window and implement
@@ -122,8 +122,10 @@ wrong direction does not compile. `DisableClock` clears bit 31 and reads the wor
 sets the line's bit and waits for the status word to read asserted. A teardown that stops answers a
 `TearDownError`, which names the step as `BringUpError` does. Each device has a teardown plan
 that reverses its bring-up, asserting every reset before it gates a clock: `ENTROPY_TEAR_DOWN`,
-`POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN`, `SD_IO_TEAR_DOWN`, `PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN`
-and `GMAC0_TEAR_DOWN`. `tear_down_gmac0` walks the Ethernet controller's across both windows. No plan
+`POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN`, `SD_IO_TEAR_DOWN`, `PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN`,
+`IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN`, `MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN`,
+`VIDEO_OUTPUT_SYSTEM_TEAR_DOWN`, `DISPLAY_CONTROLLER_TEAR_DOWN` and `GMAC0_TEAR_DOWN`.
+`tear_down_gmac0` walks the Ethernet controller's across both windows. No plan
 turns off `PCI_EXPRESS_SYSTEM_BRING_UP`'s bus, which every STG device shares.
 
 A caller that holds the window by address and walks by hand uses `clock_physical_address` and
