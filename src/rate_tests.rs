@@ -227,11 +227,32 @@ fn the_tables_name_the_three_special_cases_parents_and_widths() {
     }
 }
 
+/// **Every row of `cases` against `tree`**, under `domain`'s name in each failure: the Linux
+/// name, the parents in multiplexer order, and both widths.
+fn assert_table_rows(
+    domain: &str,
+    tree: &[ClockDefinition],
+    cases: &[(usize, &str, &[RateClock], u8, u8)],
+) {
+    for (index, name, parents, multiplexer_width, divider) in cases {
+        let definition = &tree[*index];
+        assert_eq!(definition.name, *name, "{domain} clock {index}");
+        assert_eq!(definition.parents, *parents, "{domain} clock {index}");
+        assert_eq!(
+            definition.multiplexer_width, *multiplexer_width,
+            "{domain} clock {index}"
+        );
+        assert_eq!(
+            divider_width(definition),
+            Some(*divider),
+            "{domain} clock {index}"
+        );
+    }
+}
+
 #[test]
-fn the_isp_and_vout_tables_name_every_parent_and_width() {
+fn the_isp_table_names_every_parent_and_width() {
     let dvp = RateClock::Board(BoardClock::DigitalVideoPortClockExternal);
-    let pixel =
-        RateClock::Board(BoardClock::HighDefinitionMultimediaInterfaceTransmit0PixelClockExternal);
     let isp_cases: [(usize, &str, &[RateClock], u8, u8); 14] = [
         (0, "dom4_apb_func", &[RateClock::System(52)], 0, 4),
         (1, "mipi_rx0_pxl", &[RateClock::System(51)], 0, 4),
@@ -290,20 +311,13 @@ fn the_isp_and_vout_tables_name_every_parent_and_width() {
             0,
         ),
     ];
-    for (index, name, parents, multiplexer_width, divider) in isp_cases {
-        let definition = &IMAGE_SIGNAL_PROCESSOR_CLOCK_TREE[index];
-        assert_eq!(definition.name, name, "ISP clock {index}");
-        assert_eq!(definition.parents, parents, "ISP clock {index}");
-        assert_eq!(
-            definition.multiplexer_width, multiplexer_width,
-            "ISP clock {index}"
-        );
-        assert_eq!(
-            divider_width(definition),
-            Some(divider),
-            "ISP clock {index}"
-        );
-    }
+    assert_table_rows("ISP", &IMAGE_SIGNAL_PROCESSOR_CLOCK_TREE, &isp_cases);
+}
+
+#[test]
+fn the_vout_table_names_every_parent_and_width() {
+    let pixel =
+        RateClock::Board(BoardClock::HighDefinitionMultimediaInterfaceTransmit0PixelClockExternal);
     let vout_cases: [(usize, &str, &[RateClock], u8, u8); 18] = [
         (0, "apb", &[RateClock::System(61)], 0, 4),
         (1, "dc8200_pix", &[RateClock::System(58)], 0, 6),
@@ -330,20 +344,7 @@ fn the_isp_and_vout_tables_name_every_parent_and_width() {
         (16, "hdmi_tx_bclk", &[RateClock::System(165)], 0, 0),
         (17, "hdmi_tx_sys", &[RateClock::VideoOutput(0)], 0, 0),
     ];
-    for (index, name, parents, multiplexer_width, divider) in vout_cases {
-        let definition = &VIDEO_OUTPUT_CLOCK_TREE[index];
-        assert_eq!(definition.name, name, "VOUT clock {index}");
-        assert_eq!(definition.parents, parents, "VOUT clock {index}");
-        assert_eq!(
-            definition.multiplexer_width, multiplexer_width,
-            "VOUT clock {index}"
-        );
-        assert_eq!(
-            divider_width(definition),
-            Some(divider),
-            "VOUT clock {index}"
-        );
-    }
+    assert_table_rows("VOUT", &VIDEO_OUTPUT_CLOCK_TREE, &vout_cases);
 }
 
 #[test]
