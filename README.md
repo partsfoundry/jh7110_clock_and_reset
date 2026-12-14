@@ -10,10 +10,10 @@
 The logic of the clock and reset generator in the StarFive JH7110, the RISC-V system-on-chip of the
 VisionFive 2. It holds the register offsets and bit fields of the STG (System-Top-Group), `AON`
 (always-on), SYS (system), ISP (image signal processor) and VOUT (video output) domains, and what
-each of the chip's two device trees calls the controllers. It holds a bring-up and a teardown plan
-for the TRNG (true random number generator), the Ethernet controller, both Secure Digital (SD) and
-MultiMediaCard (MMC) controllers, the I2C bus of the PMIC (power management integrated circuit),
-the camera receiver and the display controller. The crate also holds
+each of the chip's two device trees calls the controllers. It holds bring-up and teardown plans
+for the TRNG (true random number generator), the Ethernet controller, Secure Digital (SD) and
+MultiMediaCard (MMC) controllers and the PMIC I2C bus (power management integrated circuit).
+So do the camera receiver and display controller. The crate also holds
 the Ethernet transmit clock's parent as a tree assigns it, and a rate tree for every clock of the
 SYS, STG and always-on domains. It carries a plan out in one call, in either direction, and waits
 for each reset within a bound you give. It never maps a register: you map the window and implement
