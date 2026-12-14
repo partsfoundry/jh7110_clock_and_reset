@@ -1200,6 +1200,8 @@ fn clock_rate_is_total() {
         RateClock::System(SYSTEM_CLOCK_TREE.len() as u32),
         RateClock::SystemTopGroup(SYSTEM_TOP_GROUP_CLOCK_TREE.len() as u32),
         RateClock::AlwaysOn(ALWAYS_ON_CLOCK_TREE.len() as u32),
+        RateClock::ImageSignalProcessor(IMAGE_SIGNAL_PROCESSOR_CLOCK_TREE.len() as u32),
+        RateClock::VideoOutput(VIDEO_OUTPUT_CLOCK_TREE.len() as u32),
     ] {
         assert_eq!(
             clock_hertz(clock, &words, &rates),
