@@ -46,11 +46,21 @@ fn each_rate_tree_holds_one_definition_per_clock_and_every_parent_is_in_a_tree()
         SYSTEM_TOP_GROUP.clock_count() as usize
     );
     assert_eq!(ALWAYS_ON_CLOCK_TREE.len(), ALWAYS_ON.clock_count() as usize);
+    assert_eq!(
+        IMAGE_SIGNAL_PROCESSOR_CLOCK_TREE.len(),
+        IMAGE_SIGNAL_PROCESSOR.clock_count() as usize
+    );
+    assert_eq!(
+        VIDEO_OUTPUT_CLOCK_TREE.len(),
+        VIDEO_OUTPUT.clock_count() as usize
+    );
 
     let trees = [
         &SYSTEM_CLOCK_TREE[..],
         &SYSTEM_TOP_GROUP_CLOCK_TREE[..],
         &ALWAYS_ON_CLOCK_TREE[..],
+        &IMAGE_SIGNAL_PROCESSOR_CLOCK_TREE[..],
+        &VIDEO_OUTPUT_CLOCK_TREE[..],
     ];
     for tree in trees {
         for definition in tree {
@@ -77,6 +87,12 @@ fn each_rate_tree_holds_one_definition_per_clock_and_every_parent_is_in_a_tree()
                     RateClock::AlwaysOn(index) => {
                         assert!((index as usize) < ALWAYS_ON_CLOCK_TREE.len());
                     }
+                    RateClock::ImageSignalProcessor(index) => {
+                        assert!((index as usize) < IMAGE_SIGNAL_PROCESSOR_CLOCK_TREE.len());
+                    }
+                    RateClock::VideoOutput(index) => {
+                        assert!((index as usize) < VIDEO_OUTPUT_CLOCK_TREE.len());
+                    }
                     RateClock::PhaseLockedLoop(number) => assert!(number <= 2),
                     RateClock::Board(board) => assert!((board as usize) < BoardClock::COUNT),
                     RateClock::Oscillator => {}
@@ -96,6 +112,10 @@ fn chain_length(clock: RateClock, input: usize) -> usize {
             RateClock::System(index) => &SYSTEM_CLOCK_TREE[index as usize],
             RateClock::SystemTopGroup(index) => &SYSTEM_TOP_GROUP_CLOCK_TREE[index as usize],
             RateClock::AlwaysOn(index) => &ALWAYS_ON_CLOCK_TREE[index as usize],
+            RateClock::ImageSignalProcessor(index) => {
+                &IMAGE_SIGNAL_PROCESSOR_CLOCK_TREE[index as usize]
+            }
+            RateClock::VideoOutput(index) => &VIDEO_OUTPUT_CLOCK_TREE[index as usize],
             _ => return length,
         };
         length += 1;
@@ -110,10 +130,15 @@ type NumberedClock = fn(u32) -> RateClock;
 #[test]
 fn every_chain_ends_within_the_bound() {
     let mut longest = 0;
-    let trees: [(&[ClockDefinition], NumberedClock); 3] = [
+    let trees: [(&[ClockDefinition], NumberedClock); 5] = [
         (&SYSTEM_CLOCK_TREE, RateClock::System),
         (&SYSTEM_TOP_GROUP_CLOCK_TREE, RateClock::SystemTopGroup),
         (&ALWAYS_ON_CLOCK_TREE, RateClock::AlwaysOn),
+        (
+            &IMAGE_SIGNAL_PROCESSOR_CLOCK_TREE,
+            RateClock::ImageSignalProcessor,
+        ),
+        (&VIDEO_OUTPUT_CLOCK_TREE, RateClock::VideoOutput),
     ];
     for (tree, make) in trees {
         for index in 0..tree.len() {
@@ -133,10 +158,14 @@ fn every_clock_in_every_tree_reaches_a_root_with_every_word_dividing_by_one() {
     let system = [1u32; 190];
     let system_top_group = [1u32; 29];
     let always_on = [1u32; 14];
+    let image_signal_processor = [1u32; 14];
+    let video_output = [1u32; 18];
     let words = ClockWords::new()
         .with_system(&system)
         .with_system_top_group(&system_top_group)
-        .with_always_on(&always_on);
+        .with_always_on(&always_on)
+        .with_image_signal_processor(&image_signal_processor)
+        .with_video_output(&video_output);
     for index in 0..SYSTEM_CLOCK_TREE.len() as u32 {
         let answer = clock_hertz(RateClock::System(index), &words, &rates);
         if UNSETTLED_UART_CORES.contains(&index) {
@@ -157,6 +186,14 @@ fn every_clock_in_every_tree_reaches_a_root_with_every_word_dividing_by_one() {
     for index in 0..ALWAYS_ON_CLOCK_TREE.len() as u32 {
         let answer = clock_hertz(RateClock::AlwaysOn(index), &words, &rates);
         assert!(answer.is_ok(), "AON clock {index}: {answer:?}");
+    }
+    for index in 0..IMAGE_SIGNAL_PROCESSOR_CLOCK_TREE.len() as u32 {
+        let answer = clock_hertz(RateClock::ImageSignalProcessor(index), &words, &rates);
+        assert!(answer.is_ok(), "ISP clock {index}: {answer:?}");
+    }
+    for index in 0..VIDEO_OUTPUT_CLOCK_TREE.len() as u32 {
+        let answer = clock_hertz(RateClock::VideoOutput(index), &words, &rates);
+        assert!(answer.is_ok(), "VOUT clock {index}: {answer:?}");
     }
 }
 
@@ -188,6 +225,162 @@ fn the_tables_name_the_three_special_cases_parents_and_widths() {
         assert!(definition.name.starts_with("uart") && definition.name.ends_with("_core"));
         assert_eq!(definition.divider, rate::Divider::Unsettled);
     }
+}
+
+#[test]
+fn the_isp_and_vout_tables_name_every_parent_and_width() {
+    let dvp = RateClock::Board(BoardClock::DigitalVideoPortClockExternal);
+    let pixel =
+        RateClock::Board(BoardClock::HighDefinitionMultimediaInterfaceTransmit0PixelClockExternal);
+    let isp_cases: [(usize, &str, &[RateClock], u8, u8); 14] = [
+        (0, "dom4_apb_func", &[RateClock::System(52)], 0, 4),
+        (1, "mipi_rx0_pxl", &[RateClock::System(51)], 0, 4),
+        (2, "dvp_inv", &[dvp], 0, 0),
+        (3, "m31dphy_cfg_in", &[RateClock::System(51)], 0, 5),
+        (4, "m31dphy_ref_in", &[RateClock::System(51)], 0, 5),
+        (5, "m31dphy_tx_esc_lan0", &[RateClock::System(51)], 0, 6),
+        (6, "vin_apb", &[RateClock::ImageSignalProcessor(0)], 0, 0),
+        (7, "vin_sys", &[RateClock::System(51)], 0, 4),
+        (
+            8,
+            "vin_pixel_if0",
+            &[RateClock::ImageSignalProcessor(1)],
+            0,
+            0,
+        ),
+        (
+            9,
+            "vin_pixel_if1",
+            &[RateClock::ImageSignalProcessor(1)],
+            0,
+            0,
+        ),
+        (
+            10,
+            "vin_pixel_if2",
+            &[RateClock::ImageSignalProcessor(1)],
+            0,
+            0,
+        ),
+        (
+            11,
+            "vin_pixel_if3",
+            &[RateClock::ImageSignalProcessor(1)],
+            0,
+            0,
+        ),
+        (
+            12,
+            "vin_p_axi_wr",
+            &[
+                RateClock::ImageSignalProcessor(1),
+                RateClock::ImageSignalProcessor(2),
+            ],
+            1,
+            0,
+        ),
+        (
+            13,
+            "ispv2_top_wrapper_c",
+            &[
+                RateClock::ImageSignalProcessor(1),
+                RateClock::ImageSignalProcessor(2),
+            ],
+            1,
+            0,
+        ),
+    ];
+    for (index, name, parents, multiplexer_width, divider) in isp_cases {
+        let definition = &IMAGE_SIGNAL_PROCESSOR_CLOCK_TREE[index];
+        assert_eq!(definition.name, name, "ISP clock {index}");
+        assert_eq!(definition.parents, parents, "ISP clock {index}");
+        assert_eq!(
+            definition.multiplexer_width, multiplexer_width,
+            "ISP clock {index}"
+        );
+        assert_eq!(
+            divider_width(definition),
+            Some(divider),
+            "ISP clock {index}"
+        );
+    }
+    let vout_cases: [(usize, &str, &[RateClock], u8, u8); 18] = [
+        (0, "apb", &[RateClock::System(61)], 0, 4),
+        (1, "dc8200_pix", &[RateClock::System(58)], 0, 6),
+        (2, "dsi_sys", &[RateClock::System(58)], 0, 5),
+        (3, "tx_esc", &[RateClock::System(61)], 0, 5),
+        (4, "dc8200_axi", &[RateClock::System(62)], 0, 0),
+        (5, "dc8200_core", &[RateClock::System(62)], 0, 0),
+        (6, "dc8200_ahb", &[RateClock::System(61)], 0, 0),
+        (7, "dc8200_pix0", &[RateClock::VideoOutput(1), pixel], 1, 0),
+        (8, "dc8200_pix1", &[RateClock::VideoOutput(1), pixel], 1, 0),
+        (
+            9,
+            "dom_vout_top_lcd",
+            &[RateClock::VideoOutput(7), RateClock::VideoOutput(8)],
+            1,
+            0,
+        ),
+        (10, "dsiTx_apb", &[RateClock::VideoOutput(2)], 0, 0),
+        (11, "dsiTx_sys", &[RateClock::VideoOutput(2)], 0, 0),
+        (12, "dsiTx_dpi", &[RateClock::VideoOutput(1), pixel], 1, 0),
+        (13, "dsiTx_txesc", &[RateClock::VideoOutput(3)], 0, 0),
+        (14, "mipitx_dphy_txesc", &[RateClock::VideoOutput(3)], 0, 0),
+        (15, "hdmi_tx_mclk", &[RateClock::System(63)], 0, 0),
+        (16, "hdmi_tx_bclk", &[RateClock::System(165)], 0, 0),
+        (17, "hdmi_tx_sys", &[RateClock::VideoOutput(0)], 0, 0),
+    ];
+    for (index, name, parents, multiplexer_width, divider) in vout_cases {
+        let definition = &VIDEO_OUTPUT_CLOCK_TREE[index];
+        assert_eq!(definition.name, name, "VOUT clock {index}");
+        assert_eq!(definition.parents, parents, "VOUT clock {index}");
+        assert_eq!(
+            definition.multiplexer_width, multiplexer_width,
+            "VOUT clock {index}"
+        );
+        assert_eq!(
+            divider_width(definition),
+            Some(divider),
+            "VOUT clock {index}"
+        );
+    }
+}
+
+#[test]
+fn an_isp_and_a_vout_clock_follow_their_chains_across_domains() {
+    let rates = test_rates();
+    // `dom4_apb_func` (ISP 0) divides `isp_top_axi` (SYS 52), a gate off `isp_axi` (SYS 21),
+    // which divides PLL2 by its field.
+    let mut system = [1u32; 53];
+    system[21] = 2;
+    let mut image_signal_processor = [1u32; 14];
+    image_signal_processor[0] = 2;
+    let words = ClockWords::new()
+        .with_system(&system)
+        .with_image_signal_processor(&image_signal_processor);
+    assert_eq!(
+        clock_hertz(
+            RateClock::image_signal_processor(
+                IMAGE_SIGNAL_PROCESSOR_CLOCK_DOMAIN_4_ADVANCED_PERIPHERAL_BUS_FUNCTION
+            ),
+            &words,
+            &rates
+        ),
+        Ok(1_188_000_000 / 2 / 2)
+    );
+    // `dc8200_pix0` (VOUT 7) selecting the board's HDMI transmit pixel clock.
+    let mut video_output = [1u32; 18];
+    video_output[7] = 1 << 24;
+    let words = ClockWords::new().with_video_output(&video_output);
+    assert_eq!(
+        clock_hertz(
+            RateClock::video_output(VIDEO_OUTPUT_CLOCK_DC8200_PIXEL_0),
+            &words,
+            &rates
+        ),
+        Ok(rates.board_clock_hertz
+            [BoardClock::HighDefinitionMultimediaInterfaceTransmit0PixelClockExternal as usize])
+    );
 }
 
 #[test]
@@ -324,6 +517,8 @@ fn a_clock_in_no_table_is_refused() {
         RateClock::System(SYSTEM_CLOCK_TREE.len() as u32),
         RateClock::SystemTopGroup(SYSTEM_TOP_GROUP_CLOCK_TREE.len() as u32),
         RateClock::AlwaysOn(ALWAYS_ON_CLOCK_TREE.len() as u32),
+        RateClock::ImageSignalProcessor(IMAGE_SIGNAL_PROCESSOR_CLOCK_TREE.len() as u32),
+        RateClock::VideoOutput(VIDEO_OUTPUT_CLOCK_TREE.len() as u32),
         RateClock::PhaseLockedLoop(3),
     ] {
         assert_eq!(
@@ -549,6 +744,18 @@ fn the_root_constructors_and_the_empty_words_answer_their_inputs() {
             SYSTEM_TOP_GROUP_CLOCK_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS.index()
         )
     );
+    assert_eq!(
+        RateClock::image_signal_processor(
+            IMAGE_SIGNAL_PROCESSOR_CLOCK_DOMAIN_4_ADVANCED_PERIPHERAL_BUS_FUNCTION
+        ),
+        RateClock::ImageSignalProcessor(
+            IMAGE_SIGNAL_PROCESSOR_CLOCK_DOMAIN_4_ADVANCED_PERIPHERAL_BUS_FUNCTION.index()
+        )
+    );
+    assert_eq!(
+        RateClock::video_output(VIDEO_OUTPUT_CLOCK_DC8200_PIXEL_0),
+        RateClock::VideoOutput(VIDEO_OUTPUT_CLOCK_DC8200_PIXEL_0.index())
+    );
     let words = ClockWords::new();
     assert_eq!(words.get(RateClock::Oscillator), None);
     assert_eq!(words.get(RateClock::PhaseLockedLoop(0)), None);
@@ -565,14 +772,21 @@ fn each_words_slice_reads_its_own_domain() {
     let system = [11u32, 12];
     let system_top_group = [21u32, 22];
     let always_on = [31u32, 32];
+    let image_signal_processor = [41u32, 42];
+    let video_output = [51u32, 52];
     let words = ClockWords::new()
         .with_system(&system)
         .with_system_top_group(&system_top_group)
-        .with_always_on(&always_on);
+        .with_always_on(&always_on)
+        .with_image_signal_processor(&image_signal_processor)
+        .with_video_output(&video_output);
     assert_eq!(words.get(RateClock::System(1)), Some(12));
     assert_eq!(words.get(RateClock::SystemTopGroup(1)), Some(22));
     assert_eq!(words.get(RateClock::AlwaysOn(1)), Some(32));
+    assert_eq!(words.get(RateClock::ImageSignalProcessor(1)), Some(42));
+    assert_eq!(words.get(RateClock::VideoOutput(1)), Some(52));
     assert_eq!(words.get(RateClock::AlwaysOn(2)), None);
+    assert_eq!(words.get(RateClock::VideoOutput(2)), None);
 }
 
 #[test]
