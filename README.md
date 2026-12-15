@@ -400,7 +400,7 @@ No crate on crates.io describes the JH7110's clock and reset registers, so this 
 crate peer. A reader otherwise has the three kernel drivers, the vendor's manual, or a bare volatile
 write.
 
-Linux 6.19 registers the same words with its clock and reset frameworks, one provider per
+Linux 7.3 registers the same words with its clock and reset frameworks, one provider per
 domain. OpenBSD's `stfclock.c` at `67bfa48` sets the bit and returns. NetBSD's [`jh7110_clkc.c`](https://github.com/NetBSD/src/blob/9a62250b4c30ec850d171e8ebbdd8e605c902e13/sys/arch/riscv/starfive/jh7110_clkc.c)
 at `9a62250` reads the status back, by a count. Each leaves a device's clock and reset order to its
 driver, and hands over a rate as a bare number. This crate keeps the order in a plan you can read
