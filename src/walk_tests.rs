@@ -365,6 +365,16 @@ fn every_fixed_single_domain_tear_down_is_the_reverse_of_its_bring_up() {
         PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP[1],
         PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN[1],
     );
+    assert_reverse(
+        IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP,
+        IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN,
+    );
+    assert_reverse(
+        MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP,
+        MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN,
+    );
+    assert_reverse(VIDEO_OUTPUT_SYSTEM_BRING_UP, VIDEO_OUTPUT_SYSTEM_TEAR_DOWN);
+    assert_reverse(DISPLAY_CONTROLLER_BRING_UP, DISPLAY_CONTROLLER_TEAR_DOWN);
 }
 
 #[test]
@@ -458,6 +468,26 @@ fn every_fixed_single_domain_tear_down_walks_to_its_end_and_leaves_every_step_do
         &SYSTEM_TOP_GROUP,
         PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP[1],
         PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN[1],
+    );
+    walk_down(
+        &SYSTEM,
+        IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP,
+        IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN,
+    );
+    walk_down(
+        &IMAGE_SIGNAL_PROCESSOR,
+        MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP,
+        MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN,
+    );
+    walk_down(
+        &SYSTEM,
+        VIDEO_OUTPUT_SYSTEM_BRING_UP,
+        VIDEO_OUTPUT_SYSTEM_TEAR_DOWN,
+    );
+    walk_down(
+        &VIDEO_OUTPUT,
+        DISPLAY_CONTROLLER_BRING_UP,
+        DISPLAY_CONTROLLER_TEAR_DOWN,
     );
 }
 

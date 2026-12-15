@@ -60,8 +60,10 @@ sentence beside it.
   handed to `tear_down` does not compile, and neither does a teardown plan handed to `bring_up`.
 - Added: a teardown plan for each device, the reverse of its bring-up, so that it asserts every
   reset before it gates a clock. They are `ENTROPY_TEAR_DOWN`,
-  `POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN`, `SD_IO_TEAR_DOWN`, `PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN`
-  and `GMAC0_TEAR_DOWN`. The last is a `Gmac0TearDown`, with an always-on half and a system half.
+  `POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN`, `SD_IO_TEAR_DOWN`, `PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN`,
+  `IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN`, `MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN`,
+  `VIDEO_OUTPUT_SYSTEM_TEAR_DOWN`, `DISPLAY_CONTROLLER_TEAR_DOWN` and `GMAC0_TEAR_DOWN`. The last
+  is a `Gmac0TearDown`, with an always-on half and a system half.
 - No plan reverses `PCI_EXPRESS_SYSTEM_BRING_UP`. Its clock and reset are the bus into the whole
   System-Top-Group domain. Every device there shares it, and so do this crate's own words there.
 - `ENTROPY_TEAR_DOWN` asserts a reset and gates two clocks that the crypto engine and its direct
