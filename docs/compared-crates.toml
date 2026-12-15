@@ -7,7 +7,7 @@
 [[project]]
 name = "Linux"
 repository = "https://github.com/torvalds/linux.git"
-revision = "v6.19"
+revision = "v7.3"
 read = 2026-12-15
 
 [[project]]
