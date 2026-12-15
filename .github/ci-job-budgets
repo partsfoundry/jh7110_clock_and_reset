@@ -1,6 +1,7 @@
 # Job budgets in minutes, one raise per line with its reason; a raise without a reason is refused.
 # The default is 20 minutes. A repository may raise a budget further, with a reason, in its own copy.
 falsify 30 Kani install plus the replay of every falsification patch
+kani 30 the five-table rate totality harness runs most of shard 2's 22.7 minutes, past the 20 minute default
 drift 30 two channels, stable and beta, each building, testing and linting
 msrv 30 installs the manifest's rust-version and builds and tests at it
 semver 30 cargo-semver-checks builds the crate against its previous release tag

@@ -5,6 +5,10 @@ sentence beside it.
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.1.1 (2026-12-15)
+
 - Added: the image signal processor (ISP) and video output (VOUT) domains, each with a marker
   type (`ImageSignalProcessor`, `VideoOutput`) and a `Domain` constant with its reset offsets,
   counts and window (`IMAGE_SIGNAL_PROCESSOR`, `VIDEO_OUTPUT`). Each domain's documentation names
