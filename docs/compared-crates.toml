@@ -1,0 +1,25 @@
+# The crates and projects the README's "How it differs from" section makes claims about, each at the
+# version or revision the claims were read from and the date (UTC) it was read. No crate on
+# crates.io describes this class, so the file lists no [[crate]]; the comparison is with the kernel
+# drivers and the vendor's manual. The template's check holds this file and the section together,
+# and its weekly run opens an issue when one of them moves on.
+
+[[project]]
+name = "Linux"
+repository = "https://github.com/torvalds/linux.git"
+revision = "v6.19"
+read = 2026-12-15
+
+[[project]]
+name = "OpenBSD"
+repository = "https://github.com/openbsd/src.git"
+revision = "67bfa48e18f3f4f81c6fac4fde6b56b5a5ffc2c1"
+path = "sys/arch/riscv64/dev/stfclock.c"
+read = 2026-12-15
+
+[[project]]
+name = "NetBSD"
+repository = "https://github.com/NetBSD/src.git"
+revision = "9a62250b4c30ec850d171e8ebbdd8e605c902e13"
+path = "sys/arch/riscv/starfive/jh7110_clkc.c"
+read = 2026-12-15

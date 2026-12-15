@@ -12,10 +12,10 @@ VisionFive 2. It holds the register offsets and bit fields of the STG (System-To
 (always-on), SYS (system), ISP (image signal processor) and VOUT (video output) domains, and what
 each of the chip's two device trees calls the controllers. It holds bring-up and teardown plans
 for the TRNG (true random number generator), the Ethernet controller, Secure Digital (SD) and
-MultiMediaCard (MMC) controllers and the I2C bus of the PMIC (power management integrated circuit).
-So do the camera receiver and display controller. The crate also holds
+MultiMediaCard (MMC) controllers, the I2C bus of the PMIC (power management integrated circuit), the
+camera receiver and the display controller. It holds
 the Ethernet transmit clock's parent as a tree assigns it, and a rate tree for every clock of the
-SYS, STG, always-on, ISP and VOUT domains. It carries a plan out in one call, in either direction, and waits
+five domains. It carries a plan out in one call, in either direction, and waits
 for each reset within a bound you give. It never maps a register: you map the window and implement
 `RegisterAccess` with volatile accesses, and the walk says which word, which bit and in what order.
 It is `no_std`, depends on nothing, and its tests run on the host.
@@ -128,14 +128,9 @@ that reverses its bring-up, asserting every reset before it gates a clock: `ENTR
 `tear_down_gmac0` walks the Ethernet controller's across both windows. No plan
 turns off `PCI_EXPRESS_SYSTEM_BRING_UP`'s bus, which every STG device shares.
 
-A caller that holds the window by address and walks by hand uses `clock_physical_address` and
-`reset_bit_physical_addresses`, which answer `None` for a word that is not whole inside the window.
+A caller that walks by hand uses `clock_physical_address` and
+`reset_bit_physical_addresses`, which answer `None` for a word that is not whole inside the window;
 `clock_offset` and `reset_bit` give the same words as offsets.
-
-NetBSD's `jh7110_clkc_reset_set` in [`jh7110_clkc.c`][netbsd-jh7110-clkc] is the one BSD driver
-that waits for a reset, by a count of status reads, and `maximum_status_reads` is that count. OpenBSD's
-[`stfclock.c`][openbsd-stfclock] sets the bits and returns, and leaves the order to each driver.
-Here the order is the plan's, and the walk reads each clock word back, which neither does.
 
 Each domain is a type: `System`, `SystemTopGroup`, `AlwaysOn`, `ImageSignalProcessor` and
 `VideoOutput`. A clock is a `ClockId<D>`, a reset a `ResetId<D>`, a step a `Step<D>`, a plan a
@@ -146,13 +141,11 @@ clock. The
 Ethernet controller spans the SYS and `AON` domains, so its plan is `Gmac0BringUp`.
 Its `steps()` yields each step in walk order, tagged with its domain, and `with_transmit_parent`
 adds the board's transmit parent. OpenBSD pairs a
-provider with an index at run time. `clock_enable_cells` in [`ofw_clock.c`][openbsd-ofw-clock] finds
-the provider, and [`stfclock.c`][openbsd-stfclock] switches on the index. This crate carries the
-domain as a type parameter instead.
+provider with an index at run time, `clock_enable_cells` in [`ofw_clock.c`][openbsd-ofw-clock]
+finding the provider; this crate carries the domain as a type parameter instead.
 
 [openbsd-ofw-clock]: https://github.com/openbsd/src/blob/67bfa48e18f3f4f81c6fac4fde6b56b5a5ffc2c1/sys/dev/ofw/ofw_clock.c
 [openbsd-stfclock]: https://github.com/openbsd/src/blob/67bfa48e18f3f4f81c6fac4fde6b56b5a5ffc2c1/sys/arch/riscv64/dev/stfclock.c
-[netbsd-jh7110-clkc]: https://github.com/NetBSD/src/blob/9a62250b4c30ec850d171e8ebbdd8e605c902e13/sys/arch/riscv/starfive/jh7110_clkc.c
 
 ## What is proven
 
@@ -228,9 +221,9 @@ time, so call `validate()` first. It refuses a specifier it makes no step of.
 The five domains' 265 clocks and 181 resets are public constants: `SYSTEM_CLOCK_CPU_ROOT` is
 `JH7110_SYSCLK_CPU_ROOT` (0), `SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS` is
 `JH7110_STGRST_SEC_AHB` (3), and so on. Each name spells the binding's identifier out, and each
-constant carries that identifier in `#[doc(alias)]` for a reader to search by. The `names` module lists the expansions
-and the components no cited source expands. A plan names the clock it means
-and not a number the type system cannot check.
+constant carries it in `#[doc(alias)]` for a reader to search by. The `names` module lists the expansions
+and the components no cited source expands. A plan names the clock it means,
+not a number the type system cannot check.
 
 `bindings/` holds the two upstream headers, and a test checks every constant's number against them,
 so a drifting number fails the build.
@@ -238,8 +231,8 @@ so a drifting number fails the build.
 ## Build, test and prove
 
 You need `git`, a Rust toolchain installed with [rustup](https://rustup.rs) at or above the
-minimum version at the foot of this page, and a C linker (`cc`), which Rust uses to link the host
-tests. Get the source and build from its top directory:
+minimum version at the foot of this page, and a C linker (`cc`) for the host tests. Get the source
+and build from its top directory:
 
 ```sh
 git clone https://github.com/partsfoundry/jh7110_clock_and_reset
@@ -252,8 +245,8 @@ cargo build --lib --target aarch64-unknown-none-softfloat
 cargo build --lib --target x86_64-unknown-none
 ```
 
-The crate has no features or dependencies, so a plain `cargo test` runs every unit test and
-doctest. CI runs the three bare-metal builds.
+The crate has no feature or dependency: a plain `cargo test` runs every unit test and doctest, and
+CI builds the three bare-metal targets.
 
 ### Running the proofs
 
@@ -268,10 +261,10 @@ From empty Cargo and rustup directories the install took 4 seconds and setup 22.
 cargo kani
 ```
 
-The harnesses take about half an hour and peak near 14.5 gigabytes of memory, as
+The harnesses take about half an hour and peak near 14.5 gigabytes, as
 `/usr/bin/time -v cargo kani` (Linux only) measured on an x86_64 host. The
-transmit parent harness alone takes about 13 minutes and sets that peak, so run it on a machine
-with 16 gigabytes or more. The harness for the order of the GMAC0 (gigabit media access
+transmit parent harness alone takes about 13 minutes and sets that peak, so use a machine
+with 16 gigabytes. The harness for the order of the GMAC0 (gigabit media access
 controller 0) bring-up takes about 4 minutes, and each walk harness from 8 seconds to 2.5
 minutes; each other harness takes under half a minute. To run one harness, give its full path,
 because `--exact` refuses a bare name:
@@ -280,8 +273,8 @@ because `--exact` refuses a bare name:
 cargo kani --harness verification::a_clock_offset_is_one_of_the_domains_own_words --exact
 ```
 
-A passing run prints alarming lines that mean nothing. Two are warnings: `use of an unstable
-feature` for `register_tool`, and `Found the following unsupported constructs`. Some checks read
+A passing run prints alarming lines that mean nothing: two warnings, `use of an unstable feature`
+for `register_tool` and `Found the following unsupported constructs`. Some checks read
 `Status: UNREACHABLE`, and some read `internal error: entered unreachable code` with
 `Status: SUCCESS`. Many `aborting path on assume(false)` lines are paths Kani discards on purpose.
 The answer is the last line, `Complete - 28 successfully verified harnesses, 0
@@ -289,9 +282,8 @@ failures, 28 total.`, and `cargo kani` exits 0.
 
 ### Running one falsification patch
 
-Each file in `falsifications/` applies a small defect that turns its harness red. The patches need
-a git checkout. Apply one from the top directory, confirm the proof fails, then revert it before
-the next:
+Each file in `falsifications/` applies a small defect that turns its harness red; it needs a git
+checkout. Apply one from the top directory, confirm the proof fails, then revert it before the next:
 
 ```sh
 git apply -p1 falsifications/verification.a_clock_offset_is_one_of_the_domains_own_words.patch
@@ -302,7 +294,7 @@ git checkout -- src
 The failing run prints `Failed Checks: assertion failed: index < domain.clock_count` and
 `VERIFICATION:- FAILED`. It ends with `Complete - 0 successfully verified harnesses, 1 failures, 1
 total.`, and `cargo kani` exits 1. Each patch's opening lines name the assertion it expects to
-fail; the transmit parent patch fails inside `transmit_parent_is_an_input`, its harness's helper.
+fail; the transmit parent patch fails inside its harness's helper, `transmit_parent_is_an_input`.
 
 ### Checking the minimum Rust version
 
@@ -317,7 +309,7 @@ Repeat the last line for the other two targets. The proofs use Kani's own toolch
 
 ## Using it
 
-Add the crate to a project:
+Add it to a project:
 
 ```sh
 cargo add jh7110_clock_and_reset
@@ -350,8 +342,8 @@ The reasons are demand and weight:
   (`KError::InvalidArg`, `ResetError::Unsupported`), so an adapter answers what this crate
   computes and refuses the rest. Nothing in the crate is missing; a driver that wants an adapter
   is.
-- FreeBSD's `clknode` and `hwreset` and Linux's common clock and reset frameworks are C interfaces
-  to a kernel's own provider registry, not Rust traits.
+- FreeBSD's `clknode` and `hwreset` and Linux's frameworks are C interfaces to a kernel's registry,
+  not Rust traits.
 
 An adapter belongs in a separate crate, written when a driver outside this one wants it.
 
@@ -366,8 +358,7 @@ gave 32 bytes.
 ## BUGS
 
 - One plan has run with the walk on a board: the TRNG's, at the commit above. No other plan, and
-  no other commit, has. The walk's order is the plan's, and only a board shows that the silicon
-  needs it.
+  no other commit, has.
 - One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
   `inter_integrated_circuit_5_clock_hertz` gives there. The crate makes no claim about any
   other board.
@@ -402,6 +393,20 @@ gave 32 bytes.
 - The Kani harness `a_transmit_parent_from_the_tree_is_one_of_the_clocks_two_inputs` peaks near
   14.5 gigabytes of memory, close to the 16 gigabytes a hosted runner has. A larger plan or a newer
   solver could push it past that, and the run would fail out of memory rather than on a proof.
+
+## How it differs from the Linux, OpenBSD and NetBSD drivers
+
+No crate on crates.io describes the JH7110's clock and reset registers, so this section names no
+crate peer. A reader otherwise has the three kernel drivers, the vendor's manual, or a bare volatile
+write.
+
+Linux 6.19 registers the same words with its clock and reset frameworks, one provider per
+domain. OpenBSD's `stfclock.c` at `67bfa48` sets the bit and returns. NetBSD's [`jh7110_clkc.c`](https://github.com/NetBSD/src/blob/9a62250b4c30ec850d171e8ebbdd8e605c902e13/sys/arch/riscv/starfive/jh7110_clkc.c)
+at `9a62250` reads the status back, by a count. Each leaves a device's clock and reset order to its
+driver, and hands over a rate as a bare number. This crate keeps the order in a plan you can read
+before it runs, reads each clock word back, and answers each refusal as a typed error. Read on
+2026-12-15; [`docs/compared-crates.toml`](https://github.com/partsfoundry/jh7110_clock_and_reset/blob/main/docs/compared-crates.toml)
+holds the dates.
 
 ## Minimum Rust version
 
