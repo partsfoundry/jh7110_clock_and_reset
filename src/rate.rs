@@ -1,5 +1,6 @@
-//! **The rate of any clock the system, System-Top-Group and always-on domains carry**, computed
-//! from the clock words a caller reads and the rates the board supplies.
+//! **The rate of any clock the system, System-Top-Group, always-on, image signal processor (ISP)
+//! and video output (VOUT) domains carry**, computed from the clock words a caller reads and the
+//! rates the board supplies.
 //!
 //! A clock's word holds an enable bit, a parent choice in the six-bit multiplexer field (bits
 //! 29:24) and a divider in the 24-bit divider field (bits 23:0) (\[trm-sys-crg\], \[trm-stg-crg\],
@@ -7,15 +8,17 @@
 //! phase-locked loop (PLL), the oscillator or a board clock that ends its chain, and divides by
 //! each divider on the way back. It reads both fields whole, as Linux, FreeBSD and OpenBSD do.
 //!
-//! The crate's three tables give every clock of their domain, at its number in that domain's
+//! The crate's five tables give every clock of their domain, at its number in that domain's
 //! bindings: its parents in multiplexer order, whether it has a multiplexer and a divider, and each
 //! field's width as the drivers give it. They transcribe Linux's `clk-starfive-jh7110-sys.c`,
-//! `-stg.c` and `-aon.c` at v6.12, commit `adc218676eef25575469234709c2d87185ca223a`
-//! (\[linux-sys\], \[linux-stg\], \[linux-aon\]); FreeBSD's `jh7110_clk_sys.c`, `-stg.c` and `-aon.c`
-//! at `f5f924ebd309` name the same parents and widths (\[freebsd-sys\], \[freebsd-stg\],
-//! \[freebsd-aon\]). The vendor U-Boot at `1ae835c25e3d` registers the same parents for the clocks
-//! it keeps (\[vendor-clk-driver\]), and reads the divider of `uart3_core`, `uart4_core` and
-//! `uart5_core` differently, which [`RateError::DividerFormatUnsettled`] describes.
+//! `-stg.c`, `-aon.c`, `-isp.c` and `-vout.c` at v6.12, commit
+//! `adc218676eef25575469234709c2d87185ca223a` (\[linux-sys\], \[linux-stg\], \[linux-aon\],
+//! \[linux-isp\], \[linux-vout\]); FreeBSD's `jh7110_clk_sys.c`, `-stg.c` and `-aon.c` at
+//! `f5f924ebd309` name the same parents and widths for the SYS, STG and always-on domains
+//! (\[freebsd-sys\], \[freebsd-stg\], \[freebsd-aon\]), and FreeBSD has no ISP or VOUT clock
+//! driver at that commit. The vendor U-Boot at `1ae835c25e3d` registers the same parents for the
+//! clocks it keeps (\[vendor-clk-driver\]), and reads the divider of `uart3_core`, `uart4_core`
+//! and `uart5_core` differently, which [`RateError::DividerFormatUnsettled`] describes.
 //!
 //! [trm-sys-crg]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/sys_crg.html
 //! [trm-stg-crg]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/stg_crg.html
@@ -23,6 +26,8 @@
 //! [linux-sys]: https://github.com/torvalds/linux/blob/adc218676eef25575469234709c2d87185ca223a/drivers/clk/starfive/clk-starfive-jh7110-sys.c
 //! [linux-stg]: https://github.com/torvalds/linux/blob/adc218676eef25575469234709c2d87185ca223a/drivers/clk/starfive/clk-starfive-jh7110-stg.c
 //! [linux-aon]: https://github.com/torvalds/linux/blob/adc218676eef25575469234709c2d87185ca223a/drivers/clk/starfive/clk-starfive-jh7110-aon.c
+//! [linux-isp]: https://github.com/torvalds/linux/blob/adc218676eef25575469234709c2d87185ca223a/drivers/clk/starfive/clk-starfive-jh7110-isp.c
+//! [linux-vout]: https://github.com/torvalds/linux/blob/adc218676eef25575469234709c2d87185ca223a/drivers/clk/starfive/clk-starfive-jh7110-vout.c
 //! [freebsd-sys]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/dev/clk/starfive/jh7110_clk_sys.c
 //! [freebsd-stg]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/dev/clk/starfive/jh7110_clk_stg.c
 //! [freebsd-aon]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/dev/clk/starfive/jh7110_clk_aon.c
@@ -30,11 +35,12 @@
 
 use super::*;
 
-/// **A clock in one of the three domains' rate trees**, or a source a chain ends at.
+/// **A clock in one of the five domains' rate trees**, or a source a chain ends at.
 ///
 /// The numeric variants carry a clock's number in its domain's bindings, the same number
-/// [`ClockId::new`] takes. [`RateClock::system`], [`RateClock::system_top_group`] and
-/// [`RateClock::always_on`] make one from a typed clock.
+/// [`ClockId::new`] takes. [`RateClock::system`], [`RateClock::system_top_group`],
+/// [`RateClock::always_on`], [`RateClock::image_signal_processor`] and [`RateClock::video_output`]
+/// make one from a typed clock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum RateClock {
@@ -44,6 +50,10 @@ pub enum RateClock {
     SystemTopGroup(u32),
     /// A clock of the always-on (`AON`) domain.
     AlwaysOn(u32),
+    /// A clock of the ISP (image signal processor) domain.
+    ImageSignalProcessor(u32),
+    /// A clock of the VOUT (video output) domain.
+    VideoOutput(u32),
     /// The oscillator the board wires to the chip, 24 megahertz (MHz) on a VisionFive 2.
     Oscillator,
     /// A phase-locked loop's output, by the loop's number: 0, 1 or 2.
@@ -70,12 +80,24 @@ impl RateClock {
     pub const fn always_on(clock: ClockId<AlwaysOn>) -> Self {
         RateClock::AlwaysOn(clock.index())
     }
+
+    /// **The rate-tree clock for `clock`**, a clock of the ISP domain.
+    #[must_use]
+    pub const fn image_signal_processor(clock: ClockId<ImageSignalProcessor>) -> Self {
+        RateClock::ImageSignalProcessor(clock.index())
+    }
+
+    /// **The rate-tree clock for `clock`**, a clock of the VOUT domain.
+    #[must_use]
+    pub const fn video_output(clock: ClockId<VideoOutput>) -> Self {
+        RateClock::VideoOutput(clock.index())
+    }
 }
 
 /// **A clock the board supplies** to a chain that leaves the chip's registers.
 ///
-/// The variant names follow the external clock names at the end of Linux's domain driver, with
-/// the words spelled out. The tables name them where a SYS, STG or `AON` clock takes one as a
+/// The variant names follow the external clock names in Linux's domain drivers, with the words
+/// spelled out. The tables name them where a SYS, STG, `AON`, ISP or VOUT clock takes one as a
 /// parent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -105,11 +127,15 @@ pub enum BoardClock {
     MasterClockExternal = 9,
     /// `rtc_osc`: the real-time clock (RTC) oscillator, usually 32,768 hertz.
     RealTimeClockOscillator = 10,
+    /// `dvp_clk`: the digital video port (DVP) clock from the board, an input to the ISP domain.
+    DigitalVideoPortClockExternal = 11,
+    /// `hdmitx0_pixelclk`: the HDMI transmit pixel clock, an input to the VOUT domain.
+    HighDefinitionMultimediaInterfaceTransmit0PixelClockExternal = 12,
 }
 
 impl BoardClock {
     /// The number of board clocks the tables can name, for sizing [`ClockSourceRates::board_clock_hertz`].
-    pub const COUNT: usize = 11;
+    pub const COUNT: usize = 13;
 }
 
 /// **How a clock's divider field divides**, in the crate's tables.
@@ -150,8 +176,9 @@ pub(crate) struct ClockDefinition {
 /// **The clock words a caller read**, one slice per domain, indexed by the clock's number.
 ///
 /// Start from [`ClockWords::new`], which holds none, and add each domain the caller read with
-/// [`ClockWords::with_system`], [`ClockWords::with_system_top_group`] and
-/// [`ClockWords::with_always_on`]. A caller that reads only the words on one chain can pass that
+/// [`ClockWords::with_system`], [`ClockWords::with_system_top_group`],
+/// [`ClockWords::with_always_on`], [`ClockWords::with_image_signal_processor`] and
+/// [`ClockWords::with_video_output`]. A caller that reads only the words on one chain can pass that
 /// much of each domain, and a caller that maps a whole window can pass it whole. A clock with a
 /// multiplexer or a divider whose word is past its slice is refused
 /// ([`RateError::WordNotSupplied`]) rather than read as some value.
@@ -160,6 +187,8 @@ pub struct ClockWords<'a> {
     system: &'a [u32],
     system_top_group: &'a [u32],
     always_on: &'a [u32],
+    image_signal_processor: &'a [u32],
+    video_output: &'a [u32],
 }
 
 impl<'a> ClockWords<'a> {
@@ -170,6 +199,8 @@ impl<'a> ClockWords<'a> {
             system: &[],
             system_top_group: &[],
             always_on: &[],
+            image_signal_processor: &[],
+            video_output: &[],
         }
     }
 
@@ -200,6 +231,24 @@ impl<'a> ClockWords<'a> {
         }
     }
 
+    /// **These words with the ISP domain's set to `words`**, indexed by clock number.
+    #[must_use]
+    pub const fn with_image_signal_processor(self, words: &'a [u32]) -> Self {
+        ClockWords {
+            image_signal_processor: words,
+            ..self
+        }
+    }
+
+    /// **These words with the VOUT domain's set to `words`**, indexed by clock number.
+    #[must_use]
+    pub const fn with_video_output(self, words: &'a [u32]) -> Self {
+        ClockWords {
+            video_output: words,
+            ..self
+        }
+    }
+
     /// **The word at `clock`'s number**, or `None` for a clock past its domain's slice or for a
     /// source.
     #[must_use]
@@ -208,6 +257,8 @@ impl<'a> ClockWords<'a> {
             RateClock::System(index) => (index, self.system),
             RateClock::SystemTopGroup(index) => (index, self.system_top_group),
             RateClock::AlwaysOn(index) => (index, self.always_on),
+            RateClock::ImageSignalProcessor(index) => (index, self.image_signal_processor),
+            RateClock::VideoOutput(index) => (index, self.video_output),
             _ => return None,
         };
         if (index as usize) < words.len() {
@@ -469,6 +520,8 @@ const fn clock_definition(clock: RateClock) -> Option<&'static ClockDefinition> 
         RateClock::System(index) => (index, &SYSTEM_CLOCK_TREE),
         RateClock::SystemTopGroup(index) => (index, &SYSTEM_TOP_GROUP_CLOCK_TREE),
         RateClock::AlwaysOn(index) => (index, &ALWAYS_ON_CLOCK_TREE),
+        RateClock::ImageSignalProcessor(index) => (index, &IMAGE_SIGNAL_PROCESSOR_CLOCK_TREE),
+        RateClock::VideoOutput(index) => (index, &VIDEO_OUTPUT_CLOCK_TREE),
         _ => return None,
     };
     if (index as usize) < tree.len() {
@@ -953,4 +1006,109 @@ pub(crate) const ALWAYS_ON_CLOCK_TREE: [ClockDefinition; 14] = [
         0
     ),
     clock!("rtc_cal", [RateClock::Oscillator], 0, 0),
+];
+
+/// **The ISP domain's rate tree**, one definition per clock number.
+///
+/// The ISP domain's own clocks sit on the SYS domain's `isp_top_core` (51) and `isp_top_axi`
+/// (52); `dvp_clk` is a board clock no register on the chip makes.
+#[allow(clippy::large_const_arrays)] // `clock_hertz` is a `const fn`, which cannot read a static.
+pub(crate) const IMAGE_SIGNAL_PROCESSOR_CLOCK_TREE: [ClockDefinition; 14] = [
+    clock!("dom4_apb_func", [RateClock::System(52)], 0, 4),
+    clock!("mipi_rx0_pxl", [RateClock::System(51)], 0, 4),
+    clock!(
+        "dvp_inv",
+        [RateClock::Board(BoardClock::DigitalVideoPortClockExternal)],
+        0,
+        0
+    ),
+    clock!("m31dphy_cfg_in", [RateClock::System(51)], 0, 5),
+    clock!("m31dphy_ref_in", [RateClock::System(51)], 0, 5),
+    clock!("m31dphy_tx_esc_lan0", [RateClock::System(51)], 0, 6),
+    clock!("vin_apb", [RateClock::ImageSignalProcessor(0)], 0, 0),
+    clock!("vin_sys", [RateClock::System(51)], 0, 4),
+    clock!("vin_pixel_if0", [RateClock::ImageSignalProcessor(1)], 0, 0),
+    clock!("vin_pixel_if1", [RateClock::ImageSignalProcessor(1)], 0, 0),
+    clock!("vin_pixel_if2", [RateClock::ImageSignalProcessor(1)], 0, 0),
+    clock!("vin_pixel_if3", [RateClock::ImageSignalProcessor(1)], 0, 0),
+    clock!(
+        "vin_p_axi_wr",
+        [
+            RateClock::ImageSignalProcessor(1),
+            RateClock::ImageSignalProcessor(2)
+        ],
+        1,
+        0
+    ),
+    clock!(
+        "ispv2_top_wrapper_c",
+        [
+            RateClock::ImageSignalProcessor(1),
+            RateClock::ImageSignalProcessor(2)
+        ],
+        1,
+        0
+    ),
+];
+
+/// **The VOUT domain's rate tree**, one definition per clock number.
+///
+/// The VOUT domain's own clocks sit on the SYS domain's `vout_src` (58), `vout_top_ahb` (61),
+/// `vout_top_axi` (62), `vout_top_hdmitx0_mclk` (63) and `i2stx0_bclk` (165);
+/// `hdmitx0_pixelclk` is a board clock no register on the chip makes.
+#[allow(clippy::large_const_arrays)] // `clock_hertz` is a `const fn`, which cannot read a static.
+pub(crate) const VIDEO_OUTPUT_CLOCK_TREE: [ClockDefinition; 18] = [
+    clock!("apb", [RateClock::System(61)], 0, 4),
+    clock!("dc8200_pix", [RateClock::System(58)], 0, 6),
+    clock!("dsi_sys", [RateClock::System(58)], 0, 5),
+    clock!("tx_esc", [RateClock::System(61)], 0, 5),
+    clock!("dc8200_axi", [RateClock::System(62)], 0, 0),
+    clock!("dc8200_core", [RateClock::System(62)], 0, 0),
+    clock!("dc8200_ahb", [RateClock::System(61)], 0, 0),
+    clock!(
+        "dc8200_pix0",
+        [
+            RateClock::VideoOutput(1),
+            RateClock::Board(
+                BoardClock::HighDefinitionMultimediaInterfaceTransmit0PixelClockExternal
+            )
+        ],
+        1,
+        0
+    ),
+    clock!(
+        "dc8200_pix1",
+        [
+            RateClock::VideoOutput(1),
+            RateClock::Board(
+                BoardClock::HighDefinitionMultimediaInterfaceTransmit0PixelClockExternal
+            )
+        ],
+        1,
+        0
+    ),
+    clock!(
+        "dom_vout_top_lcd",
+        [RateClock::VideoOutput(7), RateClock::VideoOutput(8)],
+        1,
+        0
+    ),
+    clock!("dsiTx_apb", [RateClock::VideoOutput(2)], 0, 0),
+    clock!("dsiTx_sys", [RateClock::VideoOutput(2)], 0, 0),
+    clock!(
+        "dsiTx_dpi",
+        [
+            RateClock::VideoOutput(1),
+            RateClock::Board(
+                BoardClock::HighDefinitionMultimediaInterfaceTransmit0PixelClockExternal
+            )
+        ],
+        1,
+        0
+    ),
+    clock!("dsiTx_txesc", [RateClock::VideoOutput(3)], 0, 0),
+    clock!("mipitx_dphy_txesc", [RateClock::VideoOutput(3)], 0, 0),
+    clock!("hdmi_tx_mclk", [RateClock::System(63)], 0, 0),
+    clock!("hdmi_tx_bclk", [RateClock::System(165)], 0, 0),
+    clock!("hdmi_tx_sys", [RateClock::VideoOutput(0)], 0, 0),
 ];
