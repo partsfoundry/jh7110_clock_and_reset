@@ -40,8 +40,8 @@ under `falsifications/` that makes it fail at its own assertion:
 - `is_deasserted`, `ClockWord::is_enabled` and `ClockWord::divider` read exactly the bit or field
   their definition names, for every word.
 - `clock_hertz` always answers: with both of `axi_cfg0`'s words symbolic, its chain answers a rate
-  no greater than the largest source rate or a refusal, and a clock past any table gets a refusal and no
-  out-of-range index.
+  no greater than the largest source rate or a refusal, and a clock past any of the five tables gets a
+  refusal and no out-of-range index.
 - A zero divider field gets a refusal: for any `bus_root` word and any `axi_cfg0` word whose
   divider field reads zero, `clock_hertz` refuses `axi_cfg0` with `RateError::ZeroDivider`.
 - The walk, over a window whose every read answers any word, for any plan of three System-Top-Group (STG) steps with

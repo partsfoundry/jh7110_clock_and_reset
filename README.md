@@ -15,7 +15,7 @@ for the TRNG (true random number generator), the Ethernet controller, Secure Dig
 MultiMediaCard (MMC) controllers and the I2C bus of the PMIC (power management integrated circuit).
 So do the camera receiver and display controller. The crate also holds
 the Ethernet transmit clock's parent as a tree assigns it, and a rate tree for every clock of the
-SYS, STG and always-on domains. It carries a plan out in one call, in either direction, and waits
+SYS, STG, always-on, ISP and VOUT domains. It carries a plan out in one call, in either direction, and waits
 for each reset within a bound you give. It never maps a register: you map the window and implement
 `RegisterAccess` with volatile accesses, and the walk says which word, which bit and in what order.
 It is `no_std`, depends on nothing, and its tests run on the host.

@@ -49,6 +49,12 @@ Nothing yet.
 - `one_based_divider`, `advanced_extensible_interface_configuration_0_hertz` and
   `inter_integrated_circuit_5_clock_hertz` keep their 0.1.0 answers: they read a zero divider as
   one, and the two rate functions keep their 2-, 2- and 4-bit field widths.
+- Added: `clock_hertz` answers for the ISP and VOUT domains too, through
+  `RateClock::image_signal_processor` and `RateClock::video_output` and the `ClockWords` slices
+  `with_image_signal_processor` and `with_video_output`. Two board clocks joined the sources a
+  chain can end at: `dvp_clk` and `hdmitx0_pixelclk`. Their tables transcribe Linux's ISP and
+  VOUT clock drivers at the commit the other tables cite; FreeBSD has no ISP or VOUT clock
+  driver at its cited commit. The new names are provisional until a names round settles them.
 - Added: a caller can turn a device back off. A `TearDownPlan` holds `TearDownStep`s of two kinds.
   `DisableClock` clears bit 31 and reads the word back. `AssertReset` sets the reset bit and waits for
   the status word to read asserted, within the same bound as a release. `tear_down` walks a
