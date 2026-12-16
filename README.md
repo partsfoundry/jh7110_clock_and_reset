@@ -149,84 +149,26 @@ finding the provider; this crate carries the domain as a type parameter instead.
 
 ## What is proven
 
-Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch under
-`falsifications/` that makes it fail at its own assertion, that:
-
-- every setter changes only its own field, and every offset, mask and physical address stays inside
-  its domain and window;
-- every fixed bring-up plan and teardown plan holds only ids of its domain. A bring-up enables every
-  clock before it releases a reset, and a teardown asserts every reset before it gates a clock;
-- the walks write in the order a plan names, write only the bits a step names, stop at the first
-  refusal, and read a reset's status no more than the bound;
-- `clock_hertz` always answers with a rate or a refusal, and refuses a zero divider field.
-
-[`docs/proofs.md`](docs/proofs.md) lists each property and its limits.
-
-Each harness has a falsification record at `falsifications/<module.path>.<harness>.patch`;
-"Running one falsification patch" below shows how to watch one fail.
-
-Not proved: that a plan's order is the one the silicon needs, which only a board shows. The proofs
-also leave out the walk when the lookup names another provider or fails, walks of more than three
-specifiers, the vendor tree's numbering, the SD divider arithmetic and the rate tree's values on
-silicon. Of the rate chains, the proofs cover only `axi_cfg0`'s and the clock numbers past each
-table. The host tests cover those cases by example, and one walks every clock in every table to a
-source. They also pin every offset against the numbering of both the upstream device-tree bindings
-and the vendor U-Boot, the order of each plan and each refusal.
+Kani harnesses (`cargo kani`, stock Kani) prove field and window bounds and the order of every fixed
+plan and teardown. They prove that each walk writes only the bits its steps name and stops at the
+first refusal, and that `clock_hertz` answers with a rate or a refusal. Each harness carries a
+falsification patch under `falsifications/`. [`docs/what-is-proven.md`](docs/what-is-proven.md)
+lists each property and its limits.
 
 ## The two device trees
 
-The upstream device tree names one controller node per domain (`starfive,jh7110-stgcrg`, `-aoncrg`,
-`-syscrg`, `-ispcrg`, `-voutcrg`). The vendor U-Boot tree a VisionFive 2 boots with names a clock
-node (`starfive,jh7110-clkgen`, `-clk-isp`, `-clk-vout`) and one reset node
-(`starfive,jh7110-reset`), each carrying the windows its `reg-names` tells apart. Each domain's
-window constant, such as `SYSTEM_WINDOW`, lists those spellings in the order to try them. Find the
-first node carrying one, and hand its `reg`
-entries (as `PhysicalRegion`s) and `reg-names` to `RegisterWindow::locate`, which picks the window
-by name, never by position, and refuses a node it cannot pick from. It takes only the window's own
-spellings, so the location it answers is one of that window's domain, but it cannot tell that the
-entries came from the node the spelling matched. A tree that names none, or a refused node, gets `RegisterWindow::fallback`, the address both trees agree on, with
-`is_from_tree()` false. Do not store through a fallback on a machine your tree does not name as a
-JH7110.
-
-`DeviceSpecifiers` walks a node's `clocks` and then its `resets` (a `DeviceProperties`, built by `DeviceProperties::new().with_clocks(c).with_resets(r)`) in place,
-calling back for each phandle's `#clock-cells`, `#reset-cells` and `compatible`. Each item is a
-`Result`: a typed step of one domain, or `DeviceSpecifier::Other` with the pointer handle (`phandle`) and raw cells of
-a specifier this crate makes no step of. Such a specifier names another provider, or an id past the
-domain's bounds, such as the vendor tree's virtual clock 298.
-`DeviceSpecifier` is `#[non_exhaustive]`, and a catch-all arm must refuse, as for an `Other` the
-caller does not know. The vendor tree numbers its clocks and resets across the domains in one list,
-and the walk splits out the SYS, STG and `AON` ones; an ISP or VOUT specifier is `Other`. It refuses a property that is not whole
-specifiers, and a JH7110 provider of other than one cell, and then yields nothing, since the rest of
-that list is unreadable.
-
-A step read from a tree is what the node names, not a known gate. Every number inside a domain's
-counts becomes an enable or a release, whether or not its word has a gate. The upstream `gmac0`
-node names `JH7110_AONCLK_GMAC0_TX_INV` (6), whose word has no gate. It names neither the transmit
-gate (5) nor the parent of `gtxc` (108). OpenBSD's `stfclock_enable_jh7110_aon` turns 6 into 5 and
-passes over every number that is not a gate it knows ([`stfclock.c`][openbsd-stfclock]). For
-`gmac0`, walk `Gmac0BringUp` instead of the node.
-
-Validate first, then walk and act: `validate()` walks a clone to the end and answers the first
-error, so a malformed fifth specifier is refused before the first four have touched a register. The
-pattern assumes the lookup answers the same on both walks. The walk copies nothing and has no
-capacity, so a node with nine steps (a Peripheral Component Interconnect (PCI) Express port) is read whole. OpenBSD acts during its
-walk: `clock_enable_all` and `reset_deassert_all` (in `ofw_clock.h`) pass index -1 to
-`clock_enable_idx` and `reset_deassert_idx` of [`ofw_clock.c`][openbsd-ofw-clock], which act on each
-entry as they read it. OpenBSD's `clock_next_clock` also reads an absent `#clock-cells` as zero
-cells, where this walk refuses it. `bring_up_specifiers` acts as OpenBSD does, one specifier at a
-time, so call `validate()` first. It refuses a specifier it makes no step of.
+The upstream device tree names one controller node per domain, and the vendor U-Boot tree names a
+clock node and one reset node, each carrying the windows its `reg-names` tells apart.
+`RegisterWindow::locate` picks a window by name, never by position, and `DeviceSpecifiers` walks a
+node's `clocks` and `resets` as typed steps. [`docs/device-trees.md`](docs/device-trees.md) covers
+both trees and the walk's refusals.
 
 ## Every clock and reset in the bindings
 
-The five domains' 265 clocks and 181 resets are public constants: `SYSTEM_CLOCK_CPU_ROOT` is
-`JH7110_SYSCLK_CPU_ROOT` (0), `SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS` is
-`JH7110_STGRST_SEC_AHB` (3), and so on. Each name spells the binding's identifier out, and each
-constant carries it in `#[doc(alias)]` for a reader to search by. The `names` module lists the expansions
-and the components no cited source expands. A plan names the clock it means,
-not a number the type system cannot check.
-
-`bindings/` holds the two upstream headers, and a test checks every constant's number against them,
-so a drifting number fails the build.
+The five domains' 265 clocks and 181 resets are public constants, each spelling the binding's
+identifier out and carrying it in `#[doc(alias)]`. A test checks every number against the upstream
+headers under `bindings/`. [`docs/clock-and-reset-names.md`](docs/clock-and-reset-names.md)
+describes the names.
 
 ## Build, test and prove
 
@@ -325,27 +267,8 @@ jh7110_clock_and_reset = "0.1"
 ## Clock and reset traits
 
 The crate implements no clock or reset trait and has no feature for one. A caller that already
-speaks such a trait writes a small adapter over the public pieces: `clock_offset`, `reset_bit`, a
-`RegisterAccess` of its own, and `bring_up`.
-
-The reasons are demand and weight:
-
-- embedded-hal 1.0 defines no clock or reset trait, so there is nothing there to implement.
-- The Rust traits that exist belong to one framework family. `rdif-clk` 0.5 and `rdif-reset` 0.2
-  have five and two dependents on crates.io (2026-12-12), all in the rcore-os tgoskits family, and
-  no user of this crate has asked for either.
-- Every `rdif` crate brings `alloc` and `rdif-base`, which pulls in `async-trait` (a procedural
-  macro), `paste`, `as-any`, `thiserror` and `rdif-def`. That cost does not belong in the default
-  graph of a `no_std` register crate, nor behind a feature, which still puts the dependencies in
-  every user's lockfile.
-- The traits would not stop an adapter: `rdif-clk` and `rdif-reset` let a provider refuse an id
-  (`KError::InvalidArg`, `ResetError::Unsupported`), so an adapter answers what this crate
-  computes and refuses the rest. Nothing in the crate is missing; a driver that wants an adapter
-  is.
-- FreeBSD's `clknode` and `hwreset` and Linux's frameworks are C interfaces to a kernel's registry,
-  not Rust traits.
-
-An adapter belongs in a separate crate, written when a driver outside this one wants it.
+speaks such a trait writes a small adapter over the public pieces. [`docs/clock-and-reset-traits.md`](docs/clock-and-reset-traits.md)
+gives the reasons and where an adapter belongs.
 
 ## Hardware evidence
 
@@ -398,14 +321,8 @@ gave 32 bytes.
 
 No crate on crates.io describes the JH7110's clock and reset registers, so this section names no
 crate peer. A reader otherwise has the three kernel drivers, the vendor's manual, or a bare volatile
-write.
-
-Linux 7.3 registers the same words with its clock and reset frameworks, one provider per
-domain. OpenBSD's `stfclock.c` at `67bfa48` sets the bit and returns. NetBSD's [`jh7110_clkc.c`](https://github.com/NetBSD/src/blob/9a62250b4c30ec850d171e8ebbdd8e605c902e13/sys/arch/riscv/starfive/jh7110_clkc.c)
-at `9a62250` reads the status back, by a count. Each leaves a device's clock and reset order to its
-driver, and hands over a rate as a bare number. This crate keeps the order in a plan you can read
-before it runs, reads each clock word back, and answers each refusal as a typed error. Read on
-2026-12-15; [`docs/compared-crates.toml`](https://github.com/partsfoundry/jh7110_clock_and_reset/blob/main/docs/compared-crates.toml)
+write. [`docs/how-it-differs.md`](docs/how-it-differs.md) gives the comparison read on 2026-12-15;
+[`docs/compared-crates.toml`](https://github.com/partsfoundry/jh7110_clock_and_reset/blob/main/docs/compared-crates.toml)
 holds the dates.
 
 ## Minimum Rust version
