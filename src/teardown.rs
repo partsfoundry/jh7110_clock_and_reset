@@ -17,16 +17,22 @@ use crate::*;
 /// part of its plan's type and a plan of the other direction does not compile. A teardown takes no
 /// parent step: it leaves a multiplexer as it found it, since a parent is the board's choice and
 /// not a device's state.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[non_exhaustive]
 pub enum TearDownStep<D> {
     /// **Clear [`CLOCK_ENABLE`] in the domain's word for this clock**, every other bit as found,
     /// then read the word back. A word that still reads enabled stops the walk, as a clock whose
     /// gate did not take its write.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[doc(alias = "gate")]
     DisableClock(ClockId<D>),
     /// **Set this reset's bit in the domain's assert word**, then wait for its status bit to read
     /// as asserted (not [`is_deasserted`]): the step that holds a device in reset. A line that never
     /// reads asserted within the walk's bound stops the walk.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     AssertReset(ResetId<D>),
 }
 
@@ -50,10 +56,7 @@ pub enum TearDownStep<D> {
 /// ```compile_fail,E0308
 /// use jh7110_clock_and_reset::{tear_down, RegisterAccess, SystemTopGroup, ENTROPY_BRING_UP, SYSTEM_TOP_GROUP};
 /// # struct Window;
-/// # impl RegisterAccess<SystemTopGroup> for Window {
-/// #     fn read(&mut self, _: u32) -> u32 { 0 }
-/// #     fn write(&mut self, _: u32, _: u32) {}
-/// # }
+/// # impl RegisterAccess<SystemTopGroup> for Window { fn read(&mut self, _: u32) -> u32 { 0 } fn write(&mut self, _: u32, _: u32) {} }
 ///
 /// let _ = tear_down(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut Window, 1000);
 /// ```
@@ -63,25 +66,28 @@ pub enum TearDownStep<D> {
 /// ```compile_fail,E0308
 /// use jh7110_clock_and_reset::{bring_up, RegisterAccess, SystemTopGroup, ENTROPY_TEAR_DOWN, SYSTEM_TOP_GROUP};
 /// # struct Window;
-/// # impl RegisterAccess<SystemTopGroup> for Window {
-/// #     fn read(&mut self, _: u32) -> u32 { 0 }
-/// #     fn write(&mut self, _: u32, _: u32) {}
-/// # }
+/// # impl RegisterAccess<SystemTopGroup> for Window { fn read(&mut self, _: u32) -> u32 { 0 } fn write(&mut self, _: u32, _: u32) {} }
 ///
 /// let _ = bring_up(&SYSTEM_TOP_GROUP, ENTROPY_TEAR_DOWN, &mut Window, 1000);
 /// ```
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 pub struct TearDownPlan<'a, D> {
     steps: &'a [TearDownStep<D>],
 }
 
 impl<'a, D> TearDownPlan<'a, D> {
     /// A teardown plan of these steps, walked in slice order.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn new(steps: &'a [TearDownStep<D>]) -> Self {
         TearDownPlan { steps }
     }
 
     /// The steps, in the order to take them.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn steps(&self) -> &'a [TearDownStep<D>] {
         self.steps
@@ -189,6 +195,8 @@ impl<D> core::fmt::Debug for TearDownPlan<'_, D> {
 ///     ]
 /// );
 /// ```
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "tear down")]
 pub const ENTROPY_TEAR_DOWN: TearDownPlan<'static, SystemTopGroup> = TearDownPlan::new(&[
     TearDownStep::AssertReset(SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
@@ -200,6 +208,8 @@ pub const ENTROPY_TEAR_DOWN: TearDownPlan<'static, SystemTopGroup> = TearDownPla
 
 /// **What takes the PMIC bus down again**: [`POWER_MANAGEMENT_CHIP_BUS_BRING_UP`]'s steps in
 /// reverse, the reset asserted before the clock is gated.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "tear down")]
 pub const POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN: TearDownPlan<'static, System> =
     TearDownPlan::new(&[
@@ -211,6 +221,8 @@ pub const POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN: TearDownPlan<'static, System> =
 /// microSD slot): [`SD_IO_BRING_UP`]'s steps in reverse, each reset asserted before its clocks are
 /// gated. A caller that walked a slot's bring-up can walk its teardown and leave the controller as
 /// it found it.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "sdio")]
 #[doc(alias = "tear down")]
 pub const SD_IO_TEAR_DOWN: [TearDownPlan<'static, System>; 2] = [
@@ -235,6 +247,8 @@ pub const SD_IO_TEAR_DOWN: [TearDownPlan<'static, System>; 2] = [
 /// DMA engine and the STG domain's own clock and reset words sit behind it, and the upstream Linux
 /// driver marks the clock critical so that it is never gated. A bus every STG device shares is not
 /// one device's to turn off, so the crate has no teardown plan for it.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "pcie")]
 #[doc(alias = "stg")]
 #[doc(alias = "tear down")]
@@ -270,8 +284,10 @@ pub(crate) const fn port_tear_down_steps(port: usize) -> [TearDownStep<SystemTop
 
 /// **What takes the ISP controller's SYS parent half down again**:
 /// [`IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP`]'s steps in reverse, every reset asserted before any
-/// clock is gated. Walk [`MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN`] first, so the camera
+/// clock is gated. Walk [`MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_TEAR_DOWN`] first, so the camera
 /// receiver is held in reset before its parent clocks stop.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "ispcrg")]
 #[doc(alias = "tear down")]
 pub const IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN: TearDownPlan<'static, System> =
@@ -296,6 +312,8 @@ pub const IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN: TearDownPlan<'static, System>
 /// [`VIDEO_OUTPUT_SYSTEM_BRING_UP`]'s steps in reverse, every reset asserted before any clock is
 /// gated. Walk [`DISPLAY_CONTROLLER_TEAR_DOWN`] first, so the display controller is held in reset
 /// before its parent clocks stop.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "voutcrg")]
 #[doc(alias = "tear down")]
 pub const VIDEO_OUTPUT_SYSTEM_TEAR_DOWN: TearDownPlan<'static, System> = TearDownPlan::new(&[
@@ -315,14 +333,16 @@ pub const VIDEO_OUTPUT_SYSTEM_TEAR_DOWN: TearDownPlan<'static, System> = TearDow
 ]);
 
 /// **What takes the MIPI camera serial interface 2 receiver down again**:
-/// [`MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP`]'s steps in reverse, every reset asserted
+/// [`MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_BRING_UP`]'s steps in reverse, every reset asserted
 /// before any clock is gated. A caller walks [`IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP`] first and
 /// turns on `JH7110_PD_ISP` before the bring-up plan; it walks this teardown and then
 /// [`IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN`] to take the whole camera pipeline down.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "csi2rx")]
 #[doc(alias = "MIPI CSI-2")]
 #[doc(alias = "tear down")]
-pub const MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN: TearDownPlan<
+pub const MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_TEAR_DOWN: TearDownPlan<
     'static,
     ImageSignalProcessor,
 > = TearDownPlan::new(&[
@@ -344,6 +364,8 @@ pub const MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN: TearDownPlan<
 /// gated. A caller walks [`VIDEO_OUTPUT_SYSTEM_BRING_UP`] first and turns on `JH7110_PD_VOUT`
 /// before the bring-up plan; it walks this teardown and then [`VIDEO_OUTPUT_SYSTEM_TEAR_DOWN`] to
 /// take the whole display pipeline down.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "dc8200")]
 #[doc(alias = "display controller")]
 #[doc(alias = "tear down")]
@@ -392,6 +414,8 @@ pub const DISPLAY_CONTROLLER_TEAR_DOWN: TearDownPlan<'static, VideoOutput> = Tea
 ///         .all(|step| matches!(step, TearDownStep::DisableClock(_)))
 /// );
 /// ```
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Gmac0TearDown {
     always_on: TearDownPlan<'static, AlwaysOn>,
@@ -400,12 +424,16 @@ pub struct Gmac0TearDown {
 
 impl Gmac0TearDown {
     /// **The always-on half, walked first**: the two resets, then the three clocks.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn always_on(&self) -> TearDownPlan<'static, AlwaysOn> {
         self.always_on
     }
 
     /// **The SYS half, walked after the always-on half**: the three SYS clocks.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn system(&self) -> TearDownPlan<'static, System> {
         self.system
@@ -437,6 +465,8 @@ const GMAC0_SYSTEM_TEAR_DOWN_STEPS: [TearDownStep<System>; 3] = [
 ];
 
 /// **`gmac0`'s teardown as the chip gives it**; see [`Gmac0TearDown`].
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "gmac0")]
 #[doc(alias = "tear down")]
 pub const GMAC0_TEAR_DOWN: Gmac0TearDown = Gmac0TearDown {

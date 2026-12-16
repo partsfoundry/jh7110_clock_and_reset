@@ -16,6 +16,8 @@ use crate::*;
 ///
 /// let location: WindowLocation<SystemTopGroup> = ALWAYS_ON_WINDOW.fallback();
 /// ```
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 pub struct WindowLocation<D> {
     pub(crate) base_physical_address: u64,
     pub(crate) size_bytes: u64,
@@ -26,12 +28,16 @@ pub struct WindowLocation<D> {
 
 impl<D> WindowLocation<D> {
     /// Physical base of the register window.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn base_physical_address(&self) -> u64 {
         self.base_physical_address
     }
 
     /// Its size in bytes.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn size_bytes(&self) -> u64 {
         self.size_bytes
@@ -40,12 +46,16 @@ impl<D> WindowLocation<D> {
     /// **True when the device tree said so, false when this is the window's constant.** The one
     /// answer a caller's log must carry: a base that came from a constant is a base nobody on
     /// that machine confirmed, and a reader three months later cannot re-derive which it was.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn is_from_tree(&self) -> bool {
         self.from_tree
     }
 
     /// Which `compatible` string matched, or `None` when nothing did and the constant was used.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn compatible(&self) -> Option<&'static [u8]> {
         self.compatible
@@ -111,24 +121,32 @@ impl<D> core::fmt::Debug for WindowLocation<D> {
 /// the upstream tree's dedicated STG clock-and-reset controller node.
 ///
 /// The vendor string is `starfive,jh7110-stgcrg`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "clock and reset generator")]
 pub const COMPATIBLE_SYSTEM_TOP_GROUP_CLOCK_AND_RESET_GENERATOR: &[u8] = b"starfive,jh7110-stgcrg";
 
 /// **Vendor clock generator** (the `clkgen` node, \[vendor-dts\]): the vendor U-Boot's single
 /// clock controller covering sys, stg and aon. This is the one the firmware of a VisionFive 2 actually
 /// serves, if it serves either.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "clock generator")]
 pub const COMPATIBLE_VENDOR_CLOCK_GENERATOR: &[u8] = b"starfive,jh7110-clkgen";
 
 /// **Vendor reset generator** (the `rstgen` node, \[vendor-dts\]): the vendor U-Boot's separate
 /// reset controller, whose `reg` list covers every window. Tried last: it names the same
 /// address as the clkgen node, so it is only reached by a tree that carries one and not the other.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "reset generator")]
 pub const COMPATIBLE_VENDOR_RESET_GENERATOR: &[u8] = b"starfive,jh7110-reset";
 
 /// **ISP clock and reset generator (CRG)**, the device tree's `ispcrg` node (\[dts\]):
 /// the upstream tree's dedicated image signal processor clock-and-reset controller node,
 /// `ispcrg: clock-controller@19810000`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "clock and reset generator")]
 #[doc(alias = "image signal processor")]
 pub const COMPATIBLE_IMAGE_SIGNAL_PROCESSOR_CLOCK_AND_RESET_GENERATOR: &[u8] =
@@ -136,6 +154,8 @@ pub const COMPATIBLE_IMAGE_SIGNAL_PROCESSOR_CLOCK_AND_RESET_GENERATOR: &[u8] =
 
 /// **Vendor ISP clock generator** (the `clkisp` node, \[vendor-dts\]): the vendor U-Boot's clock
 /// controller for the image signal processor domain, whose single window `reg-names` calls `isp`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "clock generator")]
 #[doc(alias = "image signal processor")]
 pub const COMPATIBLE_VENDOR_IMAGE_SIGNAL_PROCESSOR_CLOCK_GENERATOR: &[u8] =
@@ -149,12 +169,16 @@ const VENDOR_RESET_GENERATOR_IMAGE_SIGNAL_PROCESSOR_NAME: &[u8] = b"ispcrg";
 /// **VOUT clock and reset generator (CRG)**, the device tree's `voutcrg` node (\[dts\]):
 /// the upstream tree's dedicated video output clock-and-reset controller node,
 /// `voutcrg: clock-controller@295c0000`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "clock and reset generator")]
 #[doc(alias = "video output")]
 pub const COMPATIBLE_VIDEO_OUTPUT_CLOCK_AND_RESET_GENERATOR: &[u8] = b"starfive,jh7110-voutcrg";
 
 /// **Vendor VOUT clock generator** (the `clkvout` node, \[vendor-dts\]): the vendor U-Boot's
 /// clock controller for the video output domain, whose single window `reg-names` calls `vout`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "clock generator")]
 #[doc(alias = "video output")]
 pub const COMPATIBLE_VENDOR_VIDEO_OUTPUT_CLOCK_GENERATOR: &[u8] = b"starfive,jh7110-clk-vout";
@@ -173,6 +197,8 @@ const VENDOR_RESET_GENERATOR_SYSTEM_TOP_GROUP_NAME: &[u8] = b"stgcrg";
 /// the upstream tree's dedicated SYS clock-and-reset controller node, `syscrg: clock-controller@13020000`.
 ///
 /// The vendor string is `starfive,jh7110-syscrg`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "clock and reset generator")]
 pub const COMPATIBLE_SYSTEM_CLOCK_AND_RESET_GENERATOR: &[u8] = b"starfive,jh7110-syscrg";
 
@@ -184,17 +210,25 @@ const VENDOR_RESET_GENERATOR_SYSTEM_NAME: &[u8] = b"syscrg";
 
 /// One way a device tree names a domain's window: a node's `compatible`, and the `reg-names`
 /// entry that selects the window when the node carries several.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct WindowSpelling {
     /// The node's `compatible` string.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub compatible: &'static [u8],
     /// The `reg-names` entry naming the window, or `None` for a node whose single `reg` is it.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub window: Option<&'static [u8]>,
 }
 
 /// How many `reg` entries a matched node may carry. Five, because the vendor `rstgen` node names
 /// five windows and a short buffer would silently truncate the list `reg-names` is indexing into.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 pub const MAXIMUM_REGISTER_ENTRIES: usize = 5;
 
 /// **Where the domain `D`'s registers are, in every spelling the two trees use.**
@@ -208,6 +242,8 @@ pub const MAXIMUM_REGISTER_ENTRIES: usize = 5;
 /// OpenBSD's `stfclock_attach` maps its node's one `reg` and picks the domain's functions by
 /// comparing the node's `compatible` when the driver runs (\[openbsd-stfclock\]). Here the domain
 /// is part of the window's type, and its locations keep it.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 pub struct RegisterWindow<D> {
     pub(crate) spellings: &'static [WindowSpelling],
     pub(crate) base_physical_address: u64,
@@ -248,24 +284,32 @@ impl<D> core::fmt::Debug for RegisterWindow<D> {
 
 impl<D> RegisterWindow<D> {
     /// The spellings to try, in order.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn spellings(&self) -> &'static [WindowSpelling] {
         self.spellings
     }
 
     /// The window's base in both published trees.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn base_physical_address(&self) -> u64 {
         self.base_physical_address
     }
 
     /// The window's size in both published trees.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn size_bytes(&self) -> u64 {
         self.size_bytes
     }
 
     /// The answer for a tree that names none of [`RegisterWindow::spellings`].
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn fallback(&self) -> WindowLocation<D> {
         WindowLocation {
@@ -311,6 +355,8 @@ impl<D> RegisterWindow<D> {
     /// );
     /// # Ok::<(), Error>(())
     /// ```
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub fn locate(
         &self,
         spelling: &WindowSpelling,
@@ -349,6 +395,8 @@ impl<D> RegisterWindow<D> {
 }
 
 /// **The STG window**, where the TRNG's clocks and reset live.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "stg", alias = "STG_WINDOW")]
 pub const SYSTEM_TOP_GROUP_WINDOW: RegisterWindow<SystemTopGroup> = RegisterWindow {
     spellings: &[
@@ -371,6 +419,8 @@ pub const SYSTEM_TOP_GROUP_WINDOW: RegisterWindow<SystemTopGroup> = RegisterWind
 };
 
 /// **The always-on window**, where `gmac0`'s bus clocks, transmit clock and resets live.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "aon", alias = "AON_WINDOW")]
 pub const ALWAYS_ON_WINDOW: RegisterWindow<AlwaysOn> = RegisterWindow {
     spellings: &[
@@ -393,6 +443,8 @@ pub const ALWAYS_ON_WINDOW: RegisterWindow<AlwaysOn> = RegisterWindow {
 };
 
 /// **The SYS window**, where I2C5's clock and reset live.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "sys", alias = "SYS_WINDOW")]
 pub const SYSTEM_WINDOW: RegisterWindow<System> = RegisterWindow {
     spellings: &[
@@ -417,6 +469,8 @@ pub const SYSTEM_WINDOW: RegisterWindow<System> = RegisterWindow {
 /// **The ISP window**, where the camera pipeline's own clocks and resets live. It answers only
 /// after the PMU's `JH7110_PD_ISP` domain and [`SYSTEM`]'s parent clocks are on; see
 /// [`IMAGE_SIGNAL_PROCESSOR`].
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "isp", alias = "ISP_WINDOW")]
 pub const IMAGE_SIGNAL_PROCESSOR_WINDOW: RegisterWindow<ImageSignalProcessor> = RegisterWindow {
     spellings: &[
@@ -441,6 +495,8 @@ pub const IMAGE_SIGNAL_PROCESSOR_WINDOW: RegisterWindow<ImageSignalProcessor> = 
 /// **The VOUT window**, where the display, HDMI and MIPI DSI clocks and resets live. It answers
 /// only after the PMU's `JH7110_PD_VOUT` domain and [`SYSTEM`]'s parent clocks are on; see
 /// [`VIDEO_OUTPUT`].
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "vout", alias = "VOUT_WINDOW")]
 pub const VIDEO_OUTPUT_WINDOW: RegisterWindow<VideoOutput> = RegisterWindow {
     spellings: &[
@@ -463,10 +519,16 @@ pub const VIDEO_OUTPUT_WINDOW: RegisterWindow<VideoOutput> = RegisterWindow {
 };
 
 /// **One entry of a node's `reg`**: where a register window starts and how long it is.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PhysicalRegion {
     /// Physical base of the window.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub base_physical_address: u64,
     /// Its size in bytes.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub size_bytes: u64,
 }

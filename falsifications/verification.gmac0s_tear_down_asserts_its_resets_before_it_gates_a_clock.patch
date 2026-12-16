@@ -6,10 +6,9 @@ resets, so the teardown stops a clock while the controller is still out of reset
 Expected to fail: `assert!(is_gmac0_tear_down_in_order(&GMAC0_TEAR_DOWN))`.
 
 diff --git a/src/teardown.rs b/src/teardown.rs
-index 9cb273e..fded22c 100644
 --- a/src/teardown.rs
 +++ b/src/teardown.rs
-@@ -414,12 +414,12 @@ impl Gmac0TearDown {
+@@ -442,12 +442,12 @@
  
  /// `gmac0`'s always-on teardown steps.
  const GMAC0_ALWAYS_ON_TEAR_DOWN_STEPS: [TearDownStep<AlwaysOn>; 5] = [

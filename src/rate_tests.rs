@@ -624,7 +624,7 @@ fn review_scenario_a_a_multiplexer_value_past_the_inputs_is_refused() {
 }
 
 #[test]
-fn a_four_input_multiplexer_refuses_its_fifth_value() {
+fn a_four_input_multiplexer_refuses_a_value_past_its_inputs() {
     let rates = test_rates();
     let mut system = [1u32; 44];
     // `ddr_bus` (43) has four inputs; the field reads 4.

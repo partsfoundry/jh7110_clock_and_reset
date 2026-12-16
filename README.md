@@ -123,7 +123,7 @@ sets the line's bit and waits for the status word to read asserted. A teardown t
 `TearDownError`, which names the step as `BringUpError` does. Each device has a teardown plan
 that reverses its bring-up, asserting every reset before it gates a clock: `ENTROPY_TEAR_DOWN`,
 `POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN`, `SD_IO_TEAR_DOWN`, `PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN`,
-`IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN`, `MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN`,
+`IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN`, `MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_TEAR_DOWN`,
 `VIDEO_OUTPUT_SYSTEM_TEAR_DOWN`, `DISPLAY_CONTROLLER_TEAR_DOWN` and `GMAC0_TEAR_DOWN`.
 `tear_down_gmac0` walks the Ethernet controller's across both windows. No plan
 turns off `PCI_EXPRESS_SYSTEM_BRING_UP`'s bus, which every STG device shares.

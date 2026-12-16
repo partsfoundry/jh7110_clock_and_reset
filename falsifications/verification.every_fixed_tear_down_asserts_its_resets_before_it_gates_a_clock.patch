@@ -8,7 +8,8 @@ Expected to fail: `assert!(asserts_before_gating(ENTROPY_TEAR_DOWN.steps(), &SYS
 diff --git a/src/teardown.rs b/src/teardown.rs
 --- a/src/teardown.rs
 +++ b/src/teardown.rs
-@@ -192,8 +192,8 @@ impl<D> core::fmt::Debug for TearDownPlan<'_, D> {
+@@ -199,11 +199,11 @@
+ /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
  #[doc(alias = "tear down")]
  pub const ENTROPY_TEAR_DOWN: TearDownPlan<'static, SystemTopGroup> = TearDownPlan::new(&[
 -    TearDownStep::AssertReset(SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
@@ -18,3 +19,5 @@ diff --git a/src/teardown.rs b/src/teardown.rs
 +    TearDownStep::AssertReset(SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
      TearDownStep::DisableClock(SYSTEM_TOP_GROUP_CLOCK_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
  ]);
+
+ /// **What takes the PMIC bus down again**: [`POWER_MANAGEMENT_CHIP_BUS_BRING_UP`]'s steps in

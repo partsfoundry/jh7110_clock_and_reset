@@ -21,6 +21,8 @@ use crate::*;
 /// assert_eq!(properties.resets(), None);
 /// assert_eq!(DeviceProperties::default(), DeviceProperties::new());
 /// ```
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct DeviceProperties<'a> {
@@ -30,6 +32,8 @@ pub struct DeviceProperties<'a> {
 
 impl<'a> DeviceProperties<'a> {
     /// A node that states neither property.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn new() -> Self {
         Self {
@@ -40,6 +44,8 @@ impl<'a> DeviceProperties<'a> {
 
     /// The node's `clocks`: specifiers of a phandle and as many cells as its provider's
     /// `#clock-cells` says.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn with_clocks(self, clocks: &'a [u8]) -> Self {
         Self {
@@ -50,6 +56,8 @@ impl<'a> DeviceProperties<'a> {
 
     /// The node's `resets`: specifiers of a phandle and as many cells as its provider's
     /// `#reset-cells` says.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn with_resets(self, resets: &'a [u8]) -> Self {
         Self {
@@ -59,12 +67,16 @@ impl<'a> DeviceProperties<'a> {
     }
 
     /// The node's `clocks`, or `None` when the node does not state the property.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn clocks(&self) -> Option<&'a [u8]> {
         self.clocks
     }
 
     /// The node's `resets`, or `None` when the node does not state the property.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn resets(&self) -> Option<&'a [u8]> {
         self.resets
@@ -79,25 +91,39 @@ impl<'a> DeviceProperties<'a> {
 /// It is `#[non_exhaustive]`: a later release can add a domain. A `match`'s catch-all arm must
 /// refuse, as it does for an [`Other`](DeviceSpecifier::Other) the caller does not know: the node
 /// needs a step the caller cannot take.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum DeviceSpecifier<'a> {
     /// A clock to enable or a reset to release in the SYS domain.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     System(Step<System>),
     /// A clock to enable or a reset to release in the STG domain.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     SystemTopGroup(Step<SystemTopGroup>),
     /// A clock to enable or a reset to release in the always-on domain.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     AlwaysOn(Step<AlwaysOn>),
     /// **A specifier this crate makes no step of**: another provider's, or a JH7110 provider's
     /// number that has no register word in the three domains this walk reads. The vendor tree's
     /// virtual clock 298 is one; any specifier of an ISP or VOUT provider is another, since this
     /// walk does not read those two domains. The caller sees it and decides what it costs.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     Other {
         /// The provider's pointer handle, the device tree `phandle`.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         #[doc(alias = "phandle")]
         pointer_handle: u32,
         /// The specifier's cells after the phandle, as many as the provider's `#clock-cells` or
         /// `#reset-cells` says, read in place from the property.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         cells: &'a [u8],
     },
 }
@@ -232,6 +258,8 @@ fn numbering(compatible: &[u8], is_clock: bool) -> Option<Option<DescribedDomain
 /// they read it, and `clock_next_clock` reads an absent `#clock-cells` as zero cells
 /// (\[openbsd-ofw-clock\]). Here
 /// the crate refuses an absent count, only reads, and leaves the registers to the caller's driver.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[derive(Clone)]
 pub struct DeviceSpecifiers<'a, P> {
     clocks: &'a [u8],
@@ -284,6 +312,8 @@ impl<'a, P> DeviceSpecifiers<'a, P> {
     ///     other => panic!("expected the clock, got {other:?}"),
     /// }
     /// ```
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub fn new(properties: DeviceProperties<'a>, provider: P) -> Self {
         let clocks = properties.clocks().unwrap_or(&[]);
@@ -337,6 +367,8 @@ where
     /// assert_eq!(steps.next(), None);
     /// # Ok::<(), Error<()>>(())
     /// ```
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub fn validate(&self) -> Result<(), Error<E>> {
         self.clone().try_for_each(|item| item.map(drop))
     }

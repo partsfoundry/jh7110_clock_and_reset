@@ -27,143 +27,231 @@ use core::convert::Infallible;
 /// let refused = DeviceSpecifiers::new(properties, provider).validate();
 /// assert!(matches!(refused, Err(Error::PartialSpecifier { length_bytes: 3, .. })));
 /// ```
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Error<E = Infallible> {
     /// The caller's phandle lookup failed. The walk stops at the first failure.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[non_exhaustive]
     Lookup {
         /// The lookup's own error.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         source: E,
     },
     /// A property ends inside a specifier: what is left is shorter than a phandle and the cells
     /// its provider declares, so its last specifier is cut short.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[non_exhaustive]
     PartialSpecifier {
         /// The property's name in the tree, such as `"clocks"`.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         property: &'static str,
         /// The property's length.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         length_bytes: usize,
     },
     /// A specifier's provider does not have exactly one cell where this crate needs one: a JH7110
     /// provider in `clocks` or `resets` declaring another number, or any provider in an
     /// assigned-clocks list declaring another number or none.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[non_exhaustive]
     ProviderNotOneCell {
         /// The property's name in the tree.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         property: &'static str,
         /// The provider's pointer handle, the device tree `phandle`.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         #[doc(alias = "phandle")]
         pointer_handle: u32,
     },
     /// A provider answered no one-word `#clock-cells` or `#reset-cells`, so how long its
     /// specifier is, and where the next one starts, is unknown.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[non_exhaustive]
     ProviderCellsUnreadable {
         /// The property's name in the tree.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         property: &'static str,
         /// The provider's pointer handle, the device tree `phandle`.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         #[doc(alias = "phandle")]
         pointer_handle: u32,
     },
     /// `assigned-clock-parents` has more entries than `assigned-clocks`, so a parent pairs with no
     /// clock.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[non_exhaustive]
     MoreParentsThanClocks {
         /// How many specifiers `assigned-clocks` holds.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         clock_count: usize,
         /// How many specifiers `assigned-clock-parents` holds.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         parent_count: usize,
     },
     /// `assigned-clocks` names `gmac0_tx` twice.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     TransmitClockAssignedTwice,
     /// The parent assigned to `gmac0_tx` is neither of its multiplexer's two inputs.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[non_exhaustive]
     TransmitParentNotAnInput {
         /// The parent specifier's pointer handle, the device tree `phandle`.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         #[doc(alias = "phandle")]
         pointer_handle: u32,
         /// The parent specifier's clock identifier.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         clock: u32,
     },
     /// The spelling handed over is not one of the window's own, so it names another window.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     SpellingOfAnotherWindow,
     /// The matched node has no `reg` entry.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     RegisterEntriesAbsent,
     /// The matched node carries several windows and no `reg-names`, so no window can be picked by
     /// name.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     RegisterNamesAbsent,
     /// The node's `reg-names` does not name the window asked for.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     RegisterNameNotFound,
     /// The node's `reg-names` names the window at a position past the end of its `reg`.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[non_exhaustive]
     RegisterNamePastEntries {
         /// The window's position in `reg-names`.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         index: usize,
         /// How many `reg` entries the node has.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         entry_count: usize,
     },
     /// A clock parent wider than the six-bit multiplexer field.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[non_exhaustive]
     ParentTooWide {
         /// The parent asked for.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         parent: u32,
     },
     /// A clock divider wider than the 24-bit divider field.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[non_exhaustive]
     DividerTooWide {
         /// The divider asked for.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         divider: u32,
     },
     /// A walk set a clock's enable bit, and the word read back has bit 31 clear: the window has no
     /// gate there, or the write did not land.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[non_exhaustive]
     ClockNotEnabled {
         /// The clock's word as the walk read it back.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         clock_word: u32,
     },
     /// A walk cleared a clock's enable bit, and the word read back still has bit 31 set: the write
     /// did not land.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[doc(alias = "gate")]
     #[non_exhaustive]
     ClockNotDisabled {
         /// The clock's word as the walk read it back.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         clock_word: u32,
     },
     /// A walk released a reset, and its status bit did not read released within the walk's bound.
     /// A clock the line needs is off, or the bound is too short for the line.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[non_exhaustive]
     ResetNotDeasserted {
         /// The last status word the walk read for this line. With a bound of zero, the walk reads
         /// none after its write, and this is the word it read before.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         status_word: u32,
     },
     /// A walk asserted a reset, and its status bit did not read asserted within the walk's bound.
     /// The bound is too short for the line.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[non_exhaustive]
     ResetNotAsserted {
         /// The last status word the walk read for this line. With a bound of zero, the walk reads
         /// none after its write, and this is the word it read before.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         status_word: u32,
     },
     /// A plan names a clock past its domain's clocks, so it has no word to write.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[non_exhaustive]
     ClockOutsideDomain {
         /// The clock's number.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         clock: u32,
     },
     /// A plan names a reset past its domain's resets, so it has no bit to clear.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[non_exhaustive]
     ResetOutsideDomain {
         /// The reset's number.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         reset: u32,
     },
     /// A node names a specifier this crate makes no step of
     /// ([`DeviceSpecifier::Other`](crate::DeviceSpecifier::Other)): another provider's, or a number
     /// with no register word.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[non_exhaustive]
     SpecifierNotAStep {
         /// The specifier's pointer handle, the device tree `phandle`.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         #[doc(alias = "phandle")]
         pointer_handle: u32,
     },

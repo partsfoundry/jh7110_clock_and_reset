@@ -6,13 +6,12 @@ an input the tree never named.
 
 Expected to fail: the harness's check that the parent the tree named is the input answered.
 
-diff --git a/src/lib.rs b/src/lib.rs
-index 1533a7f..8f7b8dc 100644
---- a/src/lib.rs
-+++ b/src/lib.rs
-@@ -1095,12 +1095,7 @@ pub fn gmac0_transmit_parent<'t, E>(
+diff --git a/src/gmac.rs b/src/gmac.rs
+--- a/src/gmac.rs
++++ b/src/gmac.rs
+@@ -426,12 +426,7 @@
              {
-                 TransmitParent::GigabitTransmit
+                 TransmitParent::GigabitTransmitSource
              }
 -            _ => {
 -                return Err(Error::TransmitParentNotAnInput {
@@ -20,7 +19,7 @@ index 1533a7f..8f7b8dc 100644
 -                    clock: parent.id,
 -                });
 -            }
-+            _ => TransmitParent::GigabitTransmit,
++            _ => TransmitParent::GigabitTransmitSource,
          };
          if found.is_some() {
              return Err(Error::TransmitClockAssignedTwice);

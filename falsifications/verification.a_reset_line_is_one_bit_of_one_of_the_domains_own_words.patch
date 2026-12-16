@@ -6,10 +6,9 @@ word and a bit, a store into a line the domain does not have.
 Expected to fail: the harness's `assert!(id < domain.reset_count())` on a returned reset line.
 
 diff --git a/src/lib.rs b/src/lib.rs
-index 1533a7f..a83d902 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1787,7 +1787,7 @@ impl<D> Domain<D> {
+@@ -1560,7 +1560,7 @@
      #[must_use]
      pub const fn reset_bit(&self, reset: ResetId<D>) -> Option<ResetBit> {
          let id = reset.index;

@@ -1038,7 +1038,7 @@ fn a_node_with_nine_steps_yields_all_nine() {
 }
 
 #[test]
-fn validate_refuses_a_malformed_fifth_specifier_before_any_step_is_acted_on() {
+fn validate_refuses_a_malformed_trailing_specifier_before_any_step_is_acted_on() {
     // Four good clocks, then a fifth through a `syscrg` declaring two cells.
     let mut clocks = specifiers(&[(1, 1), (1, 2), (1, 3), (1, 4)]);
     clocks.extend(specifiers(&[(8, 5)]));
@@ -1542,7 +1542,7 @@ fn a_tree_may_feed_gmac0_transmit_from_the_system_gigabit_clock_among_other_assi
     );
     assert_eq!(
         gmac0_transmit_parent(Some(&clocks), Some(&parents), provider),
-        Ok(Some(TransmitParent::GigabitTransmit))
+        Ok(Some(TransmitParent::GigabitTransmitSource))
     );
 }
 

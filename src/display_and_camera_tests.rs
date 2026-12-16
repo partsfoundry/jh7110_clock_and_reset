@@ -17,9 +17,7 @@ fn the_image_signal_processing_domain_lands_where_linux_puts_it() {
         Some(0x1c)
     );
     assert_eq!(
-        IMAGE_SIGNAL_PROCESSOR.clock_offset(
-            IMAGE_SIGNAL_PROCESSOR_CLOCK_IMAGE_SIGNAL_PROCESSOR_VERSION_2_TOP_WRAPPER_C
-        ),
+        IMAGE_SIGNAL_PROCESSOR.clock_offset(IMAGE_SIGNAL_PROCESSOR_CLOCK_VERSION_2_TOP_WRAPPER_C),
         Some(0x34)
     );
     assert_eq!(
@@ -82,7 +80,7 @@ fn the_video_output_domain_lands_where_linux_puts_it() {
 
 #[test]
 fn the_imaging_plans_ungate_before_they_release_and_stay_in_their_domains() {
-    let plan = MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP;
+    let plan = MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_BRING_UP;
     assert_eq!(plan.steps().len(), 11);
     let first_reset = plan
         .steps()
@@ -350,7 +348,10 @@ fn the_imaging_windows_answer_with_their_published_physical_addresses() {
         Some(0x295c_0044)
     );
     assert_eq!(
-        VIDEO_OUTPUT.reset_bit_physical_addresses(&vout, VIDEO_OUTPUT_RESET_HIGH_DEFINITION_MULTIMEDIA_INTERFACE_TRANSMIT_HIGH_DEFINITION_MULTIMEDIA_INTERFACE),
+        VIDEO_OUTPUT.reset_bit_physical_addresses(
+            &vout,
+            VIDEO_OUTPUT_RESET_HIGH_DEFINITION_MULTIMEDIA_INTERFACE_TRANSMIT
+        ),
         Some(ResetBitPhysicalAddresses {
             assert_physical_address: 0x295c_0048,
             status_physical_address: 0x295c_004c,
