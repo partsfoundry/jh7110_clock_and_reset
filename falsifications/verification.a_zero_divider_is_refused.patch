@@ -8,7 +8,7 @@ Expected to fail: the harness's `assert_eq!` on `RateError::ZeroDivider`.
 diff --git a/src/rate.rs b/src/rate.rs
 --- a/src/rate.rs
 +++ b/src/rate.rs
-@@ -436,9 +436,7 @@ pub(crate) const fn clock_hertz_within(
+@@ -487,9 +487,7 @@ pub(crate) const fn clock_hertz_within(
              Divider::None => {}
              Divider::Field { .. } => {
                  let divider = word & CLOCK_DIVIDER_MASK;
