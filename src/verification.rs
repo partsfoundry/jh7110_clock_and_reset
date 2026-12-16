@@ -297,7 +297,7 @@ fn every_fixed_plan_ungates_its_clocks_before_releasing_a_reset() {
         &SYSTEM
     ));
     assert!(ungates_before_releasing(
-        MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP.steps(),
+        MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_BRING_UP.steps(),
         &IMAGE_SIGNAL_PROCESSOR
     ));
     assert!(ungates_before_releasing(
@@ -342,7 +342,7 @@ fn every_fixed_tear_down_asserts_its_resets_before_it_gates_a_clock() {
         &SYSTEM
     ));
     assert!(asserts_before_gating(
-        MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN.steps(),
+        MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_TEAR_DOWN.steps(),
         &IMAGE_SIGNAL_PROCESSOR
     ));
     assert!(asserts_before_gating(
@@ -369,7 +369,7 @@ fn gmac0_takes_its_system_clocks_first_and_ungates_before_releasing() {
     let plan =
         GMAC0_BRING_UP.with_transmit_parent(TransmitParent::ReducedMediaIndependentInterfaceRtx);
     assert!(is_gmac0_in_order(&plan));
-    let plan = GMAC0_BRING_UP.with_transmit_parent(TransmitParent::GigabitTransmit);
+    let plan = GMAC0_BRING_UP.with_transmit_parent(TransmitParent::GigabitTransmitSource);
     assert!(is_gmac0_in_order(&plan));
 }
 
@@ -466,7 +466,7 @@ fn transmit_parent_is_an_input(
                 parent_id,
                 SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_SOURCE.index()
             );
-            assert_eq!(transmit_parent, TransmitParent::GigabitTransmit);
+            assert_eq!(transmit_parent, TransmitParent::GigabitTransmitSource);
         }
         let plan = GMAC0_BRING_UP.with_transmit_parent(transmit_parent);
         assert!(is_gmac0_in_order(&plan));
@@ -938,7 +938,7 @@ fn a_walk_selects_a_parent_before_it_enables_that_clock() {
     let transmit_parent = if kani::any() {
         TransmitParent::ReducedMediaIndependentInterfaceRtx
     } else {
-        TransmitParent::GigabitTransmit
+        TransmitParent::GigabitTransmitSource
     };
     let mut windows = AnyWindows {
         system: AnyWindow::new(),

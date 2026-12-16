@@ -6,23 +6,23 @@ guards is still gated.
 
 Expected to fail: the harness's first `assert!(is_gmac0_in_order(&plan))`.
 
-diff --git a/src/lib.rs b/src/lib.rs
-index 1533a7f..f5c1c46 100644
---- a/src/lib.rs
-+++ b/src/lib.rs
-@@ -844,13 +844,13 @@ impl Gmac0BringUp {
+diff --git a/src/gmac.rs b/src/gmac.rs
+--- a/src/gmac.rs
++++ b/src/gmac.rs
+@@ -160,13 +160,13 @@
              Some(Gmac0Step::AlwaysOn(
                  self.enable_advanced_high_performance_bus,
              )),
 -            Some(Gmac0Step::AlwaysOn(self.enable_transmit)),
-             Some(Gmac0Step::AlwaysOn(
--                self.release_advanced_extensible_interface,
++            Some(Gmac0Step::AlwaysOn(
 +                self.release_advanced_high_performance_bus,
-             )),
++            )),
              Some(Gmac0Step::AlwaysOn(
--                self.release_advanced_high_performance_bus,
-+                self.release_advanced_extensible_interface,
+                 self.release_advanced_extensible_interface,
              )),
+-            Some(Gmac0Step::AlwaysOn(
+-                self.release_advanced_high_performance_bus,
+-            )),
 +            Some(Gmac0Step::AlwaysOn(self.enable_transmit)),
          ]
          .into_iter()

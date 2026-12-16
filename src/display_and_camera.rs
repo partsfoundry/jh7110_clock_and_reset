@@ -11,12 +11,16 @@ use crate::*;
 /// **The image signal processor (ISP) domain, as a type.** It marks a
 /// [`ClockId`], [`ResetId`], [`Step`], [`Plan`], [`Domain`], [`RegisterWindow`] or
 /// [`WindowLocation`] as belonging to [`IMAGE_SIGNAL_PROCESSOR`].
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "isp")]
 #[doc(alias = "ISP")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ImageSignalProcessor {}
 
 /// **The video output (VOUT) domain, as a type.** It marks what belongs to [`VIDEO_OUTPUT`].
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "vout")]
 #[doc(alias = "VOUT")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -46,14 +50,20 @@ pub enum VideoOutput {}
 /// Its parent clocks and resets are in [`SYSTEM`]: the three clocks and three resets the `ispcrg`
 /// node names (\[dts\]). Walk [`IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP`] before any step of this
 /// domain.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "isp")]
 pub const IMAGE_SIGNAL_PROCESSOR: Domain<ImageSignalProcessor> = Domain::new(0x38, 0x3c, 12, 14);
 
 /// The ISP domain's window, `0x1981_0000`, size `0x1_0000`: the upstream tree's `ispcrg` node and
 /// the vendor `clkisp` and `rstgen` windows (\[dts\], \[vendor-dts\]).
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 pub const IMAGE_SIGNAL_PROCESSOR_BASE_PHYSICAL_ADDRESS: u64 = 0x1981_0000;
 
 /// The ISP window's size, `0x10000` in every tree that names it.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 pub const IMAGE_SIGNAL_PROCESSOR_SIZE_BYTES: u64 = 0x1_0000;
 
 /// **The VOUT domain**, the `voutcrg` controller of the display, High-Definition Multimedia Interface (HDMI) and
@@ -68,22 +78,30 @@ pub const IMAGE_SIGNAL_PROCESSOR_SIZE_BYTES: u64 = 0x1_0000;
 /// [`IMAGE_SIGNAL_PROCESSOR`] lists and `mask` `1 << 4`. Its parent clocks and resets are in [`SYSTEM`]: those the
 /// `voutcrg` node names (\[dts\]). Walk [`VIDEO_OUTPUT_SYSTEM_BRING_UP`] before any step of this
 /// domain.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "vout")]
 pub const VIDEO_OUTPUT: Domain<VideoOutput> = Domain::new(0x48, 0x4c, 12, 18);
 
 /// The VOUT domain's window, `0x295c_0000`, size `0x1_0000`: the upstream tree's `voutcrg` node
 /// and the vendor `clkvout` and `rstgen` windows (\[dts\], \[vendor-dts\]).
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 pub const VIDEO_OUTPUT_BASE_PHYSICAL_ADDRESS: u64 = 0x295c_0000;
 
 /// The VOUT window's size, `0x10000` in every tree that names it.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 pub const VIDEO_OUTPUT_SIZE_BYTES: u64 = 0x1_0000;
 
 /// **What the ISP controller needs from the SYS domain before its window answers**: the three
 /// clocks and three resets the upstream `ispcrg` node names (\[dts\]), clocks first. Linux's ISP
 /// clock driver enables its two top clocks and deasserts all three resets before it registers a
 /// clock (\[linux-jh7110-isp\]). Each of the three clocks has a gate. This plan is the parent half;
-/// walk [`MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP`] after it, once the power controller has
+/// walk [`MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_BRING_UP`] after it, once the power controller has
 /// turned on `JH7110_PD_ISP`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "ispcrg")]
 pub const IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP: Plan<'static, System> = Plan::new(&[
     Step::EnableClock(SYSTEM_CLOCK_IMAGE_SIGNAL_PROCESSOR_TOP_CORE),
@@ -106,6 +124,8 @@ pub const IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP: Plan<'static, System> = Plan::
 /// transmitter's bit clock. It is a multiplexer with no gate, so its word reads back with bit 31
 /// clear and a walk that enabled it would stop there; it is left out, and it passes its parent's
 /// clock as it is.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "voutcrg")]
 pub const VIDEO_OUTPUT_SYSTEM_BRING_UP: Plan<'static, System> = Plan::new(&[
     Step::EnableClock(SYSTEM_CLOCK_VIDEO_OUTPUT_SOURCE),
@@ -131,9 +151,11 @@ pub const VIDEO_OUTPUT_SYSTEM_BRING_UP: Plan<'static, System> = Plan::new(&[
 ///
 /// A caller walks [`IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP`] first and turns on
 /// `JH7110_PD_ISP` before this plan, or the window reads nothing.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "csi2rx")]
 #[doc(alias = "MIPI CSI-2")]
-pub const MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP: Plan<'static, ImageSignalProcessor> =
+pub const MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_BRING_UP: Plan<'static, ImageSignalProcessor> =
     Plan::new(&[
         Step::EnableClock(IMAGE_SIGNAL_PROCESSOR_CLOCK_VIDEO_INPUT_PIXEL_INTERFACE_0),
         Step::EnableClock(IMAGE_SIGNAL_PROCESSOR_CLOCK_VIDEO_INPUT_PIXEL_INTERFACE_1),
@@ -159,6 +181,8 @@ pub const MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP: Plan<'static, ImageSig
 ///
 /// A caller walks [`VIDEO_OUTPUT_SYSTEM_BRING_UP`] first and turns on
 /// `JH7110_PD_VOUT` before this plan, or the window reads nothing.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "dc8200")]
 #[doc(alias = "display controller")]
 pub const DISPLAY_CONTROLLER_BRING_UP: Plan<'static, VideoOutput> = Plan::new(&[

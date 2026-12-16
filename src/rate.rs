@@ -41,53 +41,81 @@ use super::*;
 /// [`ClockId::new`] takes. [`RateClock::system`], [`RateClock::system_top_group`],
 /// [`RateClock::always_on`], [`RateClock::image_signal_processor`] and [`RateClock::video_output`]
 /// make one from a typed clock.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum RateClock {
     /// A clock of the SYS domain.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     System(u32),
     /// A clock of the STG (System-Top-Group) domain.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     SystemTopGroup(u32),
     /// A clock of the always-on (`AON`) domain.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     AlwaysOn(u32),
     /// A clock of the ISP (image signal processor) domain.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     ImageSignalProcessor(u32),
     /// A clock of the VOUT (video output) domain.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     VideoOutput(u32),
     /// The oscillator the board wires to the chip, 24 megahertz (MHz) on a VisionFive 2.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     Oscillator,
     /// A phase-locked loop's output, by the loop's number: 0, 1 or 2.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     PhaseLockedLoop(u8),
     /// A clock the board supplies, not one of the chip's registers.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     Board(BoardClock),
 }
 
 impl RateClock {
     /// **The rate-tree clock for `clock`**, a clock of the SYS domain.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn system(clock: ClockId<System>) -> Self {
         RateClock::System(clock.index())
     }
 
     /// **The rate-tree clock for `clock`**, a clock of the STG domain.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn system_top_group(clock: ClockId<SystemTopGroup>) -> Self {
         RateClock::SystemTopGroup(clock.index())
     }
 
     /// **The rate-tree clock for `clock`**, a clock of the always-on domain.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn always_on(clock: ClockId<AlwaysOn>) -> Self {
         RateClock::AlwaysOn(clock.index())
     }
 
     /// **The rate-tree clock for `clock`**, a clock of the ISP domain.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn image_signal_processor(clock: ClockId<ImageSignalProcessor>) -> Self {
         RateClock::ImageSignalProcessor(clock.index())
     }
 
     /// **The rate-tree clock for `clock`**, a clock of the VOUT domain.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn video_output(clock: ClockId<VideoOutput>) -> Self {
         RateClock::VideoOutput(clock.index())
@@ -99,42 +127,72 @@ impl RateClock {
 /// The variant names follow the external clock names in Linux's domain drivers, with the words
 /// spelled out. The tables name them where a SYS, STG, `AON`, ISP or VOUT clock takes one as a
 /// parent.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 #[repr(usize)]
 pub enum BoardClock {
     /// `gmac0_rmii_refin`: the Ethernet port 0 reduced media-independent interface (RMII)
     /// reference input.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     Gmac0ReducedMediaIndependentInterfaceReferenceInput = 0,
     /// `gmac0_rgmii_rxin`: Ethernet port 0's reduced gigabit media-independent interface (RGMII)
     /// receive input.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     Gmac0ReducedGigabitMediaIndependentInterfaceReceiveInput = 1,
     /// `gmac1_rmii_refin`: Ethernet port 1's RMII reference input.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     Gmac1ReducedMediaIndependentInterfaceReferenceInput = 2,
     /// `gmac1_rgmii_rxin`: Ethernet port 1's RGMII receive input.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     Gmac1ReducedGigabitMediaIndependentInterfaceReceiveInput = 3,
     /// `i2stx_bclk_ext`: the Inter-Integrated Circuit Sound (I2S) transmit bit clock from the board.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     InterIntegratedCircuitSoundTransmitBitClockExternal = 4,
     /// `i2stx_lrck_ext`: the I2S transmit left-right clock from the board.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     InterIntegratedCircuitSoundTransmitLeftRightClockExternal = 5,
     /// `i2srx_bclk_ext`: the I2S receive bit clock from the board.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     InterIntegratedCircuitSoundReceiveBitClockExternal = 6,
     /// `i2srx_lrck_ext`: the I2S receive left-right clock from the board.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     InterIntegratedCircuitSoundReceiveLeftRightClockExternal = 7,
     /// `tdm_ext`: the time-division multiplexing (TDM) clock from the board.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     TimeDivisionMultiplexingExternal = 8,
     /// `mclk_ext`: the audio master clock from the board.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     MasterClockExternal = 9,
     /// `rtc_osc`: the real-time clock (RTC) oscillator, usually 32,768 hertz.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     RealTimeClockOscillator = 10,
     /// `dvp_clk`: the digital video port (DVP) clock from the board, an input to the ISP domain.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     DigitalVideoPortClockExternal = 11,
     /// `hdmitx0_pixelclk`: the HDMI transmit pixel clock, an input to the VOUT domain.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     HighDefinitionMultimediaInterfaceTransmit0PixelClockExternal = 12,
 }
 
 impl BoardClock {
     /// The number of board clocks the tables can name, for sizing [`ClockSourceRates::board_clock_hertz`].
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub const COUNT: usize = 13;
 }
 
@@ -182,6 +240,8 @@ pub(crate) struct ClockDefinition {
 /// much of each domain, and a caller that maps a whole window can pass it whole. A clock with a
 /// multiplexer or a divider whose word is past its slice is refused
 /// ([`RateError::WordNotSupplied`]) rather than read as some value.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ClockWords<'a> {
     system: &'a [u32],
@@ -193,6 +253,8 @@ pub struct ClockWords<'a> {
 
 impl<'a> ClockWords<'a> {
     /// **No words of any domain**.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn new() -> Self {
         ClockWords {
@@ -205,6 +267,8 @@ impl<'a> ClockWords<'a> {
     }
 
     /// **These words with the SYS domain's set to `words`**, indexed by clock number.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn with_system(self, words: &'a [u32]) -> Self {
         ClockWords {
@@ -214,6 +278,8 @@ impl<'a> ClockWords<'a> {
     }
 
     /// **These words with the STG domain's set to `words`**, indexed by clock number.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn with_system_top_group(self, words: &'a [u32]) -> Self {
         ClockWords {
@@ -223,6 +289,8 @@ impl<'a> ClockWords<'a> {
     }
 
     /// **These words with the always-on domain's set to `words`**, indexed by clock number.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn with_always_on(self, words: &'a [u32]) -> Self {
         ClockWords {
@@ -232,6 +300,8 @@ impl<'a> ClockWords<'a> {
     }
 
     /// **These words with the ISP domain's set to `words`**, indexed by clock number.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn with_image_signal_processor(self, words: &'a [u32]) -> Self {
         ClockWords {
@@ -241,6 +311,8 @@ impl<'a> ClockWords<'a> {
     }
 
     /// **These words with the VOUT domain's set to `words`**, indexed by clock number.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn with_video_output(self, words: &'a [u32]) -> Self {
         ClockWords {
@@ -251,6 +323,8 @@ impl<'a> ClockWords<'a> {
 
     /// **The word at `clock`'s number**, or `None` for a clock past its domain's slice or for a
     /// source.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn get(&self, clock: RateClock) -> Option<u32> {
         let (index, words) = match clock {
@@ -275,24 +349,38 @@ impl<'a> ClockWords<'a> {
 /// A rate left at zero is one the caller does not know, and a chain that ends at it is refused
 /// ([`RateError::RateNotSupplied`]). Build one with [`ClockSourceRates::new`] and assign the fields
 /// the board knows.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ClockSourceRates {
     /// The oscillator the board wires to the chip, 24 megahertz (MHz) on a VisionFive 2.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub oscillator_hertz: u64,
     /// Phase-locked loop 0's output.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub phase_locked_loop_0_hertz: u64,
     /// Phase-locked loop 1's output.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub phase_locked_loop_1_hertz: u64,
     /// Phase-locked loop 2's output.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub phase_locked_loop_2_hertz: u64,
     /// Every board clock, indexed by a [`BoardClock`]'s number. A board clock the caller does not
     /// know is zero.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub board_clock_hertz: [u64; BoardClock::COUNT],
 }
 
 impl ClockSourceRates {
     /// **The supplied sources with only the oscillator set**; every PLL and board clock is zero.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn new(oscillator_hertz: u64) -> Self {
         ClockSourceRates {
@@ -322,36 +410,56 @@ impl ClockSourceRates {
 ///     Err(RateError::ZeroDivider { clock: RateClock::System(7), .. })
 /// ));
 /// ```
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum RateError {
     /// The clock is not in any table: a number past its domain's clocks, or a phase-locked loop
     /// other than 0, 1 or 2.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[non_exhaustive]
     UnknownClock {
         /// The clock asked for, or the parent the chain reached.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         clock: RateClock,
     },
     /// A clock on the chain has a multiplexer or a divider, and its word is past the slice the
     /// caller gave for its domain.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[non_exhaustive]
     WordNotSupplied {
         /// The clock whose word is missing.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         clock: RateClock,
     },
     /// A clock's multiplexer field names an input the clock does not have.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[non_exhaustive]
     ParentNotAnInput {
         /// The clock whose field it is.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         clock: RateClock,
         /// The input the six-bit field selects, as a number.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         parent: u32,
     },
     /// A clock's divider field reads zero. The manual gives no meaning to a zero divider, and
     /// until a board measures one the crate does not guess it.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[non_exhaustive]
     ZeroDivider {
         /// The clock whose field it is.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         clock: RateClock,
     },
     /// The sources disagree on the clock's divider format, so no rate is given until a board
@@ -359,19 +467,29 @@ pub enum RateError {
     /// field with a reset value of 2,560 and a maximum of 131,071; the vendor U-Boot reads 8 bits
     /// at bit 8, so 2,560 divides by 10; Linux reads the whole 24-bit field with a maximum of 10,
     /// so 2,560 divides by 2,560; and FreeBSD registers the three as gates with no divider.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[non_exhaustive]
     DividerFormatUnsettled {
         /// The clock whose divider it is.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         clock: RateClock,
     },
     /// The chain ends at a source whose rate the caller left at zero, so the rate is unknown.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[non_exhaustive]
     RateNotSupplied {
         /// The oscillator, phase-locked loop or board clock the chain ends at.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         source: RateClock,
     },
     /// The chain is longer than the crate's bound on its own tables, which no chain in them
     /// reaches.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     ChainTooLong,
 }
 
@@ -440,6 +558,8 @@ pub(crate) const MAXIMUM_RATE_CHAIN_ENTRIES: usize = 16;
 /// let rates = ClockSourceRates::new(24_000_000);
 /// assert_eq!(clock_hertz(RateClock::System(7), &words, &rates), Ok(8_000_000));
 /// ```
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 pub const fn clock_hertz(
     clock: RateClock,
     words: &ClockWords<'_>,

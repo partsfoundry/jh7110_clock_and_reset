@@ -6,12 +6,11 @@ against a gated clock can hang forever, which is the order the plans exist to ru
 Expected to fail: the harness's check of `ENTROPY_BRING_UP`, the first assertion in the body.
 
 diff --git a/src/lib.rs b/src/lib.rs
-index 1533a7f..9e36e46 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -589,9 +589,9 @@ impl ClockWord {
- /// # Ok::<(), &str>(())
- /// ```
+@@ -655,9 +655,9 @@
+ ///
+ /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
  pub const ENTROPY_BRING_UP: Plan<'static, SystemTopGroup> = Plan::new(&[
 +    Step::DeassertReset(SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
      Step::EnableClock(SYSTEM_TOP_GROUP_CLOCK_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),

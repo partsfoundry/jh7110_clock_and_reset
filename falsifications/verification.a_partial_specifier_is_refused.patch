@@ -7,10 +7,9 @@ Expected to fail: the harness's `assert_eq!` that a length not a multiple of eig
 `Error::PartialSpecifier` with that length.
 
 diff --git a/src/specifiers.rs b/src/specifiers.rs
-index 393c023..a132d51 100644
 --- a/src/specifiers.rs
 +++ b/src/specifiers.rs
-@@ -458,7 +458,7 @@ where
+@@ -490,7 +490,7 @@
          if self.failed {
              return None;
          }

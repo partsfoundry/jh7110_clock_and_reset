@@ -12,7 +12,7 @@
 //! device-tree bindings and sources, cited through the copies FreeBSD carries ([dts], [reset-ids],
 //! [clock-ids]), and from the vendor U-Boot ([vendor-dts], [vendor-ids]), which agree. The BSD
 //! drivers ([openbsd-stfclock], [freebsd-jh7110-clk], [netbsd-jh7110-clkc]) are the cross-checks;
-//! the ISP and VOUT domains, which the BSD drivers do not describe, come from Linux
+//! the image signal processor (ISP) and video output (VOUT) domains, which the BSD drivers do not describe, come from Linux
 //! ([linux-jh7110-isp], [linux-jh7110-vout], [linux-jh7110-reset], [linux-jh7110-pmu]), and their
 //! power domains' numbers from the upstream bindings ([pmu-ids]).
 //! One word per clock at `base + 4 * idx` with enable bit 31; a set reset-status bit means out of
@@ -22,39 +22,45 @@
 
 //! # The clock and reset names
 //!
-//! Every clock and reset the upstream bindings give the five domains is a constant at the crate
-//! root, typed by its domain: `SYSTEM_CLOCK_*`, `SYSTEM_TOP_GROUP_CLOCK_*`, `ALWAYS_ON_CLOCK_*`,
+//! Every clock and reset the upstream bindings give the five domains is a constant at the crate root,
+//! typed by its domain: `SYSTEM_CLOCK_*`, `SYSTEM_TOP_GROUP_CLOCK_*`, `ALWAYS_ON_CLOCK_*`,
 //! `IMAGE_SIGNAL_PROCESSOR_CLOCK_*` and `VIDEO_OUTPUT_CLOCK_*` for `JH7110_SYSCLK_*`,
-//! `JH7110_STGCLK_*`, `JH7110_AONCLK_*`, `JH7110_ISPCLK_*` and `JH7110_VOUTCLK_*` ([clock-ids]),
-//! and the same with `RESET` for the resets ([reset-ids]). Each carries the binding's identifier in
-//! `#[doc(alias)]`, so a reader with the header, a device tree or a BSD driver in hand can search
-//! for the spelling it uses.
+//! `JH7110_STGCLK_*`, `JH7110_AONCLK_*`, `JH7110_ISPCLK_*` and `JH7110_VOUTCLK_*` ([clock-ids]), and
+//! the same with `RESET` for the resets ([reset-ids]). Each carries the binding's identifier in
+//! `#[doc(alias)]`, so a reader with the header, a device tree or a BSD driver in hand can search for
+//! the spelling it uses.
 //!
-//! Each name spells the binding's identifier out, and every abbreviation is written whole: `AHB`
-//! is `ADVANCED_HIGH_PERFORMANCE_BUS`, `AXI` is `ADVANCED_EXTENSIBLE_INTERFACE`, `APB` is
-//! `ADVANCED_PERIPHERAL_BUS`, `PCIE` is `PCI_EXPRESS`, `SDIO` is `SD_IO`, `PLL` is
-//! `PHASE_LOCKED_LOOP`, `RTC` is `REAL_TIME_CLOCK`, `DMA` is `DIRECT_MEMORY_ACCESS`, `I2C` is
-//! `INTER_INTEGRATED_CIRCUIT`, `UART` is `UNIVERSAL_ASYNCHRONOUS_RECEIVER_TRANSMITTER`, `SPI` is
-//! `SERIAL_PERIPHERAL_INTERFACE`, `DDR` is `DOUBLE_DATA_RATE`, `DDRC` is
-//! `DOUBLE_DATA_RATE_CONTROLLER`, `HDMI` is `HIGH_DEFINITION_MULTIMEDIA_INTERFACE`, `GTXCLK` is
-//! `GIGABIT_TRANSMIT_SOURCE`, `GTXC` is `GIGABIT_TRANSMIT`, a bare `125` is `125_MEGAHERTZ`, `TX`
-//! is `TRANSMIT` and `RX` is `RECEIVE`. In the image signal processor and video output domains,
-//! `DOM` is `DOMAIN`, `FUNC` is `FUNCTION`, `PXL` and `PIX` are `PIXEL`, `INV` is `INVERTED`,
-//! `CFG` is `CONFIGURATION`, `REF` is `REFERENCE`, `IN` is `INPUT`, `ESC` is `ESCAPE`, `LAN` is
-//! `LANE`, `VIN` is `VIDEO_INPUT`, `IF` is `INTERFACE`, `WR` is `WRITE`, `RD` is `READ`, `ISPV2`
-//! is `IMAGE_SIGNAL_PROCESSOR_VERSION_2`, `HW` is `HARDWARE`, `AON` is `ALWAYS_ON`, `SYS` is
-//! `SYSTEM`, `DSI` is `DISPLAY_SERIAL_INTERFACE`, `DPI` is `DISPLAY_PIXEL_INTERFACE`, `LCD` is
-//! `LIQUID_CRYSTAL_DISPLAY`, `HS` is `HIGH_SPEED`, `MCLK` is `MASTER_CLOCK`, `BCLK` is
-//! `BIT_CLOCK`, and `DPHY` is `D_PHYSICAL_LAYER_DEVICE`, for the physical (PHY) layer device the
-//! camera and display standards call the D-PHY.
+//! Each name spells the binding's identifier out, and every abbreviation is written whole: `AHB` is
+//! `ADVANCED_HIGH_PERFORMANCE_BUS`, `AXI` is `ADVANCED_EXTENSIBLE_INTERFACE`, `APB` is
+//! `ADVANCED_PERIPHERAL_BUS`, `PCIE` is `PCI_EXPRESS`, `SDIO` is `SD_IO`, `PLL` is `PHASE_LOCKED_LOOP`,
+//! `RTC` is `REAL_TIME_CLOCK`, `DMA` is `DIRECT_MEMORY_ACCESS`, `I2C` is `INTER_INTEGRATED_CIRCUIT`,
+//! `UART` is `UNIVERSAL_ASYNCHRONOUS_RECEIVER_TRANSMITTER`, `SPI` is `SERIAL_PERIPHERAL_INTERFACE`,
+//! `DDR` is `DOUBLE_DATA_RATE`, `DDRC` is `DOUBLE_DATA_RATE_CONTROLLER`, `HDMI` is
+//! `HIGH_DEFINITION_MULTIMEDIA_INTERFACE`, `GTXCLK` is `GIGABIT_TRANSMIT_SOURCE`, `GTXC` is
+//! `GIGABIT_TRANSMIT`, `UTMI` is `TRANSCEIVER_MACROCELL_INTERFACE` (the Universal Serial Bus (USB) 2.0
+//! Transceiver Macrocell Interface, with the repeated `USB` dropped after `USB_0`), `JTAG` in the reset
+//! names is `JOINT_TEST_ACTION_GROUP`, a bare `125` is `125_MEGAHERTZ`, `TX` is `TRANSMIT` and `RX` is
+//! `RECEIVE`. In the image signal processor and video output domains, `DOM` is `DOMAIN`, `FUNC` is
+//! `FUNCTION`, `PXL` and `PIX` are `PIXEL`, `INV` is `INVERTED`, `DVP` is `DIGITAL_VIDEO_PORT`, `CFG`
+//! is `CONFIGURATION`, `REF` is `REFERENCE`, `IN` is `INPUT`, `ESC` is `ESCAPE`, `LAN` is `LANE`, `VIN`
+//! is `VIDEO_INPUT`, `IF` is `INTERFACE`, `WR` is `WRITE`, `RD` is `READ`, `ISPV2` is `VERSION_2`, `HW`
+//! is `HARDWARE`, `AON` is `ALWAYS_ON`, `SYS` is `SYSTEM`, `DSI` is `DISPLAY_SERIAL_INTERFACE`, `DPI`
+//! is `DISPLAY_PIXEL_INTERFACE`, `LCD` is `LIQUID_CRYSTAL_DISPLAY`, `HS` is `HIGH_SPEED`, `MCLK` is
+//! `MASTER_CLOCK`, `BCLK` is `BIT_CLOCK`, and `DPHY` is `D_PHYSICAL_LAYER_DEVICE`, for the physical
+//! (PHY) layer device the camera and display standards call the D-PHY. In the Peripheral Component Interconnect (PCI) Express bindings,
+//! `MST0` is `MANAGER_0`, `SLV0` is `SUBORDINATE_0` and `SLV` is `SUBORDINATE`.
 //!
-//! `GPU`, `JPEG`, `MIPI`, `JTAG` and `UTMI` stay whole: each is said as written, and the
-//! expansions of `JPEG`, `MIPI` and `JTAG` name the group that wrote the standard, not the format,
-//! interface or port the name means. A component no cited source expands stays as written: `TL`,
-//! `RTX`, `E2`, `E24`, `GCLK`, `HIFI4`, `WAVE511`, `WAVE420L`, `CODAJ12`, `BPU`, `VCE`, `ST`,
-//! `DOMA`, `COM`, `1P`, `2X`, `M31`, `B09`, `DC8200` and `DVP`, and the `P` and `C` of the
-//! video input's and the ISP wrapper's ports. The product names are the block's own; `TL` is the manual's
-//! transaction-layer clock, which the manual does not expand.
+
+//! The shared kept-acronym list keeps `GPU`, `JPEG`, `GMAC1` and `GMAC0` whole, and `MIPI` stays whole
+//! because its expansion names the group that wrote the standard. `HIFI4` is the Cadence Tensilica `HiFi`
+//! 4 digital signal processor (DSP) product name; `HIFI` in `GROUP_1_HIFI` is the group-1 matrix
+//! interconnect's binding and Linux port name (`mtrx_grp1_hifi`), not a product name. `E24` is the
+//! `SiFive` E24 32-bit RISC-V real-time control CPU core. A component no cited source expands stays as
+//! written: `TL`, `RTX`, `E2`, `GCLK`, `WAVE511`, `WAVE420L`, `CODAJ12`, `BPU`, `VCE`, `ST`, `DOMA`,
+//! `COM`, `1P`, `2X`, `M31`, `B09` and `DC8200`, and the `P` and `C` of the video input's and the ISP
+//! wrapper's ports. `RTX` is not an accepted English word; it stays because no cited source expands it.
+//! The product names are the block's own; `TL` is the manual's transaction-layer clock, which the
+//! manual does not expand.
 //!
 //! Clock 11 of the system domain, `JH7110_SYSCLK_APB_BUS`, keeps the name 0.1.0 published,
 //! [`SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION`], after the manual's `apb_bus_func`.
@@ -108,6 +114,8 @@
 //! [linux-jh7110-vout]: https://github.com/torvalds/linux/blob/03b7d7c0643bfc79f56f3b94ba170b808d483b79/drivers/clk/starfive/clk-starfive-jh7110-vout.c
 //! [linux-jh7110-reset]: https://github.com/torvalds/linux/blob/03b7d7c0643bfc79f56f3b94ba170b808d483b79/drivers/reset/starfive/reset-starfive-jh7110.c
 //! [linux-jh7110-pmu]: https://github.com/torvalds/linux/blob/03b7d7c0643bfc79f56f3b94ba170b808d483b79/drivers/pmdomain/starfive/jh71xx-pmu.c
+//!
+//! Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 
 // Runs the README's usage example as a doctest, so a stranger's first copy of it compiles.
 #[cfg(doctest)]
@@ -123,6 +131,8 @@ pub use error::Error;
 /// The bit that turns a clock on, in every one of this controller's per-clock words: `clk_icg`,
 /// bit 31, "1: Clock enable" in every gated clock's table of the manual (\[trm-sys-crg\],
 /// \[trm-stg-crg\], \[trm-aon-crg\]). NetBSD spells it `JH71X0_CLK_ENABLE` (\[netbsd-jh71x0-clkc\]).
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 pub const CLOCK_ENABLE: u32 = 1 << 31;
 
 // ===== Domains as types =====
@@ -135,17 +145,23 @@ pub const CLOCK_ENABLE: u32 = 1 << 31;
 /// **The SYS (system) domain, as a type.** It has no values: it only marks a [`ClockId`],
 /// [`ResetId`], [`Step`], [`Plan`], [`Domain`], [`RegisterWindow`] or [`WindowLocation`] as
 /// belonging to [`SYSTEM`].
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "sys")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum System {}
 
 /// **The STG (System-Top-Group) domain, as a type**, which marks what belongs to
 /// [`SYSTEM_TOP_GROUP`].
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "stg")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SystemTopGroup {}
 
 /// **The always-on (`AON`) domain, as a type**, which marks what belongs to [`ALWAYS_ON`].
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "aon")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum AlwaysOn {}
@@ -179,6 +195,8 @@ pub enum AlwaysOn {}
 /// let security_bus = ClockId::<SystemTopGroup>::new(15);
 /// let _ = ALWAYS_ON.clock_offset(security_bus);
 /// ```
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 pub struct ClockId<D> {
     index: u32,
     domain: PhantomData<fn() -> D>,
@@ -187,6 +205,8 @@ pub struct ClockId<D> {
 impl<D> ClockId<D> {
     /// The clock numbered `index` in `D`'s bindings. It is not checked here:
     /// [`Domain::clock_offset`] answers `None` for a number past the domain's clocks.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn new(index: u32) -> Self {
         ClockId {
@@ -196,6 +216,8 @@ impl<D> ClockId<D> {
     }
 
     /// The clock's number in its domain.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn index(self) -> u32 {
         self.index
@@ -223,6 +245,8 @@ impl<D> ClockId<D> {
 /// let security_bus = ClockId::<SystemTopGroup>::new(15);
 /// let _ = Step::DeassertReset(security_bus);
 /// ```
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 pub struct ResetId<D> {
     index: u32,
     domain: PhantomData<fn() -> D>,
@@ -231,6 +255,8 @@ pub struct ResetId<D> {
 impl<D> ResetId<D> {
     /// The reset numbered `index` in `D`'s bindings. It is not checked here:
     /// [`Domain::reset_bit`] answers `None` for a number past the domain's resets.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn new(index: u32) -> Self {
         ResetId {
@@ -240,6 +266,8 @@ impl<D> ResetId<D> {
     }
 
     /// The reset's number in its domain.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn index(self) -> u32 {
         self.index
@@ -253,22 +281,34 @@ impl<D> ResetId<D> {
 /// reset, \[openbsd-stfrng\], and `stfpcie_attach` every clock before every reset,
 /// \[openbsd-stfpcie\]), and a plan is the only shape that lets a host test assert on the order
 /// without a device. A driver walks the steps; it does not know which device it is bringing up.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[non_exhaustive]
 pub enum Step<D> {
     /// Set [`CLOCK_ENABLE`] in the domain's word for this clock.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     EnableClock(ClockId<D>),
     /// Clear this reset's bit in the domain's assert word, then wait for its status bit to read
     /// as [`is_deasserted`].
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     DeassertReset(ResetId<D>),
     /// **Choose a multiplexed clock's parent**: replace the [`CLOCK_MULTIPLEXER_MASK`] field of this
     /// clock's word with `parent`, as FreeBSD's `jh7110_clk_set_mux` writes
     /// `idx << JH7110_MUX_SHIFT` under `JH7110_MUX_MASK` (\[freebsd-jh7110-clk\]). Taken before the same clock's
     /// `EnableClock`, so the switch happens while the clock is gated if firmware left it gated; on a
     /// clock already running, the switch happens on the running clock.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     SelectParent {
         /// The multiplexed clock.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         clock: ClockId<D>,
         /// The parent's position in that clock's parent list.
+        ///
+        /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
         parent: u32,
     },
 }
@@ -295,18 +335,24 @@ pub enum Step<D> {
 ///
 /// let plan: Plan<'_, AlwaysOn> = ENTROPY_BRING_UP;
 /// ```
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 pub struct Plan<'a, D> {
     steps: &'a [Step<D>],
 }
 
 impl<'a, D> Plan<'a, D> {
     /// A plan of these steps, walked in slice order.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn new(steps: &'a [Step<D>]) -> Self {
         Plan { steps }
     }
 
     /// The steps, in the order to take them.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn steps(&self) -> &'a [Step<D>] {
         self.steps
@@ -450,6 +496,8 @@ impl<D> core::fmt::Debug for Plan<'_, D> {
 /// [openbsd-stfclock]: https://github.com/openbsd/src/blob/67bfa48e18f3f4f81c6fac4fde6b56b5a5ffc2c1/sys/arch/riscv64/dev/stfclock.c
 /// [freebsd-jh7110-clk]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/dev/clk/starfive/jh7110_clk.c
 /// [netbsd-jh71x0-clkc]: https://github.com/NetBSD/src/blob/9a62250b4c30ec850d171e8ebbdd8e605c902e13/sys/arch/riscv/starfive/jh71x0_clkc.h
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(
     alias = "clk_mux_sel",
     alias = "CLKMUX_MASK",
@@ -488,23 +536,31 @@ pub(crate) const CLOCK_DIVIDER_MASK: u32 = 0x00ff_ffff;
 /// ));
 /// # Ok::<(), Error>(())
 /// ```
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct ClockWord(u32);
 
 impl ClockWord {
     /// The word as read from the register.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn from_bits(bits: u32) -> Self {
         ClockWord(bits)
     }
 
     /// The word to write to the register.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn to_bits(self) -> u32 {
         self.0
     }
 
     /// **Is this clock running?** True when [`CLOCK_ENABLE`] is set.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn is_enabled(self) -> bool {
         self.0 & CLOCK_ENABLE != 0
@@ -513,12 +569,16 @@ impl ClockWord {
     /// The divider field, bits 23:0. A caller can print it beside the enable bit, so the card
     /// clock's source rate is read off the silicon rather than assumed from
     /// `assigned-clock-rates`.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn divider(self) -> u32 {
         self.0 & CLOCK_DIVIDER_MASK
     }
 
     /// The word with [`CLOCK_ENABLE`] set or cleared, every other bit as found.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn with_enable(self, enabled: bool) -> Self {
         if enabled {
@@ -534,6 +594,8 @@ impl ClockWord {
     /// # Errors
     ///
     /// [`Error::ParentTooWide`] when `parent` does not fit the six-bit field.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub const fn with_parent(self, parent: u32) -> Result<Self, Error> {
         if parent > CLOCK_MULTIPLEXER_MASK >> CLOCK_MUX_SHIFT {
             return Err(Error::ParentTooWide { parent });
@@ -548,6 +610,8 @@ impl ClockWord {
     /// # Errors
     ///
     /// [`Error::DividerTooWide`] when `divider` does not fit the 24-bit field.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub const fn with_divider(self, divider: u32) -> Result<Self, Error> {
         if divider > CLOCK_DIVIDER_MASK {
             return Err(Error::DividerTooWide { divider });
@@ -588,6 +652,8 @@ impl ClockWord {
 /// assert!(!is_deasserted(0b0111, r.mask));
 /// # Ok::<(), &str>(())
 /// ```
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 pub const ENTROPY_BRING_UP: Plan<'static, SystemTopGroup> = Plan::new(&[
     Step::EnableClock(SYSTEM_TOP_GROUP_CLOCK_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
     Step::EnableClock(SYSTEM_TOP_GROUP_CLOCK_SECURITY_MISCELLANEOUS_ADVANCED_HIGH_PERFORMANCE_BUS),
@@ -596,6 +662,8 @@ pub const ENTROPY_BRING_UP: Plan<'static, SystemTopGroup> = Plan::new(&[
 
 /// `JH7110_STGCLK_SEC_AHB` \[clock-ids\]; the vendor tree's `JH7110_SEC_HCLK` (205) rebased on
 /// its stg group's start (190). The TRNG's `hclk`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_STGCLK_SEC_AHB")]
 pub const SYSTEM_TOP_GROUP_CLOCK_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS: ClockId<SystemTopGroup> =
     ClockId::new(15);
@@ -603,6 +671,8 @@ pub const SYSTEM_TOP_GROUP_CLOCK_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS: ClockId
 /// `JH7110_STGCLK_SEC_MISC_AHB` \[clock-ids\]; the vendor tree's `JH7110_SEC_MISCAHB_CLK` (206)
 /// rebased the same way. The TRNG's second clock, `ahb` to the upstream tree and `miscahb_clk` to the
 /// vendor, which is the same wire under two names.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_STGCLK_SEC_MISC_AHB")]
 pub const SYSTEM_TOP_GROUP_CLOCK_SECURITY_MISCELLANEOUS_ADVANCED_HIGH_PERFORMANCE_BUS: ClockId<
     SystemTopGroup,
@@ -616,6 +686,8 @@ pub const SYSTEM_TOP_GROUP_CLOCK_SECURITY_MISCELLANEOUS_ADVANCED_HIGH_PERFORMANC
 /// (\[dts\]) lists it in three nodes, the crypto engine at `0x1600_0000`, the `PL080` direct memory
 /// access (DMA) engine at `0x1600_8000` and the TRNG at `0x1600_c000`. Deasserting it is safe; asserting it resets all
 /// three, which is why [`ENTROPY_TEAR_DOWN`] says a caller must own every device on the line.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_STGRST_SEC_AHB")]
 pub const SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS: ResetId<SystemTopGroup> =
     ResetId::new(3);
@@ -628,6 +700,8 @@ pub const SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS: ResetId
 /// (\[netbsd-jh7110-clkc\]); the counts from the bindings' `JH7110_AONRST_END` (8,
 /// \[reset-ids\]) and `JH7110_AONCLK_END` (14, \[clock-ids\]). The chip's own abbreviation is `AON`, kept in the copied `AONCLK_*`
 /// and `AONRST_*` names.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "aon")]
 pub const ALWAYS_ON: Domain<AlwaysOn> = Domain::new(0x38, 0x3c, 8, 14);
 
@@ -643,6 +717,8 @@ pub(crate) const ALWAYS_ON_SIZE_BYTES: u64 = 0x1_0000;
 /// the upstream tree's dedicated always-on clock-and-reset controller node, `aoncrg: clock-controller@17000000`.
 ///
 /// The vendor string is `starfive,jh7110-aoncrg`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "clock and reset generator")]
 pub const COMPATIBLE_ALWAYS_ON_CLOCK_AND_RESET_GENERATOR: &[u8] = b"starfive,jh7110-aoncrg";
 
@@ -653,9 +729,13 @@ const VENDOR_CLOCK_GENERATOR_ALWAYS_ON_NAME: &[u8] = b"aon";
 const VENDOR_RESET_GENERATOR_ALWAYS_ON_NAME: &[u8] = b"aoncrg";
 
 /// `JH7110_AONCLK_GMAC0_AHB` \[clock-ids\]: a gate, `gmac0`'s `pclk`. Word `0x08`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_AONCLK_GMAC0_AHB")]
 pub const ALWAYS_ON_CLOCK_GMAC0_ADVANCED_HIGH_PERFORMANCE_BUS: ClockId<AlwaysOn> = ClockId::new(2);
 /// `JH7110_AONCLK_GMAC0_AXI`: a gate, `gmac0`'s `stmmaceth` (its control and status register (CSR) and bus clock). Word `0x0c`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_AONCLK_GMAC0_AXI")]
 pub const ALWAYS_ON_CLOCK_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE: ClockId<AlwaysOn> = ClockId::new(3);
 /// **`gmac0` transmit clock** (`JH7110_AONCLK_GMAC0_TX` in \[clock-ids\]): a gate with a two-way mux, `gmac0_gtxclk` (0) or
@@ -663,12 +743,16 @@ pub const ALWAYS_ON_CLOCK_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE: ClockId<AlwaysOn>
 /// and sets bit 24 of (`jh7110_gmac_sel_tx_to_rgmii` in \[vendor-board\]).
 ///
 /// [vendor-board]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/board/starfive/visionfive2/starfive_visionfive2.c
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_AONCLK_GMAC0_TX")]
 #[doc(alias = "gmac0 transmit clock")]
 pub const ALWAYS_ON_CLOCK_GMAC0_TRANSMIT: ClockId<AlwaysOn> = ClockId::new(5);
 /// `JH7110_AONCLK_GMAC0_RMII_RTX` \[clock-ids\], **4**: `gmac0`'s reduced media-independent
 /// interface (RMII) reference clock, the clock a tree's `assigned-clock-parents` names when it
 /// feeds `gmac0_tx` from it. `RTX` is kept as written, since no source expands it.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_AONCLK_GMAC0_RMII_RTX")]
 pub const ALWAYS_ON_CLOCK_GMAC0_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX: ClockId<AlwaysOn> =
     ClockId::new(4);
@@ -681,472 +765,71 @@ pub(crate) const ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT
 /// `SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_SOURCE`, the SYS-domain gigabit transmit clock, which is the mux's reset value.
 pub(crate) const ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_GIGABIT_TRANSMIT: u32 = 0;
 /// `JH7110_AONRST_GMAC0_AXI` \[reset-ids\], `gmac0`'s `stmmaceth` reset. Bit 0 at `0x38`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_AONRST_GMAC0_AXI")]
 pub const ALWAYS_ON_RESET_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE: ResetId<AlwaysOn> = ResetId::new(0);
 /// `JH7110_AONRST_GMAC0_AHB`, `gmac0`'s `ahb` reset. Bit 1 at `0x38`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_AONRST_GMAC0_AHB")]
 pub const ALWAYS_ON_RESET_GMAC0_ADVANCED_HIGH_PERFORMANCE_BUS: ResetId<AlwaysOn> = ResetId::new(1);
 
 /// `JH7110_SYSCLK_GMAC0_GTXCLK` \[clock-ids\]: a gated divider of PLL0 (phase-locked loop 0), the parent of
 /// `gmac0_gtxc`. Word `0x1b0` of the SYS window.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_SYSCLK_GMAC0_GTXCLK")]
 pub const SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_SOURCE: ClockId<System> = ClockId::new(108);
 /// `JH7110_SYSCLK_GMAC0_PTP`: a gated divider, `gmac0`'s `ptp_ref`. Word `0x1b4`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_SYSCLK_GMAC0_PTP")]
 pub const SYSTEM_CLOCK_GMAC0_PRECISION_TIME_PROTOCOL: ClockId<System> = ClockId::new(109);
 /// `JH7110_SYSCLK_GMAC0_GTXC`: a gate, `gmac0`'s `gtx`. Word `0x1bc`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_SYSCLK_GMAC0_GTXC")]
 pub const SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT: ClockId<System> = ClockId::new(111);
 
-/// **What `gmac0`, the first Ethernet controller, needs before its registers answer**: steps over
-/// two domains, in the order [`Gmac0BringUp::steps`] gives.
-///
-/// It spans two domains, so it is not one [`Plan`]: each step is a [`Gmac0Step`] tagged with its
-/// domain, and a walker hands it to that domain's window. The order:
-///
-/// 1. The three SYS clocks, with the parent of `gtxc` first because enabling a gate under a gated
-///    parent turns nothing on. They are every clock the upstream tree's `gmac0` node names that
-///    lives in SYS.
-/// 2. The transmit clock's parent, when a tree assigns one. The parent is the board's, not the
-///    chip's, so [`GMAC0_BRING_UP`] has no such step. [`gmac0_transmit_parent`] reads a tree's
-///    assignment, and [`Gmac0BringUp::with_transmit_parent`] puts it in the plan. It comes before the always-on clocks, since a multiplexer is switched while its
-///    gate is still off.
-/// 3. The three always-on clocks, then both resets. Every clock before either reset is this
-///    crate's own rule, the one every other plan here follows, and the order OpenBSD's
-///    `stfrng_attach` and `stfpcie_attach` take. OpenBSD's `dwqe_fdt_attach` differs
-///    (\[openbsd-dwqe\]): it enables `stmmaceth` and `pclk`, deasserts both resets, then enables
-///    `tx` and `gtx`.
-///
-/// The fields are private, so the steps and their order are the crate's own, apart from the
-/// transmit parent. A walker takes whatever [`Gmac0BringUp::steps`] yields, so a step added later
-/// is neither a breaking change nor one the walker skips.
-///
-/// # Examples
-///
-/// ```
-/// use jh7110_clock_and_reset::{
-///     Gmac0BringUp, GMAC0_BRING_UP, TransmitParent,
-/// };
-///
-/// // A VisionFive 2 v1.3B's choice of parent:
-/// const PLAN: Gmac0BringUp = GMAC0_BRING_UP
-///     .with_transmit_parent(TransmitParent::ReducedMediaIndependentInterfaceRtx);
-/// assert_eq!(PLAN.steps().count(), GMAC0_BRING_UP.steps().count() + 1);
-/// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Gmac0BringUp {
-    /// `JH7110_SYSCLK_GMAC0_GTXCLK` (108), the parent of `gtxc`.
-    enable_gigabit_transmit_source: Step<System>,
-    /// `JH7110_SYSCLK_GMAC0_GTXC` (111), the node's `gtx`.
-    enable_gigabit_transmit: Step<System>,
-    /// `JH7110_SYSCLK_GMAC0_PTP` (109), the node's `ptp_ref`.
-    enable_precision_time_protocol: Step<System>,
-    /// The transmit clock's parent, a [`Step::SelectParent`] of `JH7110_AONCLK_GMAC0_TX`, or
-    /// `None` to leave the multiplexer as it is.
-    select_transmit_parent: Option<Step<AlwaysOn>>,
-    /// `JH7110_AONCLK_GMAC0_AXI` (3), the node's `stmmaceth`.
-    enable_advanced_extensible_interface: Step<AlwaysOn>,
-    /// `JH7110_AONCLK_GMAC0_AHB` (2), the node's `pclk`.
-    enable_advanced_high_performance_bus: Step<AlwaysOn>,
-    /// `JH7110_AONCLK_GMAC0_TX` (5), the node's `tx`.
-    ///
-    /// Its inverted twin (`gmac0_tx_inv`, index 6) and both receive clocks (7, 8) have no gate to
-    /// enable: the manual gives their words (`0x18` to `0x20`) no `clk_icg` bit (\[trm-aon-crg\]),
-    /// and FreeBSD registers `gmac0_tx_inv` as an inverter (\[freebsd-jh7110-clk-aon\]), so they
-    /// are not steps.
-    enable_transmit: Step<AlwaysOn>,
-    /// `JH7110_AONRST_GMAC0_AXI` (0), the node's `stmmaceth` reset.
-    release_advanced_extensible_interface: Step<AlwaysOn>,
-    /// `JH7110_AONRST_GMAC0_AHB` (1), the node's `ahb` reset.
-    release_advanced_high_performance_bus: Step<AlwaysOn>,
-}
-
-/// **One step of [`Gmac0BringUp`], tagged with its domain**, as [`Gmac0BringUp::steps`] yields
-/// it.
-///
-/// It is exhaustive because the port's steps span exactly these two domains: the silicon gives
-/// `gmac0` no clock and no reset in a third. A caller names both arms and needs no wildcard.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Gmac0Step {
-    /// A step for the SYS window.
-    System(Step<System>),
-    /// A step for the always-on window.
-    AlwaysOn(Step<AlwaysOn>),
-}
-
-impl Gmac0BringUp {
-    /// **This plan with the board's transmit parent**: `parent`'s step takes its place after the
-    /// SYS clocks and before the always-on ones, in place of any the plan held.
-    /// [`gmac0_transmit_parent`] reads the parent from a tree.
-    ///
-    /// The type is the check: a [`TransmitParent`] is one of the multiplexer's two inputs and
-    /// nothing else.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use jh7110_clock_and_reset::{
-    ///     GMAC0_BRING_UP, Gmac0Step, TransmitParent,
-    /// };
-    ///
-    /// const PARENT: TransmitParent = TransmitParent::ReducedMediaIndependentInterfaceRtx;
-    /// let plan = GMAC0_BRING_UP.with_transmit_parent(PARENT);
-    /// assert_eq!(plan.steps().nth(3), Some(Gmac0Step::AlwaysOn(PARENT.step())));
-    /// ```
-    ///
-    /// A SYS step is not a transmit parent:
-    ///
-    /// ```compile_fail,E0308
-    /// use jh7110_clock_and_reset::{GMAC0_BRING_UP, Step, SYSTEM_CLOCK_BUS_ROOT};
-    ///
-    /// let plan = GMAC0_BRING_UP.with_transmit_parent(Step::EnableClock(SYSTEM_CLOCK_BUS_ROOT));
-    /// ```
-    ///
-    /// Nor is an always-on step that does not select a parent:
-    ///
-    /// ```compile_fail,E0308
-    /// use jh7110_clock_and_reset::{GMAC0_BRING_UP, Gmac0Step};
-    ///
-    /// // The plan's own last step, a reset release, is an always-on `Step` and no `TransmitParent`.
-    /// let Some(Gmac0Step::AlwaysOn(step)) = GMAC0_BRING_UP.steps().last() else { return };
-    /// let plan = GMAC0_BRING_UP.with_transmit_parent(step);
-    /// ```
-    #[must_use]
-    pub const fn with_transmit_parent(mut self, parent: TransmitParent) -> Self {
-        self.select_transmit_parent = Some(parent.step());
-        self
-    }
-
-    /// **The steps in the order to take them**, each tagged with its domain: the three SYS
-    /// clocks, the transmit parent when the plan holds one, the three always-on clocks and the two
-    /// resets. A walker takes each in turn.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use jh7110_clock_and_reset::{GMAC0_BRING_UP, Gmac0Step};
-    ///
-    /// // The SYS steps come first, and every step after them is always-on.
-    /// let mut steps = GMAC0_BRING_UP.steps();
-    /// assert!(matches!(steps.next(), Some(Gmac0Step::System(_))));
-    /// assert!(matches!(steps.last(), Some(Gmac0Step::AlwaysOn(_))));
-    /// ```
-    pub fn steps(&self) -> impl Iterator<Item = Gmac0Step> + use<> {
-        let parent = self.select_transmit_parent.map(Gmac0Step::AlwaysOn);
-        [
-            Some(Gmac0Step::System(self.enable_gigabit_transmit_source)),
-            Some(Gmac0Step::System(self.enable_gigabit_transmit)),
-            Some(Gmac0Step::System(self.enable_precision_time_protocol)),
-            parent,
-            Some(Gmac0Step::AlwaysOn(
-                self.enable_advanced_extensible_interface,
-            )),
-            Some(Gmac0Step::AlwaysOn(
-                self.enable_advanced_high_performance_bus,
-            )),
-            Some(Gmac0Step::AlwaysOn(self.enable_transmit)),
-            Some(Gmac0Step::AlwaysOn(
-                self.release_advanced_extensible_interface,
-            )),
-            Some(Gmac0Step::AlwaysOn(
-                self.release_advanced_high_performance_bus,
-            )),
-        ]
-        .into_iter()
-        .flatten()
-    }
-}
-
-/// **`gmac0`'s steps as the chip gives them**, with no transmit parent; see [`Gmac0BringUp`].
-#[doc(alias = "gmac0")]
-pub const GMAC0_BRING_UP: Gmac0BringUp = Gmac0BringUp {
-    enable_gigabit_transmit_source: Step::EnableClock(SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_SOURCE),
-    enable_gigabit_transmit: Step::EnableClock(SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT),
-    enable_precision_time_protocol: Step::EnableClock(SYSTEM_CLOCK_GMAC0_PRECISION_TIME_PROTOCOL),
-    select_transmit_parent: None,
-    enable_advanced_extensible_interface: Step::EnableClock(
-        ALWAYS_ON_CLOCK_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE,
-    ),
-    enable_advanced_high_performance_bus: Step::EnableClock(
-        ALWAYS_ON_CLOCK_GMAC0_ADVANCED_HIGH_PERFORMANCE_BUS,
-    ),
-    enable_transmit: Step::EnableClock(ALWAYS_ON_CLOCK_GMAC0_TRANSMIT),
-    release_advanced_extensible_interface: Step::DeassertReset(
-        ALWAYS_ON_RESET_GMAC0_ADVANCED_EXTENSIBLE_INTERFACE,
-    ),
-    release_advanced_high_performance_bus: Step::DeassertReset(
-        ALWAYS_ON_RESET_GMAC0_ADVANCED_HIGH_PERFORMANCE_BUS,
-    ),
-};
-
-/// **One of the two inputs of `gmac0_tx`'s parent multiplexer**, the only values
-/// [`Gmac0BringUp::with_transmit_parent`] takes.
-///
-/// The multiplexer has two inputs, so this type has two values, and a caller cannot make a third:
-/// any other always-on step is a compile error where a transmit parent belongs. [`gmac0_transmit_parent`]
-/// reads one from a tree, and [`TransmitParent::step`] gives the [`Step::SelectParent`] a walker
-/// takes.
-///
-/// Provisional ruling (2026-12-07 UTC, two-way before the first release): a compile-time type and
-/// not a `Result`, as the crate already turns a wrong-domain argument into a compile error. The
-/// names are provisional, for a later names round.
-///
-/// # Examples
-///
-/// Read the v1.3B tree's `assigned-clocks = <&aoncrg 5>; assigned-clock-parents = <&aoncrg 4>;`,
-/// with the always-on controller at phandle 4, and plan with it:
-///
-/// ```
-/// use jh7110_clock_and_reset::{Error, GMAC0_BRING_UP, TransmitParent, gmac0_transmit_parent};
-///
-/// let clocks = [0, 0, 0, 4, 0, 0, 0, 5];
-/// let parents = [0, 0, 0, 4, 0, 0, 0, 4];
-/// let provider = |_phandle: u32, name: &[u8]| -> Result<Option<&[u8]>, ()> {
-///     Ok(match name {
-///         b"compatible" => Some(b"starfive,jh7110-aoncrg\0"),
-///         _ => Some(&[0, 0, 0, 1]),
-///     })
-/// };
-/// let parent = gmac0_transmit_parent(Some(&clocks), Some(&parents), provider)?;
-/// assert_eq!(parent, Some(TransmitParent::ReducedMediaIndependentInterfaceRtx));
-/// let plan = parent.map_or(GMAC0_BRING_UP, |p| GMAC0_BRING_UP.with_transmit_parent(p));
-/// assert_eq!(plan.steps().count(), 9);
-/// # Ok::<(), Error<()>>(())
-/// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum TransmitParent {
-    /// Input 1, `gmac0_rmii_rtx`: `JH7110_AONCLK_GMAC0_RMII_RTX`, the reduced media-independent
-    /// interface (RMII) reference clock, which feeds both the transmit and the receive selectors
-    /// of Ethernet port 0. No source expands `RTX`, so the name keeps it as written.
-    ///
-    /// It is the parent the upstream VisionFive 2 v1.3B tree assigns,
-    /// `jh7110-starfive-visionfive-2-v1.3b.dts` (\[v1.3b-dts\]):
-    ///
-    /// ```text
-    /// &gmac0 {
-    ///     starfive,tx-use-rgmii-clk;
-    ///     assigned-clocks = <&aoncrg JH7110_AONCLK_GMAC0_TX>;
-    ///     assigned-clock-parents = <&aoncrg JH7110_AONCLK_GMAC0_RMII_RTX>;
-    /// };
-    /// ```
-    ///
-    /// [`gmac0_transmit_parent`] answers this parent for that tree. It is the value for a caller
-    /// that has no tree to read, and a board whose electrically erasable programmable read-only
-    /// memory (EEPROM) reports printed circuit board (PCB) revision `0xb2` is a v1.3B. The v1.2A
-    /// board file describes no `gmac0`, so it assigns no parent.
-    ///
-    /// [v1.3b-dts]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/contrib/device-tree/src/riscv/starfive/jh7110-starfive-visionfive-2-v1.3b.dts
-    #[doc(alias = "gmac0_rmii_rtx")]
-    ReducedMediaIndependentInterfaceRtx,
-    /// Input 0, `gmac0_gtxclk`: `JH7110_SYSCLK_GMAC0_GTXCLK`, the SYS domain's gigabit transmit
-    /// clock, which is the multiplexer's reset value.
-    #[doc(alias = "gmac0_gtxclk")]
-    GigabitTransmit,
-}
-
-impl TransmitParent {
-    /// **The step that selects this parent** for `gmac0_tx`.
-    #[must_use]
-    pub const fn step(self) -> Step<AlwaysOn> {
-        Step::SelectParent {
-            clock: ALWAYS_ON_CLOCK_GMAC0_TRANSMIT,
-            parent: match self {
-                Self::ReducedMediaIndependentInterfaceRtx => {
-                    ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX
-                }
-                Self::GigabitTransmit => ALWAYS_ON_CLOCK_GMAC0_TRANSMIT_PARENT_GIGABIT_TRANSMIT,
-            },
-        }
-    }
-}
-
-/// Which provider a specifier in `assigned-clocks` or `assigned-clock-parents` names.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum AssignedClockProvider {
-    AlwaysOn,
-    System,
-    Other,
-}
-
-/// One `<phandle id>` specifier, as its provider and its identifier.
-#[derive(Clone, Copy)]
-struct AssignedClock {
-    provider: AssignedClockProvider,
-    pointer_handle: u32,
-    id: u32,
-}
-
-/// The phandle and the identifier of one eight-byte `<phandle id>` specifier, both big-endian.
-fn split_specifier(specifier: &[u8; 8]) -> (u32, u32) {
-    let [p0, p1, p2, p3, i0, i1, i2, i3] = *specifier;
-    (
-        u32::from_be_bytes([p0, p1, p2, p3]),
-        u32::from_be_bytes([i0, i1, i2, i3]),
-    )
-}
-
-/// The one-cell answer a provider's `#clock-cells` or `#reset-cells` must give.
-const ONE_CELL: &[u8] = &[0, 0, 0, 1];
-
-/// **Read one `<phandle id>` specifier of the property `property`**, an assigned-clocks list,
-/// refusing a provider of other than one cell, which leaves the rest of the list unreadable.
-fn assigned_clock<'t, E>(
-    property: &'static str,
-    specifier: &[u8; 8],
-    provider: &mut impl FnMut(u32, &[u8]) -> Result<Option<&'t [u8]>, E>,
-) -> Result<AssignedClock, Error<E>> {
-    let (pointer_handle, id) = split_specifier(specifier);
-    let mut lookup =
-        |name: &[u8]| provider(pointer_handle, name).map_err(|source| Error::Lookup { source });
-    if lookup(b"#clock-cells")? != Some(ONE_CELL) {
-        return Err(Error::ProviderNotOneCell {
-            property,
-            pointer_handle,
-        });
-    }
-    let names = |compatible: &[u8], want: &[u8]| compatible.split(|&b| b == 0).any(|c| c == want);
-    let kind = match lookup(b"compatible")? {
-        Some(c) if names(c, COMPATIBLE_ALWAYS_ON_CLOCK_AND_RESET_GENERATOR) => {
-            AssignedClockProvider::AlwaysOn
-        }
-        Some(c) if names(c, COMPATIBLE_SYSTEM_CLOCK_AND_RESET_GENERATOR) => {
-            AssignedClockProvider::System
-        }
-        _ => AssignedClockProvider::Other,
-    };
-    Ok(AssignedClock {
-        provider: kind,
-        pointer_handle,
-        id,
-    })
-}
-
-/// **`gmac0_tx`'s parent as the device tree assigns it, read from the tree and not the hardware.**
-///
-/// It reads a `gmac0` node's `assigned-clocks` and `assigned-clock-parents` with the same phandle
-/// lookup [`DeviceSpecifiers`] takes, but more strictly: every provider must declare one cell.
-///
-/// The binding (\[assigned-clocks\]) pairs the two lists entry by entry. An entry whose clock is
-/// the upstream tree's `aoncrg` clock `JH7110_AONCLK_GMAC0_TX` (5) gives the step, and its parent must be
-/// one of the mux's two inputs: `aoncrg` clock `JH7110_AONCLK_GMAC0_RMII_RTX` (4) or `syscrg`
-/// clock `JH7110_SYSCLK_GMAC0_GTXCLK` (108). Every other entry is another clock's business and is
-/// passed over. A clocks list longer than the parents list is the binding's way of assigning
-/// rates alone, so the extra clocks are not read. Either property `None`, or lists that assign
-/// `gmac0_tx` no parent, give `Ok(None)`: no parent, and the mux keeps what is in it. `Ok(Some(parent))`
-/// is one of the mux's two inputs, for [`Gmac0BringUp::with_transmit_parent`].
-///
-/// OpenBSD's drivers call `clock_set_assigned` from their attach functions, before they enable a
-/// clock (`dwqe_fdt_attach`, \[openbsd-dwqe\]). It applies the same lists and passes over an entry
-/// whose parent is a bare phandle `0`, leaving that clock's parent as it is
-/// (\[openbsd-ofw-clock\]). This reader refuses that and any
-/// provider of more than one cell rather than guess the stride; both published JH7110 trees use
-/// one cell.
-///
-/// [assigned-clocks]: https://github.com/devicetree-org/dt-schema/blob/v2024.11/dtschema/schemas/clock/clock.yaml
-///
-/// # Errors
-///
-/// - [`Error::PartialSpecifier`] when either property is not a whole number of eight-byte
-///   specifiers.
-/// - [`Error::MoreParentsThanClocks`] when the parents outnumber the clocks.
-/// - [`Error::ProviderNotOneCell`] when a specifier's provider does not have exactly one cell.
-/// - [`Error::TransmitClockAssignedTwice`] when two entries assign `gmac0_tx`.
-/// - [`Error::TransmitParentNotAnInput`] when the parent is neither of the mux's two inputs.
-/// - [`Error::Lookup`] with the first error `provider` returns.
-///
-/// [`TransmitParent`] holds an example that reads a v1.3B tree.
-#[doc(alias = "gmac0_tx")]
-pub fn gmac0_transmit_parent<'t, E>(
-    assigned_clocks: Option<&[u8]>,
-    assigned_clock_parents: Option<&[u8]>,
-    mut provider: impl FnMut(u32, &[u8]) -> Result<Option<&'t [u8]>, E>,
-) -> Result<Option<TransmitParent>, Error<E>> {
-    let (Some(clocks), Some(parents)) = (assigned_clocks, assigned_clock_parents) else {
-        return Ok(None);
-    };
-    let clocks = whole_specifiers("assigned-clocks", clocks)?;
-    let parents = whole_specifiers("assigned-clock-parents", parents)?;
-    if parents.len() > clocks.len() {
-        return Err(Error::MoreParentsThanClocks {
-            clock_count: clocks.len(),
-            parent_count: parents.len(),
-        });
-    }
-    let mut found = None;
-    for (clock, parent) in clocks.iter().zip(parents) {
-        let clock = assigned_clock("assigned-clocks", clock, &mut provider)?;
-        let parent = assigned_clock("assigned-clock-parents", parent, &mut provider)?;
-        if (clock.provider, clock.id)
-            != (
-                AssignedClockProvider::AlwaysOn,
-                ALWAYS_ON_CLOCK_GMAC0_TRANSMIT.index(),
-            )
-        {
-            continue;
-        }
-        let input = match (parent.provider, parent.id) {
-            (AssignedClockProvider::AlwaysOn, id)
-                if id == ALWAYS_ON_CLOCK_GMAC0_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX.index() =>
-            {
-                TransmitParent::ReducedMediaIndependentInterfaceRtx
-            }
-            (AssignedClockProvider::System, id)
-                if id == SYSTEM_CLOCK_GMAC0_GIGABIT_TRANSMIT_SOURCE.index() =>
-            {
-                TransmitParent::GigabitTransmit
-            }
-            _ => {
-                return Err(Error::TransmitParentNotAnInput {
-                    pointer_handle: parent.pointer_handle,
-                    clock: parent.id,
-                });
-            }
-        };
-        if found.is_some() {
-            return Err(Error::TransmitClockAssignedTwice);
-        }
-        found = Some(input);
-    }
-    Ok(found)
-}
-
-/// **A property's eight-byte `<phandle id>` specifiers**, refusing a property whose length is not
-/// a whole number of them.
-fn whole_specifiers<'b, E>(
-    property: &'static str,
-    bytes: &'b [u8],
-) -> Result<&'b [[u8; 8]], Error<E>> {
-    match bytes.as_chunks::<8>() {
-        (specifiers, []) => Ok(specifiers),
-        _ => Err(Error::PartialSpecifier {
-            property,
-            length_bytes: bytes.len(),
-        }),
-    }
-}
-
 /// Where one reset lives: which word to write, which word to watch, and which bit in both.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ResetBit {
     /// Byte offset from the domain's base of the word whose bit is written to assert or deassert.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub assert_offset: u32,
     /// Byte offset from the domain's base of the word whose bit reports what the hardware did.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub status_offset: u32,
     /// The bit, in both words.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub mask: u32,
 }
 
 /// **Where one reset line is written and watched**, as physical addresses, and which bit of each
 /// word it is. [`Domain::reset_bit_physical_addresses`] answers it; [`ResetBit`] is the same line as offsets.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct ResetBitPhysicalAddresses {
     /// Physical address of the assert word, where clearing the bit releases the line.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub assert_physical_address: u64,
     /// Physical address of the status word, where the bit reads as [`is_deasserted`] once it has.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub status_physical_address: u64,
     /// The single bit of both words this line is.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub mask: u32,
 }
 
@@ -1161,6 +844,8 @@ const WORD_BYTES: u32 = 4;
 /// another domain is a table entry rather than a rewrite: [`Domain::new`] describes it.
 ///
 /// [vendor-dts]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/arch/riscv/dts/jh7110.dtsi
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 pub struct Domain<D> {
     reset_assert_offset: u32,
     reset_status_offset: u32,
@@ -1179,6 +864,8 @@ pub struct Domain<D> {
 /// (\[netbsd-jh7110-clkc\]); the counts
 /// from the bindings' `JH7110_STGRST_END` (23, \[reset-ids\]) and `JH7110_STGCLK_END` (29,
 /// \[clock-ids\]).
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "stg")]
 pub const SYSTEM_TOP_GROUP: Domain<SystemTopGroup> = Domain::new(0x74, 0x78, 23, 29);
 
@@ -1204,12 +891,16 @@ pub(crate) const SYSTEM_TOP_GROUP_SIZE_BYTES: u64 = 0x1_0000;
 /// count, as `JH7110_CLK_SYS_REG_END 190`, which is the boundary between clocks that have a
 /// register and the vendor's virtual ones numbered above it. The chip's own abbreviation is SYS,
 /// kept in the copied `SYSCLK_*` and `SYSRST_*` names.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "sys")]
 pub const SYSTEM: Domain<System> = Domain::new(0x2f8, 0x308, 126, 190);
 
 /// **The SYS domain's register window**, `0x1302_0000`, size `0x1_0000`, in the upstream tree's `syscrg`
 /// node and as `reg-names` entry `"sys"`/`"syscrg"` of both vendor nodes. The fallback when a tree
 /// names none of them, for `SYSTEM_TOP_GROUP_BASE_PHYSICAL_ADDRESS`'s reason.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 pub const SYSTEM_BASE_PHYSICAL_ADDRESS: u64 = 0x1302_0000;
 
 /// The SYS window's size, `0x10000` in every tree that names it.
@@ -1228,6 +919,8 @@ pub(crate) const SYSTEM_SIZE_BYTES: u64 = 0x1_0000;
 ///
 /// [vendor-clk-driver]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/drivers/clk/starfive/clk-jh7110.c
 /// [vendor-clk-driver-head]: https://github.com/starfive-tech/u-boot/blob/c4c67bb66ae6f41c98537d18cf5c3abc8b97b8e4/drivers/clk/starfive/clk-jh7110.c
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_SYSCLK_I2C5_APB")]
 pub const SYSTEM_CLOCK_INTER_INTEGRATED_CIRCUIT_5_ADVANCED_PERIPHERAL_BUS: ClockId<System> =
     ClockId::new(143);
@@ -1244,12 +937,16 @@ pub const SYSTEM_CLOCK_INTER_INTEGRATED_CIRCUIT_5_ADVANCED_PERIPHERAL_BUS: Clock
 /// of the plan below is what would confirm it.
 ///
 /// [vendor-i2c]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/drivers/i2c/designware_i2c.c
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_SYSRST_I2C5_APB")]
 pub const SYSTEM_RESET_INTER_INTEGRATED_CIRCUIT_5_ADVANCED_PERIPHERAL_BUS: ResetId<System> =
     ResetId::new(81);
 
 /// **What I2C5 needs before OpenSBI can reach the PMIC**, when the tree does not say. Clock first,
 /// then reset, in [`ENTROPY_BRING_UP`]'s order, which is this crate's own rule.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 pub const POWER_MANAGEMENT_CHIP_BUS_BRING_UP: Plan<'static, System> = Plan::new(&[
     Step::EnableClock(SYSTEM_CLOCK_INTER_INTEGRATED_CIRCUIT_5_ADVANCED_PERIPHERAL_BUS),
     Step::DeassertReset(SYSTEM_RESET_INTER_INTEGRATED_CIRCUIT_5_ADVANCED_PERIPHERAL_BUS),
@@ -1257,11 +954,15 @@ pub const POWER_MANAGEMENT_CHIP_BUS_BRING_UP: Plan<'static, System> = Plan::new(
 
 /// **eMMC controller bus clock** (`JH7110_SYSCLK_SDIO0_AHB` in \[clock-ids\]), the vendor header's `JH7110_SDIO0_CLK_AHB`, both
 /// **91**: the eMMC socket's controller's bus clock, `biu` in both trees. Word `0x16c`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_SYSCLK_SDIO0_AHB")]
 #[doc(alias = "emmc controller bus clock")]
 pub const SYSTEM_CLOCK_SD_IO_0_ADVANCED_HIGH_PERFORMANCE_BUS: ClockId<System> = ClockId::new(91);
 /// **microSD controller bus clock** (`JH7110_SYSCLK_SDIO1_AHB`; vendor `JH7110_SDIO1_CLK_AHB`), both **92**: the microSD slot's
 /// controller's bus clock. Word `0x170`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_SYSCLK_SDIO1_AHB")]
 #[doc(alias = "microsd controller bus clock")]
 pub const SYSTEM_CLOCK_SD_IO_1_ADVANCED_HIGH_PERFORMANCE_BUS: ClockId<System> = ClockId::new(92);
@@ -1273,20 +974,28 @@ pub const SYSTEM_CLOCK_SD_IO_1_ADVANCED_HIGH_PERFORMANCE_BUS: ClockId<System> = 
 /// [common-dts]: https://github.com/freebsd/freebsd-src/blob/f5f924ebd30937ca3935e2ed65c434a75f05b5ef/sys/contrib/device-tree/src/riscv/starfive/jh7110-common.dtsi
 /// [vendor-board-dts]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/arch/riscv/dts/starfive_visionfive2.dts
 /// [vendor-board-dts-head]: https://github.com/starfive-tech/u-boot/blob/c4c67bb66ae6f41c98537d18cf5c3abc8b97b8e4/arch/riscv/dts/starfive_visionfive2.dts
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_SYSCLK_SDIO0_SDCARD")]
 #[doc(alias = "emmc controller card clock")]
 pub const SYSTEM_CLOCK_SD_IO_0_SD_CARD: ClockId<System> = ClockId::new(93);
 /// **microSD controller card clock** (`JH7110_SYSCLK_SDIO1_SDCARD`; vendor `JH7110_SDIO1_CLK_SDCARD`), both **94**: the microSD
 /// controller's `ciu`. Word `0x178`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_SYSCLK_SDIO1_SDCARD")]
 #[doc(alias = "microsd controller card clock")]
 pub const SYSTEM_CLOCK_SD_IO_1_SD_CARD: ClockId<System> = ClockId::new(94);
 /// **eMMC controller reset** (`JH7110_SYSRST_SDIO0_AHB` in \[reset-ids\]): the eMMC controller's one reset. Bit 0 of the
 /// word at `0x300`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_SYSRST_SDIO0_AHB")]
 #[doc(alias = "emmc controller reset")]
 pub const SYSTEM_RESET_SD_IO_0_ADVANCED_HIGH_PERFORMANCE_BUS: ResetId<System> = ResetId::new(64);
 /// **microSD controller reset** (`JH7110_SYSRST_SDIO1_AHB`): the microSD controller's one reset. Bit 1 of the word at `0x300`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_SYSRST_SDIO1_AHB")]
 #[doc(alias = "microsd controller reset")]
 pub const SYSTEM_RESET_SD_IO_1_ADVANCED_HIGH_PERFORMANCE_BUS: ResetId<System> = ResetId::new(65);
@@ -1297,6 +1006,8 @@ pub const SYSTEM_RESET_SD_IO_1_ADVANCED_HIGH_PERFORMANCE_BUS: ResetId<System> = 
 /// (`clock_enable_all`, then `reset_deassert_all`). Every step is idempotent, which matters here:
 /// the vendor U-Boot has already brought the microSD controller up to load the boot script, and a
 /// caller can read whether it left it that way before it walks the plan.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "sdio")]
 pub const SD_IO_BRING_UP: [Plan<'static, System>; 2] = [
     Plan::new(&[
@@ -1314,6 +1025,8 @@ pub const SD_IO_BRING_UP: [Plan<'static, System>; 2] = [
 /// **The STG bus clock** (`JH7110_SYSCLK_NOC_BUS_STG_AXI` in \[clock-ids\]), **96**: the
 /// network-on-chip port into the STG domain, the first clock the upstream tree's `pcie0` and `pcie1` nodes
 /// name. Word `0x180`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_SYSCLK_NOC_BUS_STG_AXI")]
 pub const SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE: ClockId<
     System,
@@ -1326,6 +1039,8 @@ pub const SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_
 /// of the upstream tree names it: its `pcie0` and `pcie1` nodes name the STG bus clock and not its
 /// reset. Releasing it before the ports' STG steps is this crate's own rule, which follows the bus
 /// the ports sit behind, not a source about the ports.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_SYSRST_NOC_BUS_STG_AXI")]
 #[doc(alias = "RSTN_U0_NOC_BUS_STG_AXI_N")]
 pub const SYSTEM_RESET_NETWORK_ON_CHIP_BUS_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE: ResetId<
@@ -1335,7 +1050,7 @@ pub const SYSTEM_RESET_NETWORK_ON_CHIP_BUS_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_
 /// **The Peripheral Component Interconnect (PCI) Express ports' STG clocks**
 /// (\[clock-ids\]), indexed by port: the `TL` clock (`JH7110_STGCLK_PCIE0_TL` 10, `PCIE1_TL`
 /// 13; the manual's `U0 Clock PCIe TL`, \[trm-stg-crg\], which does not expand `TL`), the bus
-/// master clock (`JH7110_STGCLK_PCIE0_AXI_MST0` 8, `PCIE1_AXI_MST0` 11) and the register bus clock
+/// manager clock (`JH7110_STGCLK_PCIE0_AXI_MST0` 8, `PCIE1_AXI_MST0` 11) and the register bus clock
 /// (`JH7110_STGCLK_PCIE0_APB` 9, `PCIE1_APB` 12), in the order the upstream tree's nodes name them
 /// (\[dts\]).
 #[doc(alias = "JH7110_STGCLK_PCIE0_TL")]
@@ -1347,12 +1062,12 @@ pub const SYSTEM_RESET_NETWORK_ON_CHIP_BUS_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_
 pub(crate) const SYSTEM_TOP_GROUP_CLOCKS_PCI_EXPRESS: [[ClockId<SystemTopGroup>; 3]; 2] = [
     [
         SYSTEM_TOP_GROUP_CLOCK_PCI_EXPRESS_0_TL,
-        SYSTEM_TOP_GROUP_CLOCK_PCI_EXPRESS_0_ADVANCED_EXTENSIBLE_INTERFACE_MASTER_0,
+        SYSTEM_TOP_GROUP_CLOCK_PCI_EXPRESS_0_ADVANCED_EXTENSIBLE_INTERFACE_MANAGER_0,
         SYSTEM_TOP_GROUP_CLOCK_PCI_EXPRESS_0_ADVANCED_PERIPHERAL_BUS,
     ],
     [
         SYSTEM_TOP_GROUP_CLOCK_PCI_EXPRESS_1_TL,
-        SYSTEM_TOP_GROUP_CLOCK_PCI_EXPRESS_1_ADVANCED_EXTENSIBLE_INTERFACE_MASTER_0,
+        SYSTEM_TOP_GROUP_CLOCK_PCI_EXPRESS_1_ADVANCED_EXTENSIBLE_INTERFACE_MANAGER_0,
         SYSTEM_TOP_GROUP_CLOCK_PCI_EXPRESS_1_ADVANCED_PERIPHERAL_BUS,
     ],
 ];
@@ -1366,17 +1081,17 @@ pub(crate) const SYSTEM_TOP_GROUP_CLOCKS_PCI_EXPRESS: [[ClockId<SystemTopGroup>;
 #[doc(alias = "JH7110_STGRST_PCIE1_CORE")]
 pub(crate) const SYSTEM_TOP_GROUP_RESETS_PCI_EXPRESS: [[ResetId<SystemTopGroup>; 6]; 2] = [
     [
-        SYSTEM_TOP_GROUP_RESET_PCI_EXPRESS_0_ADVANCED_EXTENSIBLE_INTERFACE_MASTER_0,
-        SYSTEM_TOP_GROUP_RESET_PCI_EXPRESS_0_ADVANCED_EXTENSIBLE_INTERFACE_SLAVE_0,
-        SYSTEM_TOP_GROUP_RESET_PCI_EXPRESS_0_ADVANCED_EXTENSIBLE_INTERFACE_SLAVE,
+        SYSTEM_TOP_GROUP_RESET_PCI_EXPRESS_0_ADVANCED_EXTENSIBLE_INTERFACE_MANAGER_0,
+        SYSTEM_TOP_GROUP_RESET_PCI_EXPRESS_0_ADVANCED_EXTENSIBLE_INTERFACE_SUBORDINATE_0,
+        SYSTEM_TOP_GROUP_RESET_PCI_EXPRESS_0_ADVANCED_EXTENSIBLE_INTERFACE_SUBORDINATE,
         SYSTEM_TOP_GROUP_RESET_PCI_EXPRESS_0_BRIDGE,
         SYSTEM_TOP_GROUP_RESET_PCI_EXPRESS_0_CORE,
         SYSTEM_TOP_GROUP_RESET_PCI_EXPRESS_0_ADVANCED_PERIPHERAL_BUS,
     ],
     [
-        SYSTEM_TOP_GROUP_RESET_PCI_EXPRESS_1_ADVANCED_EXTENSIBLE_INTERFACE_MASTER_0,
-        SYSTEM_TOP_GROUP_RESET_PCI_EXPRESS_1_ADVANCED_EXTENSIBLE_INTERFACE_SLAVE_0,
-        SYSTEM_TOP_GROUP_RESET_PCI_EXPRESS_1_ADVANCED_EXTENSIBLE_INTERFACE_SLAVE,
+        SYSTEM_TOP_GROUP_RESET_PCI_EXPRESS_1_ADVANCED_EXTENSIBLE_INTERFACE_MANAGER_0,
+        SYSTEM_TOP_GROUP_RESET_PCI_EXPRESS_1_ADVANCED_EXTENSIBLE_INTERFACE_SUBORDINATE_0,
+        SYSTEM_TOP_GROUP_RESET_PCI_EXPRESS_1_ADVANCED_EXTENSIBLE_INTERFACE_SUBORDINATE,
         SYSTEM_TOP_GROUP_RESET_PCI_EXPRESS_1_BRIDGE,
         SYSTEM_TOP_GROUP_RESET_PCI_EXPRESS_1_CORE,
         SYSTEM_TOP_GROUP_RESET_PCI_EXPRESS_1_ADVANCED_PERIPHERAL_BUS,
@@ -1387,6 +1102,8 @@ pub(crate) const SYSTEM_TOP_GROUP_RESETS_PCI_EXPRESS: [[ResetId<SystemTopGroup>;
 /// reset. Walk it before [`PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP`], whose words sit behind that
 /// bus. Firmware that has already used the STG domain (for the TRNG, say) has left both on, and
 /// both steps are idempotent.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "pcie")]
 pub const PCI_EXPRESS_SYSTEM_BRING_UP: Plan<'static, System> = Plan::new(&[
     Step::EnableClock(
@@ -1401,6 +1118,8 @@ pub const PCI_EXPRESS_SYSTEM_BRING_UP: Plan<'static, System> = Plan::new(&[
 /// its upstream node names, then its six resets, in OpenBSD's order (`stfpcie_attach` calls
 /// `clock_enable_all`, then `reset_deassert_all`, \[openbsd-stfpcie\]). The port's physical (PHY) layer and
 /// glue words answer only after this.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "pcie")]
 #[doc(alias = "stg")]
 pub const PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP: [Plan<'static, SystemTopGroup>; 2] = [
@@ -1445,6 +1164,8 @@ const fn port_steps(port: usize) -> [Step<SystemTopGroup>; 9] {
 /// its system-controller block.
 ///
 /// [vendor-regs]: https://github.com/starfive-tech/u-boot/blob/1ae835c25e3d8b7bc3c8981fb720f030c1892d57/arch/riscv/include/asm/arch-jh7110/jh7110-regs.h
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "system syscon")]
 #[doc(alias = "syscon")]
 #[doc(alias = "SYS_SYSCON_BASE")]
@@ -1452,25 +1173,35 @@ pub const SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS: u64 = 0x1303_0000;
 
 /// The SYS syscon window's size, matching the CRG window's. The name follows
 /// [`SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS`]'s.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 pub const SYSTEM_CONTROLLER_SIZE_BYTES: u64 = 0x1_0000;
 
 /// `JH7110_BUS_ROOT` in the vendor header, **5**. Word `0x14`: a mux
 /// whose bit 24 picks `osc` (0) or `pll2_out` (1), per the vendor clock driver's registration
 /// (`bus_root_sels`, `starfive_clk_mux(..., SYS_OFFSET(JH7110_BUS_ROOT), 1, ...)`).
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_SYSCLK_BUS_ROOT")]
 pub const SYSTEM_CLOCK_BUS_ROOT: ClockId<System> = ClockId::new(5);
 
 /// `JH7110_AXI_CFG0`, **7**. Word `0x1c`: a one-based 2-bit divider off `bus_root`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_SYSCLK_AXI_CFG0")]
 pub const SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0: ClockId<System> =
     ClockId::new(7);
 
 /// `JH7110_STG_AXIAHB`, **8**. Word `0x20`: a one-based 2-bit divider off `axi_cfg0`.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_SYSCLK_STG_AXIAHB")]
 pub const SYSTEM_CLOCK_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE_ADVANCED_HIGH_PERFORMANCE_BUS: ClockId<System> = ClockId::new(8);
 
 /// `JH7110_SYSCLK_APB_BUS` \[clock-ids\], `JH7110_APB_BUS_FUNC`, **11**. Word `0x2c`: a one-based 4-bit divider off `stg_axiahb`, the
 /// last divider before the advanced peripheral bus (APB) tree that `u5_dw_i2c_clk_apb` (gate id 143, bit 31 only) sits on.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_SYSCLK_APB_BUS")]
 pub const SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION: ClockId<System> = ClockId::new(11);
 
@@ -1486,22 +1217,38 @@ pub(crate) const PHASE_LOCKED_LOOP_2_DEFAULT_HERTZ: u64 = 1_188_000_000;
 /// words come from [`SYSTEM`]'s window at the offsets the ids above give; the PLL2 words from
 /// [`SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS`]'s window at `0x2c` (`DACPD` bit 15, `DSMPD` bit 16, `FBDIV` bits 28:17), `0x30`
 /// (`POSTDIV1` bits 29:28) and `0x34` (`PREDIV` bits 5:0), exactly the vendor `pll.c` masks.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "i2c")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InterIntegratedCircuitClockWords {
     /// Word `0x14` of the CRG: `bus_root`'s mux, bit 24.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub bus_root: u32,
     /// Word `0x1c`: `axi_cfg0`'s divider, bits 1:0, one-based.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub advanced_extensible_interface_configuration_0: u32,
     /// Word `0x20`: `stg_axiahb`'s divider, bits 1:0, one-based.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub system_top_group_advanced_extensible_interface_advanced_high_performance_bus: u32,
     /// Word `0x2c` of the CRG: `apb_bus_func`'s divider, bits 3:0, one-based.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub advanced_peripheral_bus_function: u32,
     /// SYS syscon word `0x2c`: PLL2's `DACPD`, `DSMPD` and `FBDIV`.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub phase_locked_loop_2_dacpd_dsmpd_and_feedback_divider_word: u32,
     /// SYS syscon word `0x30`: PLL2's `POSTDIV1`, bits 29:28.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub phase_locked_loop_2_post_divider_1_word: u32,
     /// SYS syscon word `0x34`: PLL2's `PREDIV`, bits 5:0.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     pub phase_locked_loop_2_pre_divider_word: u32,
 }
 
@@ -1518,6 +1265,8 @@ pub struct InterIntegratedCircuitClockWords {
 /// assert_eq!(one_based_divider(0b1110, 2), 2);
 /// assert_eq!(one_based_divider(0b1100, 2), 1);
 /// ```
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[must_use]
 pub const fn one_based_divider(word: u32, width: u32) -> u64 {
     let mask = if width >= 32 {
@@ -1565,6 +1314,8 @@ pub const fn one_based_divider(word: u32, width: u32) -> u64 {
 /// };
 /// assert_eq!(inter_integrated_circuit_5_clock_hertz(&words), 49_500_000);
 /// ```
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[must_use]
 #[doc(alias = "ic_clk")]
 #[doc(alias = "i2c")]
@@ -1581,7 +1332,7 @@ pub const fn inter_integrated_circuit_5_clock_hertz(
 
 /// **`axi_cfg0`'s rate**: `bus_root` (PLL2 or the oscillator, by its mux) over `axi_cfg0`'s own
 /// divider. The parent of both the PMIC bus's clock chain ([`inter_integrated_circuit_5_clock_hertz`]) and the SD/MMC
-/// controllers' card clocks ([`SYSTEM_CLOCK_SD_IO_SD_CARD`]), each a registration in the vendor clock driver.
+/// controllers' card clocks ([`SYSTEM_CLOCK_SD_CARD`]), each a registration in the vendor clock driver.
 ///
 /// # Examples
 ///
@@ -1602,6 +1353,8 @@ pub const fn inter_integrated_circuit_5_clock_hertz(
 /// };
 /// assert_eq!(advanced_extensible_interface_configuration_0_hertz(&words), 8_000_000);
 /// ```
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[must_use]
 #[doc(alias = "axi_cfg0")]
 pub const fn advanced_extensible_interface_configuration_0_hertz(
@@ -1639,12 +1392,16 @@ pub const fn advanced_extensible_interface_configuration_0_hertz(
 
 /// **Each SD/MMC controller's card clock** (`ciu` in the tree), by controller index: the eMMC
 /// socket's, then the microSD slot's. Each divides [`advanced_extensible_interface_configuration_0_hertz`] by its own one-based divider.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "JH7110_SYSCLK_SDIO0_SDCARD")]
 #[doc(alias = "JH7110_SYSCLK_SDIO1_SDCARD")]
-pub const SYSTEM_CLOCK_SD_IO_SD_CARD: [ClockId<System>; 2] =
+pub const SYSTEM_CLOCK_SD_CARD: [ClockId<System>; 2] =
     [SYSTEM_CLOCK_SD_IO_0_SD_CARD, SYSTEM_CLOCK_SD_IO_1_SD_CARD];
 
 /// The card clocks' largest divider (the vendor driver registers them with a maximum of 15).
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 pub const MAXIMUM_SD_CARD_DIVIDER: u32 = 15;
 
 /// **The divider that brings a card clock to at most `want_hertz`** from `parent_hertz`: the smallest
@@ -1663,6 +1420,8 @@ pub const MAXIMUM_SD_CARD_DIVIDER: u32 = 15;
 /// assert_eq!(sd_card_divider_for(594_000_000, 1_000_000), MAXIMUM_SD_CARD_DIVIDER);
 /// assert_eq!(sd_card_divider_for(594_000_000, 0), MAXIMUM_SD_CARD_DIVIDER);
 /// ```
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[must_use]
 pub const fn sd_card_divider_for(parent_hertz: u64, want_hertz: u64) -> u32 {
     if want_hertz == 0 {
@@ -1720,6 +1479,8 @@ impl<D> Domain<D> {
     /// reset-status word, and how many resets and clocks it has. `D` is the type that marks its
     /// identifiers and plans; a caller describing a domain this crate does not declares a type of
     /// its own for it.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn new(
         reset_assert_offset: u32,
@@ -1737,12 +1498,16 @@ impl<D> Domain<D> {
     }
 
     /// Byte offset from the base of the first reset-assert word.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn reset_assert_offset(&self) -> u32 {
         self.reset_assert_offset
     }
 
     /// Byte offset from the base of the first reset-status word.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn reset_status_offset(&self) -> u32 {
         self.reset_status_offset
@@ -1750,12 +1515,16 @@ impl<D> Domain<D> {
 
     /// How many resets this domain has. Bounds [`Domain::reset_bit`], so an out-of-range id
     /// cannot become a write to whatever word the arithmetic lands on.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn reset_count(&self) -> u32 {
         self.reset_count
     }
 
     /// How many clocks this domain has, bounding [`Domain::clock_offset`] for the same reason.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn clock_count(&self) -> u32 {
         self.clock_count
@@ -1767,6 +1536,8 @@ impl<D> Domain<D> {
     /// window's base, clock index times four (\[trm-sys-crg\]: `0x14` is clock 5, `0x23c` clock
     /// 143). A clock of another domain does not compile here, and the `Option` refuses a number
     /// past this domain's clocks rather than answer an offset into another register.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn clock_offset(&self, clock: ClockId<D>) -> Option<u32> {
         if clock.index >= self.clock_count {
@@ -1784,6 +1555,8 @@ impl<D> Domain<D> {
     /// STG domain has 23, so every one of them is in word zero; the arithmetic is written out
     /// anyway because the SYS domain has 126 and would otherwise be a second implementation of
     /// the same rule.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn reset_bit(&self, reset: ResetId<D>) -> Option<ResetBit> {
         let id = reset.index;
@@ -1834,6 +1607,8 @@ impl<D> Domain<D> {
     /// let location = ALWAYS_ON_WINDOW.fallback();
     /// let _ = SYSTEM_TOP_GROUP.clock_physical_address(&location, ClockId::new(15));
     /// ```
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn clock_physical_address(
         &self,
@@ -1874,6 +1649,8 @@ impl<D> Domain<D> {
     /// let location = SYSTEM_WINDOW.fallback();
     /// let _ = SYSTEM_TOP_GROUP.reset_bit_physical_addresses(&location, ResetId::new(3));
     /// ```
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn reset_bit_physical_addresses(
         &self,
@@ -1907,6 +1684,8 @@ impl<D> Domain<D> {
 /// "1: Assert reset" wording (\[trm-sys-crg\]), which does not settle the sense. Getting this
 /// backwards would produce a driver that waits forever on a device that came up correctly, which
 /// is the failure this function exists to have exactly one copy of.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[must_use]
 pub const fn is_deasserted(status_word: u32, mask: u32) -> bool {
     status_word & mask != 0
@@ -1921,6 +1700,9 @@ fn name_index(list: &[u8], want: &[u8]) -> Option<usize> {
     let list = list.strip_suffix(&[0]).unwrap_or(list);
     list.split(|&b| b == 0).position(|s| s == want)
 }
+
+mod gmac;
+pub use gmac::*;
 
 mod display_and_camera;
 pub use display_and_camera::*;

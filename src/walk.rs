@@ -62,7 +62,6 @@ use crate::*;
 /// use jh7110_clock_and_reset::{bring_up, AlwaysOn, RegisterAccess, ENTROPY_BRING_UP, SYSTEM_TOP_GROUP};
 ///
 /// struct AlwaysOnWindow;
-///
 /// impl RegisterAccess<AlwaysOn> for AlwaysOnWindow {
 ///     fn read(&mut self, _offset: u32) -> u32 { 0 }
 ///     fn write(&mut self, _offset: u32, _value: u32) {}
@@ -70,10 +69,16 @@ use crate::*;
 ///
 /// let _ = bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut AlwaysOnWindow, 1000);
 /// ```
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 pub trait RegisterAccess<D> {
     /// Read the 32-bit register at `offset` bytes from the window's base.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     fn read(&mut self, offset: u32) -> u32;
     /// Write `value` to the 32-bit register at `offset` bytes from the window's base.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     fn write(&mut self, offset: u32, value: u32);
 }
 
@@ -82,6 +87,8 @@ pub trait RegisterAccess<D> {
 ///
 /// It is `#[non_exhaustive]` and its fields are private, so a later release can report more
 /// without a breaking change.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct BringUp {
@@ -91,6 +98,8 @@ pub struct BringUp {
 
 impl BringUp {
     /// How many steps the walk took: every step of the plan.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn steps_taken(&self) -> usize {
         self.steps_taken
@@ -103,6 +112,8 @@ impl BringUp {
     ///
     /// Firmware that has already brought a device up leaves it so: the vendor U-Boot loads its
     /// boot script from the microSD card, and a walk of that slot's plan then answers true.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn was_already_up(&self) -> bool {
         self.was_already_up
@@ -114,6 +125,8 @@ impl BringUp {
 ///
 /// It is `#[non_exhaustive]` and its fields are private, so a later release can report more
 /// without a breaking change.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct TearDown {
@@ -123,6 +136,8 @@ pub struct TearDown {
 
 impl TearDown {
     /// How many steps the walk took: every step of the plan.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn steps_taken(&self) -> usize {
         self.steps_taken
@@ -134,6 +149,8 @@ impl TearDown {
     /// statement about the device and not about the steps. A plan of no steps answers true.
     ///
     /// A device a previous teardown left down, or one firmware never brought up, answers true.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn was_already_down(&self) -> bool {
         self.was_already_down
@@ -176,6 +193,8 @@ impl TearDown {
 /// assert_eq!(refused.step_index(), 2);
 /// assert!(matches!(refused.error(), Error::ResetNotDeasserted { status_word: 0, .. }));
 /// ```
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BringUpError<E = Infallible> {
     step_index: usize,
@@ -190,18 +209,24 @@ impl<E> BringUpError<E> {
 
     /// The index of the step that stopped the walk, counted from zero in the order the plan
     /// gives its steps. Every step before it was taken.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn step_index(&self) -> usize {
         self.step_index
     }
 
     /// Why the step stopped the walk.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn error(&self) -> &Error<E> {
         &self.error
     }
 
     /// Why the step stopped the walk, by value.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub fn into_error(self) -> Error<E> {
         self.error
@@ -262,6 +287,8 @@ impl<E: core::error::Error + 'static> core::error::Error for BringUpError<E> {
 /// assert_eq!(refused.step_index(), 0);
 /// assert!(matches!(refused.error(), Error::ResetNotAsserted { .. }));
 /// ```
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TearDownError<E = Infallible> {
     step_index: usize,
@@ -276,18 +303,24 @@ impl<E> TearDownError<E> {
 
     /// The index of the step that stopped the walk, counted from zero in the order the plan
     /// gives its steps. Every step before it was taken.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn step_index(&self) -> usize {
         self.step_index
     }
 
     /// Why the step stopped the walk.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub const fn error(&self) -> &Error<E> {
         &self.error
     }
 
     /// Why the step stopped the walk, by value.
+    ///
+    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
     pub fn into_error(self) -> Error<E> {
         self.error
@@ -497,6 +530,8 @@ impl Progress {
 ///
 /// `examples/entropy_bring_up.rs` brings the TRNG up through a register file in memory, and
 /// [`BringUpError`] shows a reset that never releases.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "deassert")]
 pub fn bring_up<D, R>(
     domain: &Domain<D>,
@@ -525,6 +560,8 @@ where
 /// # Errors
 ///
 /// As [`bring_up`]'s.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "gmac0")]
 pub fn bring_up_gmac0<R>(
     plan: &Gmac0BringUp,
@@ -577,6 +614,8 @@ where
 /// `examples/entropy_bring_up.rs` brings the TRNG up and takes it down again. [`TearDownPlan`]
 /// shows that a bring-up plan given to `tear_down`, or a teardown plan given to `bring_up`, does
 /// not compile.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "tear down")]
 #[doc(alias = "gate")]
 #[doc(alias = "assert")]
@@ -629,6 +668,8 @@ where
 /// # Errors
 ///
 /// As [`tear_down`]'s.
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 #[doc(alias = "gmac0")]
 #[doc(alias = "tear down")]
 pub fn tear_down_gmac0<R>(
@@ -695,6 +736,8 @@ where
 /// let done = bring_up_specifiers(DeviceSpecifiers::new(node, syscrg), &mut Memory(vec![0; 256]), 9);
 /// assert_eq!(done.map(|done| done.steps_taken()), Ok(2));
 /// ```
+///
+/// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
 pub fn bring_up_specifiers<'a, 't, E, P, R>(
     specifiers: DeviceSpecifiers<'a, P>,
     registers: &mut R,

@@ -7,10 +7,9 @@ Expected to fail: the index panic at `tree[index as usize]`, before the harness'
 assertions.
 
 diff --git a/src/rate.rs b/src/rate.rs
-index 8317b35..85a8185 100644
 --- a/src/rate.rs
 +++ b/src/rate.rs
-@@ -524,7 +524,7 @@ const fn clock_definition(clock: RateClock) -> Option<&'static ClockDefinition>
+@@ -644,7 +644,7 @@
          RateClock::VideoOutput(index) => (index, &VIDEO_OUTPUT_CLOCK_TREE),
          _ => return None,
      };

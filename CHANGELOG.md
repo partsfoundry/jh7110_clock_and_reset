@@ -5,7 +5,10 @@ sentence beside it.
 
 ## Unreleased
 
-Nothing yet.
+- **Breaking:** the 2026-12-16 names round of issue #61 rules the remaining public names and
+  renames the identifiers it lists: the repeated blocks and acronyms in the clock and reset
+  constants, `TransmitParent`, and the camera receiver plans. Every public item carries a `Name:`
+  provenance block, and the crate docs state the expansions and kept components.
 
 ## 0.1.1 (2026-12-15)
 
@@ -23,7 +26,7 @@ Nothing yet.
   the others.
 - Added: `IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP` and `VIDEO_OUTPUT_SYSTEM_BRING_UP`, the system
   (SYS) parent clocks and resets each controller needs, and
-  `MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP` and `DISPLAY_CONTROLLER_BRING_UP`, one block in
+  `MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_BRING_UP` and `DISPLAY_CONTROLLER_BRING_UP`, one block in
   each domain. No plan enables a clock whose word has no gate, since such a word reads back with
   bit 31 clear and would stop the walk; a host test walks every fixed plan over windows that drop
   those writes.
@@ -65,7 +68,7 @@ Nothing yet.
 - Added: a teardown plan for each device, the reverse of its bring-up, so that it asserts every
   reset before it gates a clock. They are `ENTROPY_TEAR_DOWN`,
   `POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN`, `SD_IO_TEAR_DOWN`, `PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN`,
-  `IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN`, `MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN`,
+  `IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN`, `MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_TEAR_DOWN`,
   `VIDEO_OUTPUT_SYSTEM_TEAR_DOWN`, `DISPLAY_CONTROLLER_TEAR_DOWN` and `GMAC0_TEAR_DOWN`. The last
   is a `Gmac0TearDown`, with an always-on half and a system half.
 - No plan reverses `PCI_EXPRESS_SYSTEM_BRING_UP`. Its clock and reset are the bus into the whole

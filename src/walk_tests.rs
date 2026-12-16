@@ -275,7 +275,7 @@ fn every_fixed_single_domain_plan_walks_to_its_end_and_leaves_every_step_up() {
     walk_all(&SYSTEM, IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP);
     walk_all(
         &IMAGE_SIGNAL_PROCESSOR,
-        MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP,
+        MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_BRING_UP,
     );
     walk_all(&SYSTEM, VIDEO_OUTPUT_SYSTEM_BRING_UP);
     walk_all(&VIDEO_OUTPUT, DISPLAY_CONTROLLER_BRING_UP);
@@ -370,8 +370,8 @@ fn every_fixed_single_domain_tear_down_is_the_reverse_of_its_bring_up() {
         IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN,
     );
     assert_reverse(
-        MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP,
-        MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN,
+        MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_BRING_UP,
+        MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_TEAR_DOWN,
     );
     assert_reverse(VIDEO_OUTPUT_SYSTEM_BRING_UP, VIDEO_OUTPUT_SYSTEM_TEAR_DOWN);
     assert_reverse(DISPLAY_CONTROLLER_BRING_UP, DISPLAY_CONTROLLER_TEAR_DOWN);
@@ -476,8 +476,8 @@ fn every_fixed_single_domain_tear_down_walks_to_its_end_and_leaves_every_step_do
     );
     walk_down(
         &IMAGE_SIGNAL_PROCESSOR,
-        MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP,
-        MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN,
+        MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_BRING_UP,
+        MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_TEAR_DOWN,
     );
     walk_down(
         &SYSTEM,
@@ -756,7 +756,7 @@ fn a_clock_that_drops_its_write_stops_the_walk_before_the_reset() {
 }
 
 #[test]
-fn a_second_walk_after_the_fault_is_fixed_takes_the_same_steps_and_finishes() {
+fn another_walk_after_the_fault_is_fixed_takes_the_same_steps_and_finishes() {
     let mut window = Window::held(&SYSTEM_TOP_GROUP);
     window.dropped_offsets.push(0x40);
     let refused = bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut window, 1000).unwrap_err();
@@ -900,7 +900,7 @@ fn gmac0s_walk_takes_its_system_clocks_then_its_always_on_steps() {
 fn gmac0s_walk_selects_the_transmit_parent_before_it_enables_the_transmit_clock() {
     for (parent, field) in [
         (TransmitParent::ReducedMediaIndependentInterfaceRtx, 1 << 24),
-        (TransmitParent::GigabitTransmit, 0),
+        (TransmitParent::GigabitTransmitSource, 0),
     ] {
         let mut windows = Windows::held();
         windows.always_on.set(0x14, 0x3f << 24);
@@ -1394,7 +1394,7 @@ fn no_fixed_plan_enables_a_clock_that_has_no_gate() {
     walks_without_gates(
         &IMAGE_SIGNAL_PROCESSOR,
         "JH7110_ISPCLK_",
-        MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP,
+        MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_BRING_UP,
     );
     walks_without_gates(
         &VIDEO_OUTPUT,
