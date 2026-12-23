@@ -9,8 +9,8 @@ comparison-section-file = "docs/how-it-differs.md"
 [[project]]
 name = "Linux"
 repository = "https://github.com/torvalds/linux.git"
-revision = "v7.3"
-read = 2026-12-15
+revision = "v7.4"
+read = 2026-12-23
 
 [[project]]
 name = "OpenBSD"
