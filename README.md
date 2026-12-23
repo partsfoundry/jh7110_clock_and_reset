@@ -321,7 +321,7 @@ gave 32 bytes.
 
 No crate on crates.io describes the JH7110's clock and reset registers, so this section names no
 crate peer. A reader otherwise has the three kernel drivers, the vendor's manual, or a bare volatile
-write. [`docs/how-it-differs.md`](docs/how-it-differs.md) gives the comparison read on 2026-12-15;
+write. [`docs/how-it-differs.md`](docs/how-it-differs.md) gives the comparison, last read on 2026-12-23;
 [`docs/compared-crates.toml`](https://github.com/partsfoundry/jh7110_clock_and_reset/blob/main/docs/compared-crates.toml)
 holds the dates.
 
