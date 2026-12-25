@@ -796,28 +796,14 @@ fn a_rate_is_refused_where_the_phase_locked_loop_2_words_give_none() {
 /// **Windows that record whether a reset assert word was stored**, and refuse a clock word store
 /// after any reset assert word store.
 struct OrderWindows {
-    resets: [(WindowName, u32); MOST_WORDS],
-    reset_count: usize,
+    own: OwnWords,
     reset_written: bool,
 }
 
 impl OrderWindows {
     fn of(device: &Device) -> OrderWindows {
-        let own = OwnWords::of(device);
-        let mut resets = [(WindowName::SystemController, 0); MOST_WORDS];
-        let mut reset_count = 0;
-        let mut i = 0;
-        while i < own.count {
-            let (window, offset, mask) = own.words[i];
-            if mask != 0 {
-                resets[reset_count] = (window, offset);
-                reset_count += 1;
-            }
-            i += 1;
-        }
         OrderWindows {
-            resets,
-            reset_count,
+            own: OwnWords::of(device),
             reset_written: false,
         }
     }
@@ -833,15 +819,7 @@ impl Registers for OrderWindows {
     }
 
     fn write(&mut self, window: WindowName, offset: u32, _value: u32) {
-        let mut is_reset = false;
-        let mut i = 0;
-        while i < self.reset_count {
-            let (w, o) = self.resets[i];
-            if w == window && o == offset {
-                is_reset = true;
-            }
-            i += 1;
-        }
+        let is_reset = self.own.is_reset_word(window, offset);
         if is_reset {
             self.reset_written = true;
         } else {
