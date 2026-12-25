@@ -335,8 +335,8 @@ pub enum Error<E = Infallible> {
 
 impl<E> Error<E> {
     /// Write the device-table refusals' messages, or `None` for another variant.
-    fn device_refusal(&self, f: &mut core::fmt::Formatter<'_>) -> Option<core::fmt::Result> {
-        Some(match self {
+    fn device_refusal(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
             Error::NoRatedClock => f.write_str("the device has no rated clock"),
             Error::SystemWindowNotHeld => f.write_str("the server does not hold the system window"),
             Error::SystemControllerWindowNotHeld => {
@@ -370,16 +370,13 @@ impl<E> Error<E> {
                 f,
                 "clock {clock} of provider {pointer_handle:#x} is not an input of the transmit clock of gmac1"
             ),
-            _ => return None,
-        })
+            _ => Ok(()),
+        }
     }
 }
 
 impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        if let Some(result) = self.device_refusal(f) {
-            return result;
-        }
         match self {
             Error::Lookup { source } => write!(f, "the pointer_handle lookup failed: {source}"),
             Error::PartialSpecifier {
@@ -476,9 +473,7 @@ impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
             | Error::IndexOutOfRange { .. }
             | Error::NoTransmitParent
             | Error::Gmac1TransmitClockAssignedTwice
-            | Error::Gmac1TransmitParentNotAnInput { .. } => {
-                self.device_refusal(f).unwrap_or(Ok(()))
-            }
+            | Error::Gmac1TransmitParentNotAnInput { .. } => self.device_refusal(f),
         }
     }
 }
