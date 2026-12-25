@@ -1191,7 +1191,7 @@ fn each_write_changes_only_the_bits_its_step_names() {
 /// indexed past. The host test `every_clock_in_every_tree_reaches_a_root_with_every_word_dividing_by_one`
 /// walks every clock.
 #[kani::proof]
-#[kani::unwind(6)]
+#[kani::unwind(3)]
 fn clock_rate_is_total() {
     let rates = ClockSourceRates {
         oscillator_hertz: 24_000_000,
@@ -1213,18 +1213,31 @@ fn clock_rate_is_total() {
     ) {
         assert!(hertz <= 1_188_000_000);
     }
-    for clock in [
-        RateClock::System(SYSTEM_CLOCK_TREE.len() as u32),
-        RateClock::SystemTopGroup(SYSTEM_TOP_GROUP_CLOCK_TREE.len() as u32),
-        RateClock::AlwaysOn(ALWAYS_ON_CLOCK_TREE.len() as u32),
-        RateClock::ImageSignalProcessor(IMAGE_SIGNAL_PROCESSOR_CLOCK_TREE.len() as u32),
-        RateClock::VideoOutput(VIDEO_OUTPUT_CLOCK_TREE.len() as u32),
-    ] {
-        assert_eq!(
-            clock_hertz(clock, &words, &rates),
-            Err(RateError::UnknownClock { clock })
-        );
-    }
+    let clock = RateClock::System(SYSTEM_CLOCK_TREE.len() as u32);
+    assert_eq!(
+        clock_hertz(clock, &words, &rates),
+        Err(RateError::UnknownClock { clock })
+    );
+    let clock = RateClock::SystemTopGroup(SYSTEM_TOP_GROUP_CLOCK_TREE.len() as u32);
+    assert_eq!(
+        clock_hertz(clock, &words, &rates),
+        Err(RateError::UnknownClock { clock })
+    );
+    let clock = RateClock::AlwaysOn(ALWAYS_ON_CLOCK_TREE.len() as u32);
+    assert_eq!(
+        clock_hertz(clock, &words, &rates),
+        Err(RateError::UnknownClock { clock })
+    );
+    let clock = RateClock::ImageSignalProcessor(IMAGE_SIGNAL_PROCESSOR_CLOCK_TREE.len() as u32);
+    assert_eq!(
+        clock_hertz(clock, &words, &rates),
+        Err(RateError::UnknownClock { clock })
+    );
+    let clock = RateClock::VideoOutput(VIDEO_OUTPUT_CLOCK_TREE.len() as u32);
+    assert_eq!(
+        clock_hertz(clock, &words, &rates),
+        Err(RateError::UnknownClock { clock })
+    );
 }
 
 /// Falsification: replayable `falsifications/verification.a_zero_divider_is_refused.patch`

@@ -1,8 +1,9 @@
-# Seconds each harness of 10 seconds or more took on this crate's hosted runs: the lines of 100
+# Seconds each harness of 10 seconds or more took on this crate's runs: the lines of 100
 # seconds or more are from f6b7606 (the order harness's time from its gate-27 run after it reads
-# every register state); the lines below 100 seconds are from bfa2d7c. They balance the proof
-# shards and prove nothing; a harness without a line counts as 0 seconds.
-verification::clock_rate_is_total 835
+# every register state), and the lines below 100 seconds are from bfa2d7c, except
+# `verification::clock_rate_is_total`, whose line is from the local gate run at this head.
+# They balance the proof shards and prove nothing; a harness without a line counts as 0 seconds.
+verification::clock_rate_is_total 112
 verification::a_transmit_parent_from_the_tree_is_one_of_the_clocks_two_inputs 397
 device_verification::read_reset_past_the_devices_own_is_refused_for_the_first_ethernet_port 240
 device_verification::clock_past_the_devices_own_answers_none_for_the_first_ethernet_port 182

@@ -254,7 +254,7 @@ cargo kani
 The harnesses outlast one CI job's 20-minute budget, so CI splits them into four shards; they
 peak near 14.5 gigabytes, as `/usr/bin/time -v cargo kani` (Linux only) measured on an x86_64
 host. The transmit parent harness takes about 397 seconds and sets that peak, so use a machine
-with 16 gigabytes. The slowest harness, `clock_rate_is_total`, takes about 835 seconds.
+with 16 gigabytes. `clock_rate_is_total` takes about 112 seconds.
 `a_walk_selects_a_parent_before_it_enables_that_clock` takes about 105 seconds, and
 `no_reset_is_released_before_every_clock_is_enabled` about 106 seconds. The GMAC0 (gigabit media
 access controller 0) bring-up order harness takes about 146 seconds. The first Ethernet port's
