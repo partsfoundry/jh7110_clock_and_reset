@@ -1,6 +1,7 @@
-# Seconds each harness of 100 seconds or more took on this crate's hosted run at f6b7606, with
-# the order harness's time from its gate-27 run after it reads every register state. They balance
-# the proof shards and prove nothing; a harness without a line counts as 0 seconds.
+# Seconds each harness of 10 seconds or more took on this crate's hosted runs: the lines of 100
+# seconds or more are from f6b7606 (the order harness's time from its gate-27 run after it reads
+# every register state); the lines below 100 seconds are from bfa2d7c. They balance the proof
+# shards and prove nothing; a harness without a line counts as 0 seconds.
 verification::clock_rate_is_total 835
 verification::a_transmit_parent_from_the_tree_is_one_of_the_clocks_two_inputs 397
 device_verification::read_reset_past_the_devices_own_is_refused_for_the_first_ethernet_port 240
@@ -10,3 +11,15 @@ verification::gmac0_takes_its_system_clocks_first_and_ungates_before_releasing 1
 device_verification::reset_past_the_devices_own_answers_none_for_the_first_ethernet_port 139
 device_verification::no_reset_is_released_before_every_clock_is_enabled 106
 verification::a_walk_selects_a_parent_before_it_enables_that_clock 105
+verification::a_zero_divider_is_refused 72
+device_verification::a_walk_stores_only_to_the_devices_own_words 65
+device_verification::a_rate_is_at_or_below_the_request_or_refused_with_no_store 58
+verification::after_a_refusal_the_walk_makes_no_further_write 40
+verification::a_walk_writes_every_clock_before_its_first_reset_write 31
+verification::after_a_refusal_the_teardown_makes_no_further_write 27
+verification::specifiers_from_a_system_controller_are_steps_inside_its_domain 21
+verification::a_tear_down_walk_asserts_every_reset_before_its_first_gate_write 20
+verification::a_provider_without_one_cell_is_refused 16
+device_verification::a_rate_is_refused_where_the_phase_locked_loop_2_words_give_none 14
+verification::a_partial_specifier_is_refused 13
+verification::a_reset_takes_at_most_the_bounds_count_of_status_reads 12
