@@ -256,7 +256,7 @@ peak near 14.5 gigabytes, as `/usr/bin/time -v cargo kani` (Linux only) measured
 host. The transmit parent harness takes about 397 seconds and sets that peak, so use a machine
 with 16 gigabytes. The slowest harness, `clock_rate_is_total`, takes about 835 seconds, and
 `a_walk_selects_a_parent_before_it_enables_that_clock` takes about 105 seconds. The GMAC0
-(gigabit media access controller 0) bring-up order harness takes about 146 seconds, the first
+(gigabit media access controller 0) bring-up order harness takes about 146 seconds. The first
 Ethernet port's read-reset, clock-past, read-clock and reset-past harnesses take about 240, 182,
 162 and 139 seconds, and each other harness takes about a minute or less. To run one harness,
 give its full path, because `--exact` refuses a bare name:
