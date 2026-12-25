@@ -717,7 +717,7 @@ impl Registers for RememberingWindows {
 /// [`Device::set_rate`] either answers a rate at or below the request, with the clock's enable bit
 /// as it found it, the clock gated by the first store and no store outside SYS, or refuses and
 /// stores nothing.** Kani's own overflow checks cover every sum, product and quotient on the way,
-/// the dependency's rate chain among them.
+/// this crate's rate chain among them.
 #[kani::proof]
 #[kani::unwind(9)]
 fn a_rate_is_at_or_below_the_request_or_refused_with_no_store() {
