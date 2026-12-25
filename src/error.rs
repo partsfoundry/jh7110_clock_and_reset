@@ -334,7 +334,8 @@ pub enum Error<E = Infallible> {
 }
 
 impl<E> Error<E> {
-    /// Write the device-table refusals' messages, or `None` for another variant.
+    /// Write the message of a device-table refusal; write nothing for another variant, which
+    /// `fmt` handles itself.
     fn device_refusal(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Error::NoRatedClock => f.write_str("the device has no rated clock"),

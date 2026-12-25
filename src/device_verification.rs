@@ -821,7 +821,7 @@ impl Registers for OrderWindows {
     }
 
     fn read(&mut self, _window: WindowName, _offset: u32) -> u32 {
-        u32::MAX
+        kani::any()
     }
 
     fn write(&mut self, window: WindowName, offset: u32, _value: u32) {
