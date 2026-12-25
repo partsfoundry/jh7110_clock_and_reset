@@ -5,15 +5,17 @@ are gated before its resets are asserted.
 
 Expected to fail: the check that no assert write follows a gate write, `assert!(!gate_written)`.
 
+Region: 1 src/walk.rs walk_tear_down sha256:e23ea330f4d1e767f7aa4feae6d4bd133c3e55775fd7ac75979e0957ca9346da
+
 diff --git a/src/walk.rs b/src/walk.rs
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -644,7 +644,7 @@
+@@ -928,7 +928,7 @@
  where
      R: RegisterAccess<D> + ?Sized,
  {
 -    for &step in plan.steps() {
 +    for &step in plan.steps().iter().rev() {
          progress
-             .record(take_tear_down_step(
+             .record_tear_down(take_tear_down_step(
                  domain,

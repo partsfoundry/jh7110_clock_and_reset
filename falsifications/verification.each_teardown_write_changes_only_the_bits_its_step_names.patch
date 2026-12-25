@@ -5,10 +5,12 @@ every other line of the word, the TRNG's neighbors among them.
 
 Expected to fail: the reset arm's `assert_eq!(value, found | bit.mask)`.
 
+Region: 1 src/walk.rs take_tear_down_step sha256:2b798e61da841d026a48b1d11ad09afe6e98d3e49ba66f48e0be854672e741fa
+
 diff --git a/src/walk.rs b/src/walk.rs
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -426,7 +426,7 @@
+@@ -670,7 +670,7 @@
              let mut status_word = registers.read(bit.status_offset);
              let found = !is_deasserted(status_word, bit.mask);
              let assert_word = registers.read(bit.assert_offset);

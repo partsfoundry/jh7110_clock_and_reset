@@ -30,7 +30,9 @@ counts becomes an enable or a release, whether or not its word has a gate. The u
 node names `JH7110_AONCLK_GMAC0_TX_INV` (6), whose word has no gate. It names neither the transmit
 gate (5) nor the parent of `gtxc` (108). OpenBSD's `stfclock_enable_jh7110_aon` turns 6 into 5 and
 passes over every number that is not a gate it knows ([`stfclock.c`][openbsd-stfclock]). For
-`gmac0`, walk `Gmac0BringUp` instead of the node.
+`gmac0`, walk `Gmac0BringUp` instead of the node. `gmac1` has `Gmac1BringUp` and
+`gmac1_transmit_parent`; the caller states both ports' parents through `EthernetTransmitParents`,
+and the device table carries no built-in parent.
 
 Validate first, then walk and act: `validate()` walks a clone to the end and answers the first
 error, so the walk refuses a malformed fifth specifier before the first four touch a register. The

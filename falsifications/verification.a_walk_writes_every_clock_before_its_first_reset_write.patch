@@ -5,15 +5,17 @@ released before either of its clocks is enabled, against a gated clock.
 
 Expected to fail: the check that no clock write follows a reset write, `assert!(!reset_written)`.
 
+Region: 1 src/walk.rs bring_up sha256:9294d88e0881b6110de037921420a3226d941ee1856f9bd0af2df9650404275f
+
 diff --git a/src/walk.rs b/src/walk.rs
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -543,7 +543,7 @@
+@@ -822,7 +822,7 @@
      R: RegisterAccess<D> + ?Sized,
  {
      let mut progress = Progress::new();
 -    for &step in plan.steps() {
 +    for &step in plan.steps().iter().rev() {
-         progress
-             .record(take_step(domain, step, registers, maximum_status_reads))
-             .map_err(BringUpError::stopped)?;
+         progress.record(
+             kind(&step),
+             take_step(domain, step, registers, maximum_status_reads),

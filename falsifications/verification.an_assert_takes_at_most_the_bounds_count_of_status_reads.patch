@@ -5,10 +5,12 @@ after its write.
 
 Expected to fail: `assert!(status_reads <= maximum_status_reads)`.
 
+Region: 1 src/walk.rs take_tear_down_step sha256:3a8a86f7fc312f752fd416e8e0b26eee896d679e64fd914b5514f48b7fd6d5b2
+
 diff --git a/src/walk.rs b/src/walk.rs
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -427,7 +427,7 @@
+@@ -671,7 +671,7 @@
              let found = !is_deasserted(status_word, bit.mask);
              let assert_word = registers.read(bit.assert_offset);
              registers.write(bit.assert_offset, assert_word | bit.mask);

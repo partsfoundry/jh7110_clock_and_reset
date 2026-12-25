@@ -2,6 +2,76 @@
 
 use crate::*;
 
+/// **Which window a word lives in**: one of the three clock and reset domains a device draws on,
+/// or the SYS syscon, whose PLL words a rate needs.
+///
+/// The name is easily confused with [`RegisterAccess<D>`], which ties one window to one domain
+/// at compile time; this enum picks a window at run time for the device table's [`Registers`].
+///
+/// # Examples
+///
+/// ```
+/// use jh7110_clock_and_reset::WindowName;
+///
+/// let window = WindowName::System;
+/// assert_eq!(window, WindowName::System);
+/// ```
+///
+/// Name: ratified 2026-12-23 (calef, `nifeos/record#782`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum WindowName {
+    /// The STG domain, [`SYSTEM_TOP_GROUP`].
+    ///
+    /// Name: provisional.
+    SystemTopGroup,
+    /// The SYS domain, [`SYSTEM`].
+    ///
+    /// Name: provisional.
+    System,
+    /// The always-on domain, [`ALWAYS_ON`].
+    ///
+    /// Name: provisional.
+    AlwaysOn,
+    /// The SYS syscon, read for PLL2's rate and never written.
+    ///
+    /// Name: provisional.
+    SystemController,
+}
+
+/// **The bytes of each window a server touches**, counted from the window's base: every clock word
+/// and every reset word of [`SYSTEM_TOP_GROUP`], [`SYSTEM`] and [`ALWAYS_ON`], and the syscon's
+/// PLL2 words, lie in the window's first 4 KiB page, so a server needs one page of each.
+///
+/// Name: provisional.
+pub const USED_WINDOW_BYTES: u32 = 0x1000;
+
+/// The byte past a domain's last clock or reset word.
+#[allow(
+    dead_code,
+    reason = "used by the compile-time checks and the moved tests, which a non-test build does not count as a use"
+)]
+pub(crate) const fn domain_end<D>(domain: &Domain<D>) -> u32 {
+    let clocks = 4 * domain.clock_count();
+    let reset_words = 4 * domain.reset_count().div_ceil(32);
+    let assert_end = domain.reset_assert_offset() + reset_words;
+    let status_end = domain.reset_status_offset() + reset_words;
+    let resets = if assert_end > status_end {
+        assert_end
+    } else {
+        status_end
+    };
+    if clocks > resets { clocks } else { resets }
+}
+
+// A block body, so the assertions are statements: Kani's own `assert!` ends in a semicolon, which
+// rustc phases out in expression position.
+const _: () = {
+    assert!(domain_end(&SYSTEM_TOP_GROUP) <= USED_WINDOW_BYTES);
+    assert!(domain_end(&SYSTEM) <= USED_WINDOW_BYTES);
+    assert!(domain_end(&ALWAYS_ON) <= USED_WINDOW_BYTES);
+};
+
 /// **Where the domain `D`'s registers are**, as [`RegisterWindow::locate`] read from a tree or as
 /// [`RegisterWindow::fallback`] gives it. Only a window of `D` makes one, and nothing changes it
 /// after, so [`Domain::clock_physical_address`] and [`Domain::reset_bit_physical_addresses`] add an

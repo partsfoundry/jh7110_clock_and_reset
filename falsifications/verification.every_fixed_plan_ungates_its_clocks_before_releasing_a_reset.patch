@@ -5,10 +5,12 @@ against a gated clock can hang forever, which is the order the plans exist to ru
 
 Expected to fail: the harness's check of `ENTROPY_BRING_UP`, the first assertion in the body.
 
+Region: 1 src/lib.rs - sha256:bd8c6ae032bbf85b71649465f108316acb2f16a1a7c0c504deceea3aa5c2198e
+
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -655,9 +655,9 @@
+@@ -712,9 +712,9 @@
  ///
  /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
  pub const ENTROPY_BRING_UP: Plan<'static, SystemTopGroup> = Plan::new(&[

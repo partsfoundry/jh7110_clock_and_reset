@@ -6,10 +6,12 @@ against one still in reset.
 
 Expected to fail: the harness's first assertion, equality with the named status bit.
 
+Region: 1 src/lib.rs is_deasserted sha256:689cc17faccee0c78805e2dcccb669c38777eb6d81f40b2c3522e4f8651e5e0e
+
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1688,7 +1688,7 @@
+@@ -1745,7 +1745,7 @@
  /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
  #[must_use]
  pub const fn is_deasserted(status_word: u32, mask: u32) -> bool {

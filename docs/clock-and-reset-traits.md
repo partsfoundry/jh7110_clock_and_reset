@@ -4,6 +4,11 @@ The crate implements no clock or reset trait and has no feature for one. A calle
 speaks such a trait writes a small adapter over the public pieces: `clock_offset`, `reset_bit`, a
 `RegisterAccess` of its own, and `bring_up`.
 
+The crate's `Registers` trait is its own device-table window trait, not a framework clock or reset
+trait. `RegisterAccess<D>` ties a plan walk to one domain at compile time, and `Registers` picks a
+window at run time by `WindowName`. Both share one `take_step` engine, and blanket
+`RegisterAccess<D>` implementations forward to `Registers`.
+
 The reasons are demand and weight:
 
 - embedded-hal 1.0 defines no clock or reset trait, so there is nothing there to implement.

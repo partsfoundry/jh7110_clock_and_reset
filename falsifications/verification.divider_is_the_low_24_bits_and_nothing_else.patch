@@ -5,10 +5,12 @@ reads as part of the divider.
 
 Expected to fail: the harness's first assertion, equality with the word's low 24 bits.
 
+Region: 1 src/lib.rs ClockWord::divider sha256:2efd6d7675285ca272331264271608fffbda2fc3715c65e1391515baae2d283d
+
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -573,7 +573,7 @@
+@@ -630,7 +630,7 @@
      /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
      #[must_use]
      pub const fn divider(self) -> u32 {

@@ -1205,7 +1205,7 @@ fn each_walk_cause_says_what_held_and_a_walk_error_names_its_step_and_source() {
     let refused = bring_up(&SYSTEM_TOP_GROUP, ENTROPY_BRING_UP, &mut window, 1).unwrap_err();
     assert_eq!(
         refused.to_string(),
-        "the bring-up stopped at step 2: the reset did not read released; its status word last \
+        "the bring-up failed at step 2: the reset did not read released; its status word last \
          read 0x00000000"
     );
     assert_eq!(

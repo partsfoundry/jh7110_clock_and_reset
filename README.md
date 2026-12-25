@@ -11,14 +11,16 @@ The logic of the clock and reset generator in the StarFive JH7110, the RISC-V sy
 VisionFive 2. It holds the register offsets and bit fields of the STG (System-Top-Group), `AON`
 (always-on), SYS (system), ISP (image signal processor) and VOUT (video output) domains, and what
 each of the chip's two device trees calls the controllers. It holds bring-up and teardown plans
-for the TRNG (true random number generator), the Ethernet controller, Secure Digital (SD) and
-MultiMediaCard (MMC) controllers, the I2C bus of the PMIC (power management integrated circuit), the
-camera receiver and the display controller. It holds
+for the TRNG (true random number generator), both gigabit media access controllers (GMAC), and
+Secure Digital (SD) and MultiMediaCard (MMC) controllers. It also holds plans for the I2C bus of
+the PMIC (power management integrated circuit), the pulse-width-modulation audio converter, the
+direct memory access (DMA) engine, the camera receiver and the display controller. It holds
 the Ethernet transmit clock's parent as a tree assigns it, and a rate tree for every clock of the
 five domains. It carries a plan out in one call, in either direction, and waits
 for each reset within a bound you give. It never maps a register: you map the window and implement
-`RegisterAccess` with volatile accesses, and the walk says which word, which bit and in what order.
-It is `no_std`, depends on nothing, and its tests run on the host.
+`RegisterAccess` with volatile accesses, or `Registers` for the device table, and the walk says
+which word, which bit and in what order. It is `no_std`, depends on nothing, and its tests run on
+the host.
 
 ## EXAMPLES
 
@@ -71,6 +73,49 @@ fn main() -> Result<(), &'static str> {
 }
 ```
 
+The crate also holds an eight-device table keyed by each block's register base: the TRNG, both
+GMAC ports, both SD/MMC controllers, I2C5, the pulse-width-modulation audio converter and the DMA
+engine. `Device::at` finds a row by base, `Device::bring_up` runs every clock and parent step then
+every reset step to its end, and `Device::set_rate` programs the one rated clock a client may set.
+`Registers` picks a window at run time by `WindowName`, where `RegisterAccess<D>` ties one window to
+one domain at compile time; both traits share one `take_step` engine and every blanket
+`RegisterAccess<D>` implementation forwards to `Registers`. The three device plans are
+`GMAC1_BRING_UP`, `PULSE_WIDTH_MODULATION_AUDIO_BRING_UP` and
+`AUDIO_DIRECT_MEMORY_ACCESS_BRING_UP`. The crate has no built-in Ethernet transmit parent: the
+caller states each port's parent in `EthernetTransmitParents`, and a port with none stated answers
+`Error::NoTransmitParent`.
+
+```rust
+use jh7110_clock_and_reset::{
+    Device, DEVICES, EthernetTransmitParents, Part, Registers, WindowName,
+};
+
+// The TRNG's register base, as the device tree's `reg` gives it.
+let trng = Device::at(0x1600_c000).expect("the TRNG is in the table");
+assert!(matches!(trng.parts, [Part::SystemTopGroup(_)]));
+assert!(trng.rated_clock.is_none());
+assert!(Device::at(0x1000_0000).is_none());
+assert!(trng.clock(usize::MAX).is_none());
+assert_eq!(DEVICES.len(), 8);
+
+/// Windows that drop every store and read zero, as a gated block does.
+struct Dead;
+impl Registers for Dead {
+    fn is_held(&self, _window: WindowName) -> bool { true }
+    fn read(&mut self, _window: WindowName, _offset: u32) -> u32 { 0 }
+    fn write(&mut self, _window: WindowName, _offset: u32, _value: u32) {}
+}
+let error = trng.bring_up(&mut Dead, 1000, EthernetTransmitParents::default())
+    .expect_err("no clock runs");
+assert_eq!(error.counts().clocks_in_plan, 2);
+assert_eq!(error.counts().clocks_running, 0);
+```
+
+A bring-up that leaves a clock gated or a reset held answers `BringUpError`, whose `counts()`
+reports the finished counts and whose `step_index()` names the first failed step. The plan walks
+still stop at the first failure, while `Device::bring_up` runs every step and keeps the first
+failure. A missing Ethernet transmit parent refuses the port before any access, with default counts.
+
 A caller that needs a device's input rate reads that clock's word and the words of each parent on
 its chain. It supplies the oscillator, the phase-locked loops (PLLs) and any board clocks.
 `clock_hertz` answers a `Result` and never a rate of zero. Each refusal is a named `RateError`.
@@ -115,7 +160,9 @@ clock's word and reads the word back. For `SelectParent` it replaces the parent 
 released, an identifier outside its domain or a parent too wide. Every step is idempotent, so a
 second call after a fix finishes. `bring_up_gmac0` walks the Ethernet controller's plan across the
 SYS and `AON` windows, and `bring_up_specifiers` walks what a node's `clocks` and `resets` name.
-`examples/entropy_bring_up.rs` prints each access of the TRNG's walk.
+`examples/entropy_bring_up.rs` prints each access of the TRNG's walk. A caller implementing
+`Registers` once can call both the device table and every plan walk; on a concrete type with both
+traits in scope, call `Registers::read(&mut windows, ..)` or use a generic `&mut impl Registers`.
 
 `tear_down` is the other direction. It takes a `TearDownPlan`, a type of its own, so a plan of the
 wrong direction does not compile. `DisableClock` clears bit 31 and reads the word back. `AssertReset`
@@ -149,11 +196,12 @@ finding the provider; this crate carries the domain as a type parameter instead.
 
 ## What is proven
 
-Kani harnesses (`cargo kani`, stock Kani) prove field and window bounds and the order of every fixed
-plan and teardown. They prove that each walk writes only the bits its steps name and stops at the
-first refusal, and that `clock_hertz` answers with a rate or a refusal. Each harness carries a
-falsification patch under `falsifications/`. [`docs/what-is-proven.md`](docs/what-is-proven.md)
-lists each property and its limits.
+Kani harnesses (`cargo kani`, stock Kani) prove field and window bounds, the order of every fixed
+plan and teardown, and the device table's own-word stores, index lookups, rate bound and two PLL2
+refusals. They prove that each walk writes only the bits its steps name and that the combined
+device walk writes every clock before the first reset write, and that `clock_hertz` answers with a
+rate or a refusal. There are 64 harnesses, each with a falsification patch under `falsifications/`.
+[`docs/what-is-proven.md`](docs/what-is-proven.md) lists each property and its limits.
 
 ## The two device trees
 
@@ -203,13 +251,14 @@ From empty Cargo and rustup directories the install took 4 seconds and setup 22.
 cargo kani
 ```
 
-The harnesses take about half an hour and peak near 14.5 gigabytes, as
+The harnesses take longer in four shards and peak near 14.5 gigabytes, as
 `/usr/bin/time -v cargo kani` (Linux only) measured on an x86_64 host. The
 transmit parent harness alone takes about 13 minutes and sets that peak, so use a machine
-with 16 gigabytes. The harness for the order of the GMAC0 (gigabit media access
-controller 0) bring-up takes about 4 minutes, and each walk harness from 8 seconds to 2.5
-minutes; each other harness takes under half a minute. To run one harness, give its full path,
-because `--exact` refuses a bare name:
+with 16 gigabytes. The walk over the device table takes 528 seconds on the hosted run at
+`3aa519c`, and the first Ethernet port's two read lookups take 251 and 244 seconds. The GMAC0
+(gigabit media access controller 0) bring-up order harness takes about 4 minutes, and each other
+harness takes about a minute or less. To run one harness, give its full path, because `--exact`
+refuses a bare name:
 
 ```sh
 cargo kani --harness verification::a_clock_offset_is_one_of_the_domains_own_words --exact
@@ -219,8 +268,8 @@ A passing run prints alarming lines that mean nothing: two warnings, `use of an 
 for `register_tool` and `Found the following unsupported constructs`. Some checks read
 `Status: UNREACHABLE`, and some read `internal error: entered unreachable code` with
 `Status: SUCCESS`. Many `aborting path on assume(false)` lines are paths Kani discards on purpose.
-The answer is the last line, `Complete - 28 successfully verified harnesses, 0
-failures, 28 total.`, and `cargo kani` exits 0.
+The answer is the last line, `Complete - 64 successfully verified harnesses, 0 failures, 64 total.`,
+and `cargo kani` exits 0.
 
 ### Running one falsification patch
 
@@ -228,15 +277,15 @@ Each file in `falsifications/` applies a small defect that turns its harness red
 checkout. Apply one from the top directory, confirm the proof fails, then revert it before the next:
 
 ```sh
-git apply -p1 falsifications/verification.a_clock_offset_is_one_of_the_domains_own_words.patch
-cargo kani --harness verification::a_clock_offset_is_one_of_the_domains_own_words --exact
+git apply -p1 falsifications/device_verification.reset_past_the_devices_own_answers_none_for_the_entropy_source.patch
+cargo kani --harness device_verification::reset_past_the_devices_own_answers_none_for_the_entropy_source --exact
 git checkout -- src
 ```
 
-The failing run prints `Failed Checks: assertion failed: index < domain.clock_count` and
-`VERIFICATION:- FAILED`. It ends with `Complete - 0 successfully verified harnesses, 1 failures, 1
-total.`, and `cargo kani` exits 1. Each patch's opening lines name the assertion it expects to
-fail; the transmit parent patch fails inside its harness's helper, `transmit_parent_is_an_input`.
+The failing run prints `Failed Checks: assertion failed:` and `VERIFICATION:- FAILED`. It ends with
+`Complete - 0 successfully verified harnesses, 1 failures, 1 total.`, and `cargo kani` exits 1.
+Each patch's opening lines name the assertion it expects to fail; the transmit parent patch fails
+inside its harness's helper, `transmit_parent_is_an_input`.
 
 ### Checking the minimum Rust version
 
@@ -305,9 +354,18 @@ gave 32 bytes.
   stopped them.
 - Some items describe one board and not the chip: the PMIC bus plan and the I2C5 clock chain follow
   the VisionFive 2's `AXP15060` wiring.
-- `TransmitParent::ReducedMediaIndependentInterfaceRtx` is the VisionFive 2
-  v1.3B board's choice of Ethernet transmit clock parent. The chip's own plan holds no parent
-  step, and `gmac0_transmit_parent` reads the parent from a tree's assignment instead.
+- Each device's plan is this crate's constant, never the device tree's `clocks` and `resets`; a
+  board whose tree wires a device differently gets the constant plan.
+- The crate has no built-in Ethernet transmit parent: the `gmac0` and `gmac1` rows carry no parent
+  step. The caller states each port's parent in `EthernetTransmitParents`, and a port with none
+  stated answers `Error::NoTransmitParent`. `TransmitParent::ReducedMediaIndependentInterfaceRtx`
+  and `Gmac1TransmitParent::ReducedMediaIndependentInterfaceRtx` are the VisionFive 2 v1.3B
+  board's choices; `gmac0_transmit_parent` and `gmac1_transmit_parent` read a tree's assignment.
+- `Device::set_rate` reads a PLL2 pre-divider of zero as 1, as the rate chain does, and does not
+  refuse it; `Rate::parent_hertz` then assumes a divider of 1.
+- `Device::bring_up` writes a clock's parent and does not read it back, so `Ok(Counts)` does not
+  say that the parent took.
+- Rates are bare `u64` hertz with no typed adapter.
 - A caller's own domain, from `Domain::new`, has offsets and no addresses: only this crate makes a
   `RegisterWindow`, and only for the five domains it describes. `Domain::new` with one of the
   crate's own marker types takes the caller's word for the offsets and counts.
