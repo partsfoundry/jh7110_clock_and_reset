@@ -57,7 +57,8 @@ impl OwnWords {
                     add_plan_steps(&mut own, WindowName::AlwaysOn, plan.steps());
                 }
                 Part::FirstEthernetPort(bring_up) => {
-                    for step in bring_up.steps() {
+                    let mut at = 0;
+                    while let Some(step) = bring_up.step(at) {
                         match step {
                             Gmac0Step::System(step) => {
                                 add_step(&mut own, WindowName::System, step);
@@ -66,11 +67,14 @@ impl OwnWords {
                                 add_step(&mut own, WindowName::AlwaysOn, step);
                             }
                         }
+                        at += 1;
                     }
                 }
                 Part::Gmac1EthernetPort(bring_up) => {
-                    for step in bring_up.steps() {
+                    let mut at = 0;
+                    while let Some(step) = bring_up.step(at) {
                         add_step(&mut own, WindowName::System, step);
+                        at += 1;
                     }
                 }
             }
@@ -121,8 +125,10 @@ impl OwnWords {
 }
 
 fn add_plan_steps<D>(own: &mut OwnWords, window: WindowName, steps: &[Step<D>]) {
-    for &step in steps {
-        add_step(own, window, step);
+    let mut i = 0;
+    while i < steps.len() {
+        add_step(own, window, steps[i]);
+        i += 1;
     }
 }
 

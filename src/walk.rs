@@ -1132,27 +1132,36 @@ impl Part {
                 .map(AnyStep::SystemTopGroup),
             Part::System(plan) => plan.steps().get(index).copied().map(AnyStep::System),
             Part::AlwaysOn(plan) => plan.steps().get(index).copied().map(AnyStep::AlwaysOn),
+            Part::FirstEthernetPort(bring_up) => bring_up.step(index).map(|step| match step {
+                Gmac0Step::System(step) => AnyStep::System(step),
+                Gmac0Step::AlwaysOn(step) => AnyStep::AlwaysOn(step),
+            }),
+            Part::Gmac1EthernetPort(bring_up) => bring_up.step(index).map(AnyStep::System),
+        }
+    }
+
+    /// The `index`th step of this part with the caller's transmit parent applied to an Ethernet
+    /// part.
+    fn step_with_parents(&self, index: usize, parents: EthernetTransmitParents) -> Option<AnyStep> {
+        match self {
             Part::FirstEthernetPort(bring_up) => {
-                // A plain loop: an iterator chain here unrolls far beyond what Kani can hold.
-                for (at, step) in bring_up.steps().enumerate() {
-                    if at == index {
-                        return Some(match step {
-                            Gmac0Step::System(step) => AnyStep::System(step),
-                            Gmac0Step::AlwaysOn(step) => AnyStep::AlwaysOn(step),
-                        });
-                    }
-                }
-                None
+                let plan = match parents.gmac0 {
+                    Some(parent) => bring_up.with_transmit_parent(parent),
+                    None => *bring_up,
+                };
+                plan.step(index).map(|step| match step {
+                    Gmac0Step::System(step) => AnyStep::System(step),
+                    Gmac0Step::AlwaysOn(step) => AnyStep::AlwaysOn(step),
+                })
             }
             Part::Gmac1EthernetPort(bring_up) => {
-                // The same plain loop as the first Ethernet port.
-                for (at, step) in bring_up.steps().enumerate() {
-                    if at == index {
-                        return Some(AnyStep::System(step));
-                    }
-                }
-                None
+                let plan = match parents.gmac1 {
+                    Some(parent) => bring_up.with_transmit_parent(parent),
+                    None => *bring_up,
+                };
+                plan.step(index).map(AnyStep::System)
             }
+            _ => self.step(index),
         }
     }
 }
@@ -1396,61 +1405,6 @@ pub const DEVICES: &[Device] = &[
     },
 ];
 
-/// Visit each step of `part`, with the caller's transmit parent applied to an Ethernet part, and
-/// answer how many steps it had.
-fn each_walked_step(
-    part: &Part,
-    parents: EthernetTransmitParents,
-    mut visit: impl FnMut(usize, AnyStep),
-) -> usize {
-    let mut at = 0;
-    match part {
-        Part::SystemTopGroup(plan) => {
-            for &step in plan.steps() {
-                visit(at, AnyStep::SystemTopGroup(step));
-                at += 1;
-            }
-        }
-        Part::System(plan) => {
-            for &step in plan.steps() {
-                visit(at, AnyStep::System(step));
-                at += 1;
-            }
-        }
-        Part::AlwaysOn(plan) => {
-            for &step in plan.steps() {
-                visit(at, AnyStep::AlwaysOn(step));
-                at += 1;
-            }
-        }
-        Part::FirstEthernetPort(bring_up) => {
-            let plan = match parents.gmac0 {
-                Some(parent) => bring_up.with_transmit_parent(parent),
-                None => *bring_up,
-            };
-            for step in plan.steps() {
-                let step = match step {
-                    Gmac0Step::System(step) => AnyStep::System(step),
-                    Gmac0Step::AlwaysOn(step) => AnyStep::AlwaysOn(step),
-                };
-                visit(at, step);
-                at += 1;
-            }
-        }
-        Part::Gmac1EthernetPort(bring_up) => {
-            let plan = match parents.gmac1 {
-                Some(parent) => bring_up.with_transmit_parent(parent),
-                None => *bring_up,
-            };
-            for step in plan.steps() {
-                visit(at, AnyStep::System(step));
-                at += 1;
-            }
-        }
-    }
-    at
-}
-
 impl Device {
     /// **The device whose registers start at `base_physical_address`**, or `None`, which an address
     /// of 0 always is.
@@ -1644,8 +1598,8 @@ impl Device {
         for pass in [0, 1] {
             let mut index = 0;
             for part in self.parts {
-                let base = index;
-                index += each_walked_step(part, transmit_parents, |offset, step| {
+                let mut at = 0;
+                while let Some(step) = part.step_with_parents(at, transmit_parents) {
                     let step_kind = step.kind();
                     let is_reset = matches!(step_kind, Kind::DeassertReset(_));
                     if (pass == 0 && !is_reset) || (pass == 1 && is_reset) {
@@ -1654,10 +1608,12 @@ impl Device {
                         if let Err(error) = taken
                             && first_failure.is_none()
                         {
-                            first_failure = Some((base + offset, error));
+                            first_failure = Some((index, error));
                         }
                     }
-                });
+                    at += 1;
+                    index += 1;
+                }
             }
         }
         counts.already_up = up_before && counts.clocks_in_plan + counts.resets_in_plan > 0;

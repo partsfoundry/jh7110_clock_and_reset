@@ -171,6 +171,45 @@ impl Gmac0BringUp {
         .into_iter()
         .flatten()
     }
+
+    /// The `index`th present step in the order [`Gmac0BringUp::steps`] yields them, counted without
+    /// an iterator.
+    pub(crate) fn step(&self, index: usize) -> Option<Gmac0Step> {
+        let has_parent = self.select_transmit_parent.is_some();
+        match index {
+            0 => Some(Gmac0Step::System(self.enable_gigabit_transmit_source)),
+            1 => Some(Gmac0Step::System(self.enable_gigabit_transmit)),
+            2 => Some(Gmac0Step::System(self.enable_precision_time_protocol)),
+            3 if has_parent => self.select_transmit_parent.map(Gmac0Step::AlwaysOn),
+            3 => Some(Gmac0Step::AlwaysOn(
+                self.enable_advanced_extensible_interface,
+            )),
+            4 if has_parent => Some(Gmac0Step::AlwaysOn(
+                self.enable_advanced_extensible_interface,
+            )),
+            4 => Some(Gmac0Step::AlwaysOn(
+                self.enable_advanced_high_performance_bus,
+            )),
+            5 if has_parent => Some(Gmac0Step::AlwaysOn(
+                self.enable_advanced_high_performance_bus,
+            )),
+            5 => Some(Gmac0Step::AlwaysOn(self.enable_transmit)),
+            6 if has_parent => Some(Gmac0Step::AlwaysOn(self.enable_transmit)),
+            6 => Some(Gmac0Step::AlwaysOn(
+                self.release_advanced_extensible_interface,
+            )),
+            7 if has_parent => Some(Gmac0Step::AlwaysOn(
+                self.release_advanced_extensible_interface,
+            )),
+            7 => Some(Gmac0Step::AlwaysOn(
+                self.release_advanced_high_performance_bus,
+            )),
+            8 if has_parent => Some(Gmac0Step::AlwaysOn(
+                self.release_advanced_high_performance_bus,
+            )),
+            _ => None,
+        }
+    }
 }
 
 /// **`gmac0`'s steps as the chip gives them**, with no transmit parent; see [`Gmac0BringUp`].
@@ -440,6 +479,28 @@ impl Gmac1BringUp {
         ]
         .into_iter()
         .flatten()
+    }
+
+    /// The `index`th present step in the order [`Gmac1BringUp::steps`] yields them, counted without
+    /// an iterator.
+    pub(crate) fn step(&self, index: usize) -> Option<Step<System>> {
+        let has_parent = self.select_transmit_parent.is_some();
+        match index {
+            0 => Some(self.enable_gigabit_transmit),
+            1 => Some(self.enable_precision_time_protocol),
+            2 if has_parent => self.select_transmit_parent,
+            2 => Some(self.enable_advanced_extensible_interface),
+            3 if has_parent => Some(self.enable_advanced_extensible_interface),
+            3 => Some(self.enable_advanced_high_performance_bus),
+            4 if has_parent => Some(self.enable_advanced_high_performance_bus),
+            4 => Some(self.enable_transmit),
+            5 if has_parent => Some(self.enable_transmit),
+            5 => Some(self.release_advanced_extensible_interface),
+            6 if has_parent => Some(self.release_advanced_extensible_interface),
+            6 => Some(self.release_advanced_high_performance_bus),
+            7 if has_parent => Some(self.release_advanced_high_performance_bus),
+            _ => None,
+        }
     }
 }
 

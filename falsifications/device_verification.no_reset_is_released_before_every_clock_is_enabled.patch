@@ -6,14 +6,17 @@ assert word before every clock word has been stored.
 Expected to fail: the assertion in `OrderWindows::write` that no clock word is stored after a reset
 assert word.
 
-Region: 1 src/walk.rs Device::bring_up sha256:e55c25e3ab0ad99235f3d90d2a03d36c7bb2f03346e0eb030d3f66839733aeb5
+Region: 1 src/walk.rs Device::bring_up sha256:4ba3407667b3d8a725b7a95f7f048af0c89dcac1e7439969d8e17213eaad7a95
 
 diff --git a/src/walk.rs b/src/walk.rs
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -1644,4 +1644,4 @@
+@@ -1595,7 +1595,7 @@
+         // Clocks before resets across the whole device, not part by part: a reset in one domain
+         // may need a clock in another, and Linux's reset driver warns that a deassert against a
+         // gated clock can hang.
 -        for pass in [0, 1] {
 +        for pass in [1, 0] {
              let mut index = 0;
              for part in self.parts {
-                 let base = index;
+                 let mut at = 0;
