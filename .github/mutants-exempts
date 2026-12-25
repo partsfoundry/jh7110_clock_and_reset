@@ -7,6 +7,6 @@ src/lib.rs: replace | with ^ in ClockWord::with_divider # word & !CLOCK_DIVIDER_
 src/lib.rs: replace < with <= in sd_card_divider_for # the branch returns 1, and at divider == 1 the value returned below is also 1
 src/lib.rs: replace > with >= in sd_card_divider_for # the branch returns MAXIMUM_SD_CARD_DIVIDER, and at divider == MAXIMUM_SD_CARD_DIVIDER the value returned below is the same
 src/walk.rs: replace += with *= in <impl Iterator for Steps<'_>>::next (2 mutants) # a counter that starts at 0 and is multiplied stays at 0, so the walk repeats the same step forever and the run ends only at the mutation timeout
-src/walk.rs: replace += with *= in Device::nth_step # the same stuck counter: the loop over a part's steps never ends, and no test can observe a hang
+src/walk.rs: replace += with *= in Device::nth_step (2 mutants) # in either loop the counter starts at 0 and stays 0, so the walk repeats the same step or part forever and no test can observe a hang
 src/window.rs: replace > with >= in domain_end (2 mutants) # each comparison picks the larger of two values, and on a tie both arms return the same value
 src/rate.rs: replace | with ^ in Device::set_rate # gated has CLOCK_ENABLE cleared (with_divider changes only the divider field), so it shares no bit with before & CLOCK_ENABLE and | equals ^

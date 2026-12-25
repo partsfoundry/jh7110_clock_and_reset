@@ -1261,3 +1261,65 @@ fn each_error_displays_in_lower_case_without_a_closing_period() {
         "the pointer_handle lookup failed: 7"
     );
 }
+
+#[test]
+fn a_reset_in_an_earlier_part_waits_for_a_clock_in_a_later_part() {
+    const PARTS: &[Part] = &[RESET_ALONE[0], CLOCK_ALONE[0]];
+    let device = Device {
+        base_physical_address: 0,
+        parts: PARTS,
+        rated_clock: None,
+    };
+    let mut f = Fake::new();
+    device
+        .bring_up(&mut f, 1, EthernetTransmitParents::default())
+        .expect("the two parts come up");
+    let bit = SYSTEM_TOP_GROUP
+        .reset_bit(ResetId::new(ENTROPY_RESET))
+        .unwrap();
+    let offsets: Vec<u32> = f.writes().iter().map(|&(_, o, _)| o).collect();
+    assert_eq!(offsets, [ENTROPY_CLOCK * 4, bit.assert_offset]);
+}
+
+#[test]
+fn each_ethernet_plans_step_agrees_with_its_steps() {
+    let parent = TransmitParent::GigabitTransmitSource;
+    for plan in [GMAC0_BRING_UP, GMAC0_BRING_UP.with_transmit_parent(parent)] {
+        let by_index: Vec<_> = (0..).map_while(|i| plan.step(i)).collect();
+        assert_eq!(by_index, plan.steps().collect::<Vec<_>>());
+    }
+    let parent = Gmac1TransmitParent::GigabitTransmitSource;
+    for plan in [GMAC1_BRING_UP, GMAC1_BRING_UP.with_transmit_parent(parent)] {
+        let by_index: Vec<_> = (0..).map_while(|i| plan.step(i)).collect();
+        assert_eq!(by_index, plan.steps().collect::<Vec<_>>());
+    }
+}
+
+#[test]
+fn a_device_failure_names_its_step_past_the_first() {
+    let mut f = Fake::new();
+    f.stuck[slot(WindowName::AlwaysOn)] = ALWAYS_ON.reset_bit(ResetId::new(1)).unwrap().mask;
+    let error = ethernet()
+        .bring_up(&mut f, 2, ethernet_parents())
+        .expect_err("a stuck reset leaves the device down");
+    assert_eq!(error.step_index(), 8);
+}
+
+#[test]
+fn a_plan_walk_that_is_refused_says_whether_its_earlier_steps_were_already_up() {
+    let refused = Step::EnableClock(ClockId::new(9_999));
+    let clock = Step::EnableClock(ClockId::new(ENTROPY_CLOCK));
+    let reset = Step::DeassertReset(ResetId::new(ENTROPY_RESET));
+    let mut f = Fake::new();
+    f.words[slot(WindowName::SystemTopGroup)][ENTROPY_CLOCK as usize] = CLOCK_ENABLE;
+    released_entropy_reset(&mut f);
+    for (steps, already_up) in [
+        (&[clock, refused][..], true),
+        (&[reset, refused][..], true),
+        (&[refused][..], false),
+    ] {
+        let error = bring_up(&SYSTEM_TOP_GROUP, Plan::new(steps), &mut f, 1)
+            .expect_err("the last step is refused");
+        assert_eq!(error.counts().already_up, already_up);
+    }
+}

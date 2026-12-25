@@ -33,31 +33,27 @@
 
 //! The crate has no built-in Ethernet transmit parent: the caller states each port's parent in
 //! [`EthernetTransmitParents`], and a port with none stated is refused with
-//! [`Error::NoTransmitParent`]. The `DesignWare` I2C timing, the `AXP15060` registers and the
-//! power-management chip bus stay out of the table; [`POWER_MANAGEMENT_CHIP_BUS_BRING_UP`] is the
-//! I2C5 chain the crate carries.
+//! [`Error::NoTransmitParent`]. The `DesignWare` I2C timing and `AXP15060` registers stay out of
+//! the table; the table's I2C5 row and [`POWER_MANAGEMENT_CHIP_BUS_BRING_UP`] carry the
+//! power-management chip bus's bring-up chain.
 
 //! # Examples
 //!
 //! ```
 //! use jh7110_clock_and_reset::{Device, EthernetTransmitParents, Registers, WindowName};
 //!
-//! struct Zero;
-//! impl Registers for Zero {
+//! struct Standing;
+//! impl Registers for Standing {
 //!     fn is_held(&self, _window: WindowName) -> bool { true }
-//!     fn read(&mut self, _window: WindowName, _offset: u32) -> u32 { 0 }
+//!     fn read(&mut self, _window: WindowName, _offset: u32) -> u32 { u32::MAX }
 //!     fn write(&mut self, _window: WindowName, _offset: u32, _value: u32) {}
 //! }
 //!
-//! fn main() -> Result<(), jh7110_clock_and_reset::Error> {
-//!     let trng = Device::at(0x1600_c000)
-//!         .ok_or(jh7110_clock_and_reset::Error::NoRatedClock)?;
-//!     let refused = trng
-//!         .bring_up(&mut Zero, 4, EthernetTransmitParents::default())
-//!         .expect_err("no clock runs");
-//!     assert_eq!(refused.counts().clocks_in_plan, 2);
-//!     Ok(())
-//! }
+//! let trng = Device::at(0x1600_c000).expect("the TRNG is in the table");
+//! let counts = trng
+//!     .bring_up(&mut Standing, 4, EthernetTransmitParents::default())
+//!     .expect("the TRNG comes up");
+//! assert_eq!(counts.clocks_running, 2);
 //! ```
 
 //! # BUGS

@@ -1526,6 +1526,10 @@ impl Device {
 
     /// The index the missing transmit parent step of an Ethernet part takes, or `None` when every
     /// Ethernet part has its parent stated.
+    ///
+    /// The constants 3 and 2 count steps within the Ethernet part, so they are device step indexes
+    /// only when that part comes first; every row of [`DEVICES`] with an Ethernet part puts it
+    /// first.
     fn missing_transmit_parent_step(&self, parents: EthernetTransmitParents) -> Option<usize> {
         for part in self.parts {
             match part {

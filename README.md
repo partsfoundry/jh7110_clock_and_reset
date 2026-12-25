@@ -251,8 +251,8 @@ From empty Cargo and rustup directories the install took 4 seconds and setup 22.
 cargo kani
 ```
 
-The harnesses take longer in four shards and peak near 14.5 gigabytes, as
-`/usr/bin/time -v cargo kani` (Linux only) measured on an x86_64 host. The
+The harnesses outlast one CI job's budget, so CI splits them into four shards; they peak near
+14.5 gigabytes, as `/usr/bin/time -v cargo kani` (Linux only) measured on an x86_64 host. The
 transmit parent harness alone takes about 13 minutes and sets that peak, so use a machine
 with 16 gigabytes. The walk over the device table takes 528 seconds on the hosted run at
 `3aa519c`, and the first Ethernet port's two read lookups take 251 and 244 seconds. The GMAC0
@@ -282,7 +282,8 @@ cargo kani --harness device_verification::reset_past_the_devices_own_answers_non
 git checkout -- src
 ```
 
-The failing run prints `Failed Checks: assertion failed:` and `VERIFICATION:- FAILED`. It ends with
+The failing run prints a `Failed Checks:` line with the assertion's message and
+`VERIFICATION:- FAILED`. It ends with
 `Complete - 0 successfully verified harnesses, 1 failures, 1 total.`, and `cargo kani` exits 1.
 Each patch's opening lines name the assertion it expects to fail; the transmit parent patch fails
 inside its harness's helper, `transmit_parent_is_an_input`.

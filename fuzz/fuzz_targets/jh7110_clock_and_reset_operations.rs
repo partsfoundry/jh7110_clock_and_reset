@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use jh7110_clock_and_reset::{
-    DEVICES, Counts, Device, Error, EthernetTransmitParents, Gmac1TransmitParent, Registers,
+    Counts, DEVICES, Device, Error, EthernetTransmitParents, Gmac1TransmitParent, Registers,
     TransmitParent, USED_WINDOW_BYTES, WindowName,
 };
 use libfuzzer_sys::fuzz_target;
@@ -186,7 +186,11 @@ fuzz_target!(|data: &[u8]| {
             Err(error) => error.counts(),
         };
         if matches!(&result, Err(error) if matches!(error.error(), Error::NoTransmitParent)) {
-            assert_eq!(counts, Counts::default(), "a refused Ethernet parent ran a step");
+            assert_eq!(
+                counts,
+                Counts::default(),
+                "a refused Ethernet parent ran a step"
+            );
         } else {
             assert_eq!(
                 result.is_ok(),

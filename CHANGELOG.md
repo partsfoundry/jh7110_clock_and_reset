@@ -20,9 +20,8 @@ sentence beside it.
 - Changed: the `Counts` fields and the indexes of `Device::clock`, `reset`, `read_clock` and
   `read_reset` are `usize`, so a plan of 256 or more clocks or resets cannot overflow.
   `BringUpError`'s display message is `the bring-up failed at step {}: {}`.
-- Changed: `poll_limit` is `maximum_status_reads` in `Device::bring_up`, and `most_hertz` is
-  `maximum_hertz` in `Device::set_rate`. `Device::bring_up` takes `maximum_status_reads` directly,
-  so zero reads no status after a reset write.
+- `Device::bring_up` takes `maximum_status_reads` directly, so zero reads no status after a reset
+  write.
 - Added: `Gmac1BringUp`, `Gmac1TransmitParent`, `gmac1_transmit_parent` and
   `EthernetTransmitParents`. The crate has no built-in Ethernet transmit parent; the caller states
   each port's parent through `EthernetTransmitParents`, and a port with none stated answers
