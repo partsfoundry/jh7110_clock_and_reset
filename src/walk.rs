@@ -94,9 +94,11 @@ pub trait RegisterAccess<D> {
 ///
 /// - Each [`read`](Self::read) and [`write`](Self::write) is one 32-bit access, made when the call
 ///   is made: never merged, split, repeated, dropped, or reordered against any other access. A walk
-///   polls a status word until it changes, and it enables clocks before it releases resets, which may be in another window.
+///   polls a status word until it changes, and it enables clocks before it releases resets, which
+///   may be in another window.
 /// - The caller holds the windows alone for the length of each [`Device`] call. A reset's assert
-///   word carries other devices' lines, and a walk changes it by a read and a write, so another writer between the two loses its change.
+///   word carries other devices' lines, and a walk changes it by a read and a write, so another
+///   writer between the two loses its change.
 ///
 /// # Examples
 ///
@@ -385,10 +387,12 @@ impl TearDown {
     }
 }
 
-/// **Why a bring-up stopped, and at which step, with the counts it reached.** The steps before
-/// [`step_index`](Self::step_index) were taken and left as they are; the walk undoes nothing. The
-/// step it names may have written its word: a clock that did not read enabled, or a reset that did
-/// not read released.
+/// **Why a bring-up stopped, and at which step, with the counts it reached.** For a plan walk,
+/// the steps before [`step_index`](Self::step_index) were taken and left as they are; the walk
+/// undoes nothing. For [`Device::bring_up`], the walk went on after a first failure and
+/// [`step_index`](Self::step_index) names it, or the missing parent step. The step it names may
+/// have written its word: a clock that did not read enabled, or a reset that did not read
+/// released.
 ///
 /// `E` is the error of the caller's phandle lookup, for the walk of a node's specifiers; the
 /// other walks answer `BringUpError<Infallible>`, the default, written `BringUpError`. A teardown
@@ -455,7 +459,8 @@ impl<E> BringUpError<E> {
         &self.error
     }
 
-    /// Why the step stopped the walk, by value; [`step_index`](Self::step_index) and [`counts`](Self::counts) say where and how far.
+    /// Why the step stopped the walk, by value; [`step_index`](Self::step_index) and
+    /// [`counts`](Self::counts) say where and how far.
     ///
     /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
@@ -777,7 +782,8 @@ impl Progress {
 
 /// **Bring a device up by carrying out its plan** in `domain`, through the caller's window.
 ///
-/// The walk takes each step in order through the one `take_step` engine that [`Device::bring_up`] also uses, and writes every other bit of a word as it read it:
+/// The walk takes each step in order through the one `take_step` engine that
+/// [`Device::bring_up`] also uses, and writes every other bit of a word as it read it:
 ///
 /// - [`Step::EnableClock`] reads the clock's word, writes it with [`CLOCK_ENABLE`] set and reads it
 ///   back. A word that reads back with bit 31 clear, as a word with no gate does, stops the walk.

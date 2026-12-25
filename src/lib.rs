@@ -19,7 +19,7 @@
 //! reset ([`is_deasserted`]). [`clock_hertz`] follows a clock's parent and divider fields from the
 //! words a caller reads to the oscillator, a phase-locked loop or a board clock, whose rates the
 //! caller supplies.
-
+//!
 //! The crate also holds the device table: eight blocks of the chip keyed by the physical address
 //! their registers start at, with each block's bring-up plan across the domains it draws on. The
 //! true random number generator (TRNG), both gigabit media access controllers (GMAC), both Secure
@@ -30,7 +30,7 @@
 //! [`Device::set_rate`] programs the one clock a client may rate. [`Registers`] is the run-time
 //! device-table window trait, beside [`RegisterAccess<D>`], the compile-time plan-walk trait.
 //! Both share one step engine.
-
+//!
 //! The crate has no built-in Ethernet transmit parent: the caller states each port's parent in
 //! [`EthernetTransmitParents`], and a port with none stated is refused with
 //! [`Error::NoTransmitParent`]. The `DesignWare` I2C timing and `AXP15060` registers stay out of
