@@ -1,0 +1,19 @@
+Falsifies `jh7110_clock_and_reset::device_verification::no_reset_is_released_before_every_clock_is_enabled`.
+
+The defect: `Device::bring_up` takes the reset pass before the clock pass, so it stores a reset
+assert word before every clock word has been stored.
+
+Expected to fail: the assertion in `OrderWindows::write` that no clock word is stored after a reset
+assert word.
+
+Region: 1 src/walk.rs Device::bring_up sha256:e55c25e3ab0ad99235f3d90d2a03d36c7bb2f03346e0eb030d3f66839733aeb5
+
+diff --git a/src/walk.rs b/src/walk.rs
+--- a/src/walk.rs
++++ b/src/walk.rs
+@@ -1644,4 +1644,4 @@
+-        for pass in [0, 1] {
++        for pass in [1, 0] {
+             let mut index = 0;
+             for part in self.parts {
+                 let base = index;

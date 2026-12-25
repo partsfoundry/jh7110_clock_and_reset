@@ -1,0 +1,11 @@
+# Seconds each harness of 20 seconds or more took on the hosted run at 3aa519c, one at a time,
+# with the new harness's gate-27 measurement beside them. The carried figures were measured in the
+# devices crate at 3aa519c. They balance the proof shards and prove nothing; a harness without a
+# line is short.
+device_verification::a_walk_stores_only_to_the_devices_own_words 528
+device_verification::read_clock_past_the_devices_own_is_refused_for_the_first_ethernet_port 251
+device_verification::read_reset_past_the_devices_own_is_refused_for_the_first_ethernet_port 244
+device_verification::clock_past_the_devices_own_answers_none_for_the_first_ethernet_port 40
+device_verification::a_rate_is_at_or_below_the_request_or_refused_with_no_store 35
+device_verification::reset_past_the_devices_own_answers_none_for_the_first_ethernet_port 31
+device_verification::no_reset_is_released_before_every_clock_is_enabled 0
