@@ -251,14 +251,15 @@ From empty Cargo and rustup directories the install took 4 seconds and setup 22.
 cargo kani
 ```
 
-The harnesses outlast one CI job's budget, so CI splits them into four shards; they peak near
-14.5 gigabytes, as `/usr/bin/time -v cargo kani` (Linux only) measured on an x86_64 host. The
-transmit parent harness alone takes about 13 minutes and sets that peak, so use a machine
-with 16 gigabytes. The walk over the device table takes 528 seconds on the hosted run at
-`3aa519c`, and the first Ethernet port's two read lookups take 251 and 244 seconds. The GMAC0
-(gigabit media access controller 0) bring-up order harness takes about 4 minutes, and each other
-harness takes about a minute or less. To run one harness, give its full path, because `--exact`
-refuses a bare name:
+The harnesses outlast one CI job's 25-minute budget, so CI splits them into four shards; they
+peak near 14.5 gigabytes, as `/usr/bin/time -v cargo kani` (Linux only) measured on an x86_64
+host. The transmit parent harness takes about 521 seconds and sets that peak, so use a machine
+with 16 gigabytes. The slowest harness, `clock_rate_is_total`, takes about 884 seconds; the walk
+over the device table takes about 66 seconds, and the first Ethernet port's read-clock, read-reset,
+clock-past and reset-past harnesses take about 232, 233, 167 and 173 seconds. The GMAC0
+(gigabit media access controller 0) bring-up order harness takes about 150 seconds, and each
+other harness takes about a minute or less. To run one harness, give its full path, because
+`--exact` refuses a bare name:
 
 ```sh
 cargo kani --harness verification::a_clock_offset_is_one_of_the_domains_own_words --exact

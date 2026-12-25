@@ -49,11 +49,13 @@
 //!     fn write(&mut self, _window: WindowName, _offset: u32, _value: u32) {}
 //! }
 //!
-//! let trng = Device::at(0x1600_c000).expect("the TRNG is in the table");
-//! let counts = trng
-//!     .bring_up(&mut Standing, 4, EthernetTransmitParents::default())
-//!     .expect("the TRNG comes up");
-//! assert_eq!(counts.clocks_running, 2);
+//! fn main() -> Result<(), jh7110_clock_and_reset::BringUpError> {
+//!     let trng = Device::at(0x1600_c000).expect("the TRNG is in the table");
+//!     let counts = trng
+//!         .bring_up(&mut Standing, 4, EthernetTransmitParents::default())?;
+//!     assert_eq!(counts.clocks_running, 2);
+//!     Ok(())
+//! }
 //! ```
 
 //! # BUGS

@@ -467,7 +467,18 @@ impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
                 f,
                 "the specifier of provider {pointer_handle:#x} names no clock or reset this crate can take"
             ),
-            _ => self.device_refusal(f).unwrap_or(Ok(())),
+            Error::NoRatedClock
+            | Error::SystemWindowNotHeld
+            | Error::SystemControllerWindowNotHeld
+            | Error::PhaseLockedLoop2ModeInvalid { .. }
+            | Error::PhaseLockedLoop2FeedbackDividerZero { .. }
+            | Error::NoRateAtOrBelow
+            | Error::IndexOutOfRange { .. }
+            | Error::NoTransmitParent
+            | Error::Gmac1TransmitClockAssignedTwice
+            | Error::Gmac1TransmitParentNotAnInput { .. } => {
+                self.device_refusal(f).unwrap_or(Ok(()))
+            }
         }
     }
 }
