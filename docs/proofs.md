@@ -67,10 +67,11 @@ under `falsifications/` that makes it fail at its own assertion:
 - For each device and every `usize` index, `Device::clock` and `Device::reset` answer `Some`
   exactly below the device's own count. The two read lookups answer `Ok` below it and
   `Error::IndexOutOfRange` at or past it, and no read lookup stores a word.
-- For every device in the table, `Device::set_rate` answers a rate at or below the request, with
-  the clock's enable bit as found and the clock gated by the first store, or refuses and stores
-  nothing. When `bus_root` selects PLL2 (phase-locked loop 2) and the syscon word names no valid
-  mode or a feedback divider of zero, it refuses with that fault and stores nothing.
+- For every device in the table, when the windows keep every store, `Device::set_rate` answers
+  a rate at or below the request, with the clock's enable bit as found and the clock gated by the
+  first store, or refuses and stores nothing. When `bus_root` selects PLL2 (phase-locked loop 2)
+  and the syscon word names no valid mode or a feedback divider of zero, it refuses with that
+  fault and stores nothing.
 
 The 36 harnesses of the device table sit in `device_verification`, and the 28 plan and domain
 harnesses sit in `verification`, for 64 in all. Each harness has its falsification patch under

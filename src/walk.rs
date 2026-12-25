@@ -32,14 +32,14 @@ use core::convert::Infallible;
 use crate::*;
 
 /// **32-bit access to one domain's register window**, at a byte offset from its base: what a walk
-/// needs from the caller. `D` is the domain's marker type, so a walk of an STG plan reaches only
-/// the STG window; a caller with all three windows implements it three times on one type. It ties one window to one domain at compile time, where [`Registers`] picks a window at run time for the device table; the two names are easily confused.
+/// needs. `D` is its marker type, so an STG plan reaches only the STG window; a caller with all
+/// three implements it three times on one type. It ties one window to one domain at compile time,
+/// while [`Registers`] picks one at run time for the device table; the names are easily confused.
 ///
-/// On a board, `read` and `write` are volatile 32-bit accesses at the window's base plus `offset`;
-/// in a test, a register file in memory (`examples/entropy_bring_up.rs`). `read` takes `&mut self`
-/// because a read of a device register is an access to the device. Neither can fail: a mapped
-/// window always answers. The shape is `jh7110_entropy`'s `sequence::RegisterAccess`, and NetBSD
-/// reaches the same words by offset with `bus_space_read_4` and `bus_space_write_4`.
+/// On a board, `read` and `write` are volatile 32-bit accesses at the base plus `offset`; tests use
+/// a register file (`examples/entropy_bring_up.rs`). `read` takes `&mut self` because it reaches
+/// the device. Neither can fail: a mapped window always answers. Its shape is `jh7110_entropy`'s
+/// `sequence::RegisterAccess`; NetBSD uses `bus_space_read_4` and `bus_space_write_4`.
 ///
 /// # Contract
 ///

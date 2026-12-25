@@ -13,8 +13,8 @@ Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch
 - the device table's walk stores only to the device's own words and writes every clock before its
   first reset write;
 - the device's four index lookups refuse an index past its own count and store nothing;
-- `Device::set_rate` answers a rate at or below the request or refuses without a store, including
-  the two PLL2 (phase-locked loop 2) faults.
+- when the windows keep every store, `Device::set_rate` answers a rate at or below the request
+  or refuses without a store, including the two PLL2 (phase-locked loop 2) faults.
 
 [`proofs.md`](proofs.md) lists each property and its limits.
 

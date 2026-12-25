@@ -1388,6 +1388,11 @@ impl Device {
     /// enable bit as found. The parent's rate comes from the SYS window's bus words and the
     /// syscon's PLL2 words. Rates are bare `u64` hertz; the crate has no typed rate adapter.
     ///
+    /// **Read-back, not proof of the store.** `Ok` reports the divider the word reads back after
+    /// the two stores; it does not say the divider took. A window that drops writes or reads a
+    /// different divider answers a rate above `maximum_hertz`; compare [`Rate::hertz`] with the
+    /// request.
+    ///
     /// # Errors
     ///
     /// [`Error::NoRatedClock`], [`Error::SystemWindowNotHeld`],

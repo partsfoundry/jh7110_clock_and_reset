@@ -254,12 +254,13 @@ cargo kani
 The harnesses outlast one CI job's 20-minute budget, so CI splits them into four shards; they
 peak near 14.5 gigabytes, as `/usr/bin/time -v cargo kani` (Linux only) measured on an x86_64
 host. The transmit parent harness takes about 397 seconds and sets that peak, so use a machine
-with 16 gigabytes. The slowest harness, `clock_rate_is_total`, takes about 835 seconds, and
-`a_walk_selects_a_parent_before_it_enables_that_clock` takes about 105 seconds. The GMAC0
-(gigabit media access controller 0) bring-up order harness takes about 146 seconds. The first
-Ethernet port's read-reset, clock-past, read-clock and reset-past harnesses take about 240, 182,
-162 and 139 seconds, and each other harness takes about a minute or less. To run one harness,
-give its full path, because `--exact` refuses a bare name:
+with 16 gigabytes. The slowest harness, `clock_rate_is_total`, takes about 835 seconds.
+`a_walk_selects_a_parent_before_it_enables_that_clock` takes about 105 seconds, and
+`no_reset_is_released_before_every_clock_is_enabled` about 106 seconds. The GMAC0 (gigabit media
+access controller 0) bring-up order harness takes about 146 seconds. The first Ethernet port's
+read-reset, clock-past, read-clock and reset-past harnesses take about 240, 182, 162 and 139
+seconds, and each other harness takes about a minute or less. To run one harness, give its full
+path, because `--exact` refuses a bare name:
 
 ```sh
 cargo kani --harness verification::a_clock_offset_is_one_of_the_domains_own_words --exact
@@ -365,6 +366,9 @@ gave 32 bytes.
   board's choices; `gmac0_transmit_parent` and `gmac1_transmit_parent` read a tree's assignment.
 - `Device::set_rate` reads a PLL2 pre-divider of zero as 1, as the rate chain does, and does not
   refuse it; `Rate::parent_hertz` then assumes a divider of 1.
+- `Device::set_rate` reports the divider the clock word reads back after its stores; `Ok` does not
+  say the divider took, and a window that drops writes can answer a rate above the request. The
+  caller compares `Rate::hertz` with the request.
 - `Device::bring_up` writes a clock's parent and does not read it back, so `Ok(Counts)` does not
   say that the parent took.
 - Rates are bare `u64` hertz with no typed adapter.

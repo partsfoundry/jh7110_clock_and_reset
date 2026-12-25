@@ -67,6 +67,9 @@
 //!   [`EthernetTransmitParents`]; the two table rows carry no parent.
 //! - [`Device::set_rate`] reads a PLL2 pre-divider of zero as 1, as the rate chain does, and does
 //!   not refuse it; [`Rate::parent_hertz`] then assumes a divider of 1.
+//! - [`Device::set_rate`] reports the divider the clock word reads back after its stores; `Ok`
+//!   does not say the divider took, so a window that drops writes can answer a rate above the
+//!   request; the caller compares [`Rate::hertz`] with the request.
 //! - [`Device::bring_up`] writes a clock's parent and does not read it back, so `Ok(Counts)` does
 //!   not say that the parent took.
 //! - Rates are bare `u64` hertz with no typed adapter; [`Rate`] and [`Device::set_rate`] carry them
