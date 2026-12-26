@@ -71,7 +71,7 @@ fn seed_of(bytes: &[u8]) -> u32 {
 }
 
 /// One page per window: a word read before any store is derived from the input seed, and a store
-/// stays. `held` names the windows the server holds; reads and writes record their counts.
+/// stays. `held` names the windows the caller holds; reads and writes record their counts.
 struct FakeWindows {
     words: [HashMap<u32, u32>; 4],
     seed: u32,

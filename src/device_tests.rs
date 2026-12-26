@@ -594,11 +594,11 @@ fn each_refusal_has_its_own_message() {
     );
     assert_eq!(
         message(Error::SystemWindowNotHeld),
-        "the server does not hold the system window"
+        "the caller does not hold the system window"
     );
     assert_eq!(
         message(Error::SystemControllerWindowNotHeld),
-        "the server does not hold the system controller window"
+        "the caller does not hold the system controller window"
     );
     assert_eq!(
         message(Error::ClockOutsideDomain { clock: 7 }),

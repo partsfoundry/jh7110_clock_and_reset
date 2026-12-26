@@ -82,8 +82,8 @@ pub trait RegisterAccess<D> {
     fn write(&mut self, offset: u32, value: u32);
 }
 
-/// **32-bit access to the registers of the windows a server holds**, one word at a time. A host
-/// test implements it over arrays; the server over its mapped pages.
+/// **32-bit access to the registers of the windows a caller holds**, one word at a time. A host
+/// test implements it over arrays; the caller over its mapped pages.
 ///
 /// `RegisterAccess<D>` ties one window to one domain at compile time, so a plan walk reaches only
 /// `D`'s window. This trait picks a window at run time by [`WindowName`], for the device table, so
@@ -116,7 +116,7 @@ pub trait RegisterAccess<D> {
 ///
 /// Name: ratified 2026-12-23 (calef, `nifeos/record#782`).
 pub trait Registers {
-    /// Whether the server holds `window`. A device drawing on a window it does not hold is a
+    /// Whether the caller holds `window`. A device drawing on a window it does not hold is a
     /// device it does not serve. [`WindowName`] is `#[non_exhaustive]`, so an implementation that
     /// matches it needs a wildcard arm, which answers `false` for a window it does not hold.
     ///
@@ -1270,7 +1270,7 @@ impl AnyStep {
     }
 }
 
-/// **A block of the chip that a server brings up**, keyed by the physical address its registers
+/// **A block of the chip that a caller brings up**, keyed by the physical address its registers
 /// start at.
 ///
 /// # Examples
@@ -1363,7 +1363,7 @@ impl EthernetTransmitParents {
     }
 }
 
-/// **Every device a server serves.** The TRNG and both GMAC ports, both SD/MMC controllers, I2C5
+/// **Every device a caller serves.** The TRNG and both GMAC ports, both SD/MMC controllers, I2C5
 /// (the bus to the PMIC), the pulse-width-modulation audio converter and the DMA engine that feeds
 /// it. The bases are the published trees' `reg`, which both agree on. No Ethernet row carries a
 /// transmit parent: the caller states each through [`EthernetTransmitParents`].

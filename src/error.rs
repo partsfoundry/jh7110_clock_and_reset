@@ -259,12 +259,12 @@ pub enum Error<E = Infallible> {
     ///
     /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     NoRatedClock,
-    /// The server does not hold the system window, [`WindowName::System`](crate::WindowName::System).
+    /// The caller does not hold the system window, [`WindowName::System`](crate::WindowName::System).
     ///
     /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`). Considered `WindowNotHeld { window }`, which did not give the two
     /// window causes separate variants.
     SystemWindowNotHeld,
-    /// The server does not hold the system controller window,
+    /// The caller does not hold the system controller window,
     /// [`WindowName::SystemController`](crate::WindowName::SystemController).
     ///
     /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`). Considered `SysconWindowNotHeld`; the window keeps its own name.
@@ -339,9 +339,9 @@ impl<E> Error<E> {
     fn device_refusal(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Error::NoRatedClock => f.write_str("the device has no rated clock"),
-            Error::SystemWindowNotHeld => f.write_str("the server does not hold the system window"),
+            Error::SystemWindowNotHeld => f.write_str("the caller does not hold the system window"),
             Error::SystemControllerWindowNotHeld => {
-                f.write_str("the server does not hold the system controller window")
+                f.write_str("the caller does not hold the system controller window")
             }
             Error::PhaseLockedLoop2ModeInvalid { word } => {
                 write!(f, "the syscon word {word:#010x} names no valid PLL2 mode")
