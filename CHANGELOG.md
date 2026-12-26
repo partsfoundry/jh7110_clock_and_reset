@@ -5,14 +5,25 @@ sentence beside it.
 
 ## Unreleased
 
+- **Breaking:** the 2026-12-26 names round of issue #71 ratifies the combined crate's 806 public
+  names, with eight renames. One changes a name that 0.1.1 published:
+  `Error::TransmitClockAssignedTwice` becomes `Error::DuplicateTransmitClock`. The other seven
+  change names that came with the fold and are in no release of this crate.
+  `Part::FirstEthernetPort` becomes `Part::Gmac0EthernetPort`, and `Part::Gmac1EthernetPort` keeps
+  its name. `USED_WINDOW_BYTES` becomes `WINDOW_USED_BYTES`, and `Counts::refused` becomes
+  `Counts::steps_refused`. `Rate::before` and `Rate::after` become `Rate::clock_word_before` and
+  `Rate::clock_word_after`. `PULSE_WIDTH_MODULATION_AUDIO_BRING_UP` becomes
+  `PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_BRING_UP`, and
+  `Error::Gmac1TransmitClockAssignedTwice` becomes `Error::DuplicateGmac1TransmitClock`. Every
+  public name carries a ratified `Name:` block, and the public parameters keep their spellings.
 - **Breaking:** the 2026-12-16 names round of issue #61 rules the remaining public names and
   renames the identifiers it lists: the repeated blocks and acronyms in the clock and reset
   constants, `TransmitParent`, and the camera receiver plans. Every public item carries a `Name:`
   provenance block, and the crate docs state the expansions and kept components.
 - Folded: `jh7110_clock_and_reset_devices`'s eight-device table, plans, walks and rates join this
-  crate: `WindowName`, `USED_WINDOW_BYTES`, the `Registers` trait with blanket `RegisterAccess<D>`
+  crate: `WindowName`, `WINDOW_USED_BYTES`, the `Registers` trait with blanket `RegisterAccess<D>`
   implementations, `Part`, `Device`, `DEVICES`, `EthernetTransmitParents`, `Counts`, the plans
-  `GMAC1_BRING_UP`, `PULSE_WIDTH_MODULATION_AUDIO_BRING_UP` and
+  `GMAC1_BRING_UP`, `PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_BRING_UP` and
   `AUDIO_DIRECT_MEMORY_ACCESS_BRING_UP`, `Device::bring_up`, `Device::set_rate` and `Rate`. The
   crate's `Error` gains the device table's variants, `BringUpError` gains `counts()`, and the plan
   walks and `Device::bring_up` share one `take_step` engine. Rates are bare `u64` hertz with no
