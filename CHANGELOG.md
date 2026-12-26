@@ -9,6 +9,28 @@ sentence beside it.
   renames the identifiers it lists: the repeated blocks and acronyms in the clock and reset
   constants, `TransmitParent`, and the camera receiver plans. Every public item carries a `Name:`
   provenance block, and the crate docs state the expansions and kept components.
+- Folded: `jh7110_clock_and_reset_devices`'s eight-device table, plans, walks and rates join this
+  crate: `WindowName`, `USED_WINDOW_BYTES`, the `Registers` trait with blanket `RegisterAccess<D>`
+  implementations, `Part`, `Device`, `DEVICES`, `EthernetTransmitParents`, `Counts`, the plans
+  `GMAC1_BRING_UP`, `PULSE_WIDTH_MODULATION_AUDIO_BRING_UP` and
+  `AUDIO_DIRECT_MEMORY_ACCESS_BRING_UP`, `Device::bring_up`, `Device::set_rate` and `Rate`. The
+  crate's `Error` gains the device table's variants, `BringUpError` gains `counts()`, and the plan
+  walks and `Device::bring_up` share one `take_step` engine. Rates are bare `u64` hertz with no
+  typed adapter.
+- Changed: the `Counts` fields and the indexes of `Device::clock`, `reset`, `read_clock` and
+  `read_reset` are `usize`, so a plan of 256 or more clocks or resets cannot overflow.
+  `BringUpError`'s display message is `the bring-up failed at step {}: {}`.
+- `Device::bring_up` takes `maximum_status_reads` directly, so zero reads no status after a reset
+  write.
+- Added: `Gmac1BringUp`, `Gmac1TransmitParent`, `gmac1_transmit_parent` and
+  `EthernetTransmitParents`. The crate has no built-in Ethernet transmit parent; the caller states
+  each port's parent through `EthernetTransmitParents`, and a port with none stated answers
+  `Error::NoTransmitParent`.
+- Added: `Hash` derives on `WindowName`, `Part`, `Device`, `Counts`, `Rate`, `Gmac1BringUp`,
+  `Gmac1TransmitParent` and `EthernetTransmitParents`, examples on the moved and new public items,
+  and a crate-page example using `?`.
+- Added: 35 ported Kani harnesses and `no_reset_is_released_before_every_clock_is_enabled` under
+  `device_verification`, with a falsification patch for each, for 64 harnesses in all.
 
 ## 0.1.1 (2026-12-15)
 

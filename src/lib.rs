@@ -19,6 +19,64 @@
 //! reset ([`is_deasserted`]). [`clock_hertz`] follows a clock's parent and divider fields from the
 //! words a caller reads to the oscillator, a phase-locked loop or a board clock, whose rates the
 //! caller supplies.
+//!
+//! The crate also holds the device table: eight blocks of the chip keyed by the physical address
+//! their registers start at, with each block's bring-up plan across the domains it draws on. The
+//! true random number generator (TRNG), both gigabit media access controllers (GMAC), both Secure
+//! Digital (SD) and MultiMediaCard (MMC) controllers, I2C5 (the bus to the power management
+//! integrated circuit (PMIC)), the pulse-width-modulation audio converter and the direct memory
+//! access (DMA) engine that feeds it are the eight. [`Device::at`] finds a block by its base,
+//! [`Device::bring_up`] runs every clock and parent step then every reset step to the end, and
+//! [`Device::set_rate`] programs the one clock a client may rate. [`Registers`] is the run-time
+//! device-table window trait, beside [`RegisterAccess<D>`], the compile-time plan-walk trait.
+//! Both share one step engine.
+//!
+//! The crate has no built-in Ethernet transmit parent: the caller states each port's parent in
+//! [`EthernetTransmitParents`], and a port with none stated is refused with
+//! [`Error::NoTransmitParent`]. The `DesignWare` I2C timing and `AXP15060` registers stay out of
+//! the table; the table's I2C5 row and [`POWER_MANAGEMENT_CHIP_BUS_BRING_UP`] carry the
+//! power-management chip bus's bring-up chain.
+
+//! # Examples
+//!
+//! ```
+//! use jh7110_clock_and_reset::{Device, EthernetTransmitParents, Registers, WindowName};
+//!
+//! struct Standing;
+//! impl Registers for Standing {
+//!     fn is_held(&self, _window: WindowName) -> bool { true }
+//!     fn read(&mut self, _window: WindowName, _offset: u32) -> u32 { u32::MAX }
+//!     fn write(&mut self, _window: WindowName, _offset: u32, _value: u32) {}
+//! }
+//!
+//! fn main() -> Result<(), jh7110_clock_and_reset::BringUpError> {
+//!     let trng = Device::at(0x1600_c000).expect("the TRNG is in the table");
+//!     let counts = trng
+//!         .bring_up(&mut Standing, 4, EthernetTransmitParents::default())?;
+//!     assert_eq!(counts.clocks_running, 2);
+//!     Ok(())
+//! }
+//! ```
+
+//! # BUGS
+//!
+//! - Each device's plan is this crate's constant, never the device tree's `clocks` and `resets`:
+//!   a board whose tree wires a device differently gets the constant plan.
+//! - The crate has no built-in Ethernet transmit parent. The caller reads each port's parent from
+//!   its tree with [`gmac0_transmit_parent`] and [`gmac1_transmit_parent`] and states both in
+//!   [`EthernetTransmitParents`]; the two table rows carry no parent.
+//! - [`Device::set_rate`] reads a PLL2 pre-divider of zero as 1, as the rate chain does, and does
+//!   not refuse it; [`Rate::parent_hertz`] then assumes a divider of 1.
+//! - [`Device::set_rate`] reports the divider the clock word reads back after its stores; `Ok`
+//!   does not say the divider took, so a window that drops writes can answer a rate above the
+//!   request; the caller compares [`Rate::hertz`] with the request.
+//! - [`Device::bring_up`] writes a clock's parent and does not read it back, so `Ok(Counts)` does
+//!   not say that the parent took.
+//! - Rates are bare `u64` hertz with no typed adapter; [`Rate`] and [`Device::set_rate`] carry them
+//!   as numbers.
+//! - [`Device::bring_up`] and [`bring_up`] use one `take_step` engine and one [`Error`] family;
+//!   the plan walks stop at the first failure while [`Device::bring_up`] runs every step to its
+//!   end and keeps the first failure.
 
 //! # The clock and reset names
 //!
@@ -1719,17 +1777,20 @@ mod window;
 pub use window::*;
 
 mod walk;
-pub use walk::{
-    BringUp, BringUpError, RegisterAccess, TearDown, TearDownError, bring_up, bring_up_gmac0,
-    bring_up_specifiers, tear_down, tear_down_gmac0,
-};
+pub use walk::*;
 
 // The Kani proofs, compiled only by `cargo kani`.
 #[cfg(kani)]
 mod verification;
 
+#[cfg(kani)]
+mod device_verification;
+
 mod names;
 pub use names::*;
+
+#[cfg(test)]
+mod device_tests;
 
 #[cfg(test)]
 mod display_and_camera_tests;

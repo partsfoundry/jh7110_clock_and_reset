@@ -5,10 +5,12 @@ an offset, which is the first word of whatever follows the clock words.
 
 Expected to fail: the harness's `assert!(index < domain.clock_count())` on a returned offset.
 
+Region: 1 src/lib.rs Domain::clock_offset sha256:4581412ce1d151f0b6a3a248a33b77e907e396a82a167701111510f923a47192
+
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1540,7 +1540,7 @@
+@@ -1597,7 +1597,7 @@
      /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
      #[must_use]
      pub const fn clock_offset(&self, clock: ClockId<D>) -> Option<u32> {

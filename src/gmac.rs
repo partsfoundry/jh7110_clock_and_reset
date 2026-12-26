@@ -171,6 +171,45 @@ impl Gmac0BringUp {
         .into_iter()
         .flatten()
     }
+
+    /// The `index`th present step in the order [`Gmac0BringUp::steps`] yields them, counted without
+    /// an iterator.
+    pub(crate) fn step(&self, index: usize) -> Option<Gmac0Step> {
+        let has_parent = self.select_transmit_parent.is_some();
+        match index {
+            0 => Some(Gmac0Step::System(self.enable_gigabit_transmit_source)),
+            1 => Some(Gmac0Step::System(self.enable_gigabit_transmit)),
+            2 => Some(Gmac0Step::System(self.enable_precision_time_protocol)),
+            3 if has_parent => self.select_transmit_parent.map(Gmac0Step::AlwaysOn),
+            3 => Some(Gmac0Step::AlwaysOn(
+                self.enable_advanced_extensible_interface,
+            )),
+            4 if has_parent => Some(Gmac0Step::AlwaysOn(
+                self.enable_advanced_extensible_interface,
+            )),
+            4 => Some(Gmac0Step::AlwaysOn(
+                self.enable_advanced_high_performance_bus,
+            )),
+            5 if has_parent => Some(Gmac0Step::AlwaysOn(
+                self.enable_advanced_high_performance_bus,
+            )),
+            5 => Some(Gmac0Step::AlwaysOn(self.enable_transmit)),
+            6 if has_parent => Some(Gmac0Step::AlwaysOn(self.enable_transmit)),
+            6 => Some(Gmac0Step::AlwaysOn(
+                self.release_advanced_extensible_interface,
+            )),
+            7 if has_parent => Some(Gmac0Step::AlwaysOn(
+                self.release_advanced_extensible_interface,
+            )),
+            7 => Some(Gmac0Step::AlwaysOn(
+                self.release_advanced_high_performance_bus,
+            )),
+            8 if has_parent => Some(Gmac0Step::AlwaysOn(
+                self.release_advanced_high_performance_bus,
+            )),
+            _ => None,
+        }
+    }
 }
 
 /// **`gmac0`'s steps as the chip gives them**, with no transmit parent; see [`Gmac0BringUp`].
@@ -288,6 +327,205 @@ impl TransmitParent {
         }
     }
 }
+
+/// **One of the two inputs of `gmac1`'s transmit clock multiplexer**, the only values
+/// [`Gmac1BringUp::with_transmit_parent`] takes.
+///
+/// It mirrors [`TransmitParent`] for the second Ethernet port: a compile-time type of two inputs,
+/// so a caller cannot make a third. [`gmac1_transmit_parent`] reads one from a tree.
+///
+/// # Examples
+///
+/// ```
+/// use jh7110_clock_and_reset::{Gmac1TransmitParent, Step, SYSTEM_CLOCK_GMAC1_TRANSMIT};
+///
+/// let step = Gmac1TransmitParent::ReducedMediaIndependentInterfaceRtx.step();
+/// assert_eq!(
+///     step,
+///     Step::SelectParent { clock: SYSTEM_CLOCK_GMAC1_TRANSMIT, parent: 1 }
+/// );
+/// ```
+///
+/// Name: provisional.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Gmac1TransmitParent {
+    /// Input 1, `gmac1_rmii_rtx`: `JH7110_SYSCLK_GMAC1_RMII_RTX` (clock 101), the reduced
+    /// media-independent interface (RMII) reference clock. The upstream VisionFive 2 v1.3B tree
+    /// assigns input 1 for `gmac1` as it does for `gmac0`.
+    ///
+    /// Name: provisional.
+    #[doc(alias = "gmac1_rmii_rtx")]
+    ReducedMediaIndependentInterfaceRtx,
+    /// Input 0, `gmac1_gtxclk`: `JH7110_SYSCLK_GMAC1_GTXCLK` (clock 100), the SYS domain's gigabit
+    /// transmit source clock, which is the multiplexer's reset value.
+    ///
+    /// Name: provisional.
+    #[doc(alias = "gmac1_gtxclk")]
+    GigabitTransmitSource,
+}
+
+impl Gmac1TransmitParent {
+    /// **The step that selects this parent** for `gmac1_tx`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jh7110_clock_and_reset::{Gmac1TransmitParent, Step, SYSTEM_CLOCK_GMAC1_TRANSMIT};
+    ///
+    /// assert!(matches!(
+    ///     Gmac1TransmitParent::GigabitTransmitSource.step(),
+    ///     Step::SelectParent { clock, parent: 0 } if clock == SYSTEM_CLOCK_GMAC1_TRANSMIT
+    /// ));
+    /// ```
+    ///
+    /// Name: provisional.
+    #[must_use]
+    pub const fn step(self) -> Step<System> {
+        Step::SelectParent {
+            clock: SYSTEM_CLOCK_GMAC1_TRANSMIT,
+            parent: match self {
+                Self::ReducedMediaIndependentInterfaceRtx => 1,
+                Self::GigabitTransmitSource => 0,
+            },
+        }
+    }
+}
+
+/// **What `gmac1`, the second Ethernet controller, needs before its registers answer**: steps
+/// wholly in the SYS domain, in the order [`Gmac1BringUp::steps`] gives.
+///
+/// The order mirrors [`Gmac0BringUp`]: the gigabit transmit gate (107) and precision-time-protocol
+/// clock (102), then the transmit clock's parent when stated, then the bus clocks (98 and 97) and
+/// the transmit clock (105), then the two resets (66 and 67). The parent is the board's, not the
+/// chip's, so [`GMAC1_BRING_UP`] has no parent step until [`Gmac1BringUp::with_transmit_parent`]
+/// is called. The fields are private, so the steps and their order are the crate's own.
+///
+/// # Examples
+///
+/// ```
+/// use jh7110_clock_and_reset::{GMAC1_BRING_UP, Gmac1TransmitParent};
+///
+/// let plan = GMAC1_BRING_UP.with_transmit_parent(Gmac1TransmitParent::GigabitTransmitSource);
+/// assert_eq!(plan.steps().count(), GMAC1_BRING_UP.steps().count() + 1);
+/// ```
+///
+/// Name: provisional.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Gmac1BringUp {
+    /// `JH7110_SYSCLK_GMAC1_GTXC` (107).
+    enable_gigabit_transmit: Step<System>,
+    /// `JH7110_SYSCLK_GMAC1_PTP` (102).
+    enable_precision_time_protocol: Step<System>,
+    /// The transmit clock's parent, a [`Step::SelectParent`] of `JH7110_SYSCLK_GMAC1_TX`, or
+    /// `None` to leave the multiplexer as it is.
+    select_transmit_parent: Option<Step<System>>,
+    /// `JH7110_SYSCLK_GMAC1_AXI` (98).
+    enable_advanced_extensible_interface: Step<System>,
+    /// `JH7110_SYSCLK_GMAC1_AHB` (97).
+    enable_advanced_high_performance_bus: Step<System>,
+    /// `JH7110_SYSCLK_GMAC1_TX` (105).
+    enable_transmit: Step<System>,
+    /// `JH7110_SYSRST_GMAC1_AXI` (66).
+    release_advanced_extensible_interface: Step<System>,
+    /// `JH7110_SYSRST_GMAC1_AHB` (67).
+    release_advanced_high_performance_bus: Step<System>,
+}
+
+impl Gmac1BringUp {
+    /// **This plan with the board's transmit parent**: `parent`'s step takes its place after the
+    /// first two SYS clocks and before the next three, in place of any the plan held.
+    /// [`gmac1_transmit_parent`] reads the parent from a tree.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jh7110_clock_and_reset::{GMAC1_BRING_UP, Gmac1TransmitParent, Step};
+    ///
+    /// let parent = Gmac1TransmitParent::ReducedMediaIndependentInterfaceRtx;
+    /// let plan = GMAC1_BRING_UP.with_transmit_parent(parent);
+    /// assert_eq!(plan.steps().nth(2), Some(parent.step()));
+    /// ```
+    ///
+    /// Name: provisional.
+    #[must_use]
+    pub const fn with_transmit_parent(mut self, parent: Gmac1TransmitParent) -> Self {
+        self.select_transmit_parent = Some(parent.step());
+        self
+    }
+
+    /// **The steps in the order to take them**: the two first SYS clocks, the transmit parent when
+    /// the plan holds one, the three later SYS clocks and the two resets. A walker takes each in
+    /// turn.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jh7110_clock_and_reset::GMAC1_BRING_UP;
+    ///
+    /// assert_eq!(GMAC1_BRING_UP.steps().count(), 7);
+    /// ```
+    ///
+    /// Name: provisional.
+    pub fn steps(&self) -> impl Iterator<Item = Step<System>> + use<> {
+        [
+            Some(self.enable_gigabit_transmit),
+            Some(self.enable_precision_time_protocol),
+            self.select_transmit_parent,
+            Some(self.enable_advanced_extensible_interface),
+            Some(self.enable_advanced_high_performance_bus),
+            Some(self.enable_transmit),
+            Some(self.release_advanced_extensible_interface),
+            Some(self.release_advanced_high_performance_bus),
+        ]
+        .into_iter()
+        .flatten()
+    }
+
+    /// The `index`th present step in the order [`Gmac1BringUp::steps`] yields them, counted without
+    /// an iterator.
+    pub(crate) fn step(&self, index: usize) -> Option<Step<System>> {
+        let has_parent = self.select_transmit_parent.is_some();
+        match index {
+            0 => Some(self.enable_gigabit_transmit),
+            1 => Some(self.enable_precision_time_protocol),
+            2 if has_parent => self.select_transmit_parent,
+            2 => Some(self.enable_advanced_extensible_interface),
+            3 if has_parent => Some(self.enable_advanced_extensible_interface),
+            3 => Some(self.enable_advanced_high_performance_bus),
+            4 if has_parent => Some(self.enable_advanced_high_performance_bus),
+            4 => Some(self.enable_transmit),
+            5 if has_parent => Some(self.enable_transmit),
+            5 => Some(self.release_advanced_extensible_interface),
+            6 if has_parent => Some(self.release_advanced_extensible_interface),
+            6 => Some(self.release_advanced_high_performance_bus),
+            7 if has_parent => Some(self.release_advanced_high_performance_bus),
+            _ => None,
+        }
+    }
+}
+
+/// **`gmac1`'s steps as the chip gives them**, with no transmit parent; see [`Gmac1BringUp`].
+///
+/// Name: provisional.
+#[doc(alias = "gmac1")]
+pub const GMAC1_BRING_UP: Gmac1BringUp = Gmac1BringUp {
+    enable_gigabit_transmit: Step::EnableClock(SYSTEM_CLOCK_GMAC1_GIGABIT_TRANSMIT),
+    enable_precision_time_protocol: Step::EnableClock(SYSTEM_CLOCK_GMAC1_PRECISION_TIME_PROTOCOL),
+    select_transmit_parent: None,
+    enable_advanced_extensible_interface: Step::EnableClock(
+        SYSTEM_CLOCK_GMAC1_ADVANCED_EXTENSIBLE_INTERFACE,
+    ),
+    enable_advanced_high_performance_bus: Step::EnableClock(
+        SYSTEM_CLOCK_GMAC1_ADVANCED_HIGH_PERFORMANCE_BUS,
+    ),
+    enable_transmit: Step::EnableClock(SYSTEM_CLOCK_GMAC1_TRANSMIT),
+    release_advanced_extensible_interface: Step::DeassertReset(
+        SYSTEM_RESET_GMAC1_ADVANCED_EXTENSIBLE_INTERFACE,
+    ),
+    release_advanced_high_performance_bus: Step::DeassertReset(
+        SYSTEM_RESET_GMAC1_ADVANCED_HIGH_PERFORMANCE_BUS,
+    ),
+};
 
 /// Which provider a specifier in `assigned-clocks` or `assigned-clock-parents` names.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -435,6 +673,100 @@ pub fn gmac0_transmit_parent<'t, E>(
         };
         if found.is_some() {
             return Err(Error::TransmitClockAssignedTwice);
+        }
+        found = Some(input);
+    }
+    Ok(found)
+}
+
+/// **`gmac1_tx`'s parent as the device tree assigns it, read from the tree and not the hardware.**
+///
+/// It reads a `gmac1` node's `assigned-clocks` and `assigned-clock-parents` with the same phandle
+/// lookup [`DeviceSpecifiers`] takes, but more strictly: every provider must declare one cell.
+/// The transmit clock is the upstream tree's `syscrg` clock `JH7110_SYSCLK_GMAC1_TX` (105); its
+/// parent must be `syscrg` clock `JH7110_SYSCLK_GMAC1_RMII_RTX` (101) or
+/// `JH7110_SYSCLK_GMAC1_GTXCLK` (100). Every other entry is passed over; a clocks list longer
+/// than the parents list assigns rates alone. Either property `None`, or lists that assign
+/// `gmac1_tx` no parent, give `Ok(None)`.
+///
+/// # Errors
+///
+/// - [`Error::PartialSpecifier`] when either property is not a whole number of eight-byte
+///   specifiers.
+/// - [`Error::MoreParentsThanClocks`] when the parents outnumber the clocks.
+/// - [`Error::ProviderNotOneCell`] when a specifier's provider does not have exactly one cell.
+/// - [`Error::Gmac1TransmitClockAssignedTwice`] when two entries assign `gmac1_tx`.
+/// - [`Error::Gmac1TransmitParentNotAnInput`] when the parent is neither of the mux's two inputs.
+/// - [`Error::Lookup`] with the first error `provider` returns.
+///
+/// # Examples
+///
+/// ```
+/// use jh7110_clock_and_reset::{Gmac1TransmitParent, Error, gmac1_transmit_parent};
+///
+/// let clocks = [0, 0, 0, 1, 0, 0, 0, 105];
+/// let parents = [0, 0, 0, 1, 0, 0, 0, 101];
+/// let provider = |_phandle: u32, name: &[u8]| -> Result<Option<&[u8]>, ()> {
+///     Ok(match name {
+///         b"compatible" => Some(b"starfive,jh7110-syscrg\0"),
+///         _ => Some(&[0, 0, 0, 1]),
+///     })
+/// };
+/// let parent = gmac1_transmit_parent(Some(&clocks), Some(&parents), provider)?;
+/// assert_eq!(parent, Some(Gmac1TransmitParent::ReducedMediaIndependentInterfaceRtx));
+/// # Ok::<(), Error<()>>(())
+/// ```
+///
+/// Name: provisional.
+#[doc(alias = "gmac1_tx")]
+pub fn gmac1_transmit_parent<'t, E>(
+    assigned_clocks: Option<&[u8]>,
+    assigned_clock_parents: Option<&[u8]>,
+    mut provider: impl FnMut(u32, &[u8]) -> Result<Option<&'t [u8]>, E>,
+) -> Result<Option<Gmac1TransmitParent>, Error<E>> {
+    let (Some(clocks), Some(parents)) = (assigned_clocks, assigned_clock_parents) else {
+        return Ok(None);
+    };
+    let clocks = whole_specifiers("assigned-clocks", clocks)?;
+    let parents = whole_specifiers("assigned-clock-parents", parents)?;
+    if parents.len() > clocks.len() {
+        return Err(Error::MoreParentsThanClocks {
+            clock_count: clocks.len(),
+            parent_count: parents.len(),
+        });
+    }
+    let mut found = None;
+    for (clock, parent) in clocks.iter().zip(parents) {
+        let clock = assigned_clock("assigned-clocks", clock, &mut provider)?;
+        let parent = assigned_clock("assigned-clock-parents", parent, &mut provider)?;
+        if (clock.provider, clock.id)
+            != (
+                AssignedClockProvider::System,
+                SYSTEM_CLOCK_GMAC1_TRANSMIT.index(),
+            )
+        {
+            continue;
+        }
+        let input = match (parent.provider, parent.id) {
+            (AssignedClockProvider::System, id)
+                if id == SYSTEM_CLOCK_GMAC1_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX.index() =>
+            {
+                Gmac1TransmitParent::ReducedMediaIndependentInterfaceRtx
+            }
+            (AssignedClockProvider::System, id)
+                if id == SYSTEM_CLOCK_GMAC1_GIGABIT_TRANSMIT_SOURCE.index() =>
+            {
+                Gmac1TransmitParent::GigabitTransmitSource
+            }
+            _ => {
+                return Err(Error::Gmac1TransmitParentNotAnInput {
+                    pointer_handle: parent.pointer_handle,
+                    clock: parent.id,
+                });
+            }
+        };
+        if found.is_some() {
+            return Err(Error::Gmac1TransmitClockAssignedTwice);
         }
         found = Some(input);
     }

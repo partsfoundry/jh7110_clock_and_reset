@@ -6,14 +6,20 @@ write left it.
 
 Expected to fail: the count of writes against the steps taken, `assert_eq!(window.writes(), refused.step_index() + wrote)`.
 
+Region: 1 src/walk.rs take_tear_down_step sha256:80b5cf5c808c7761044b0f14cdd9435872d121d0317558d92c23ccabea0bb36b
+
 diff --git a/src/walk.rs b/src/walk.rs
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -445,6 +445,7 @@
-             registers.write(offset, found.with_enable(false).to_bits());
+@@ -690,8 +690,9 @@
              let read_back = ClockWord::from_bits(registers.read(offset));
-             if read_back.is_enabled() {
+-            if read_back.is_enabled() {
+-                return Err(Error::ClockNotDisabled {
++            if read_back.is_enabled() {
 +                registers.write(offset, found.to_bits());
-                 return Err(Error::ClockNotDisabled {
++                return Err(Error::ClockNotDisabled {
                      clock_word: read_back.to_bits(),
                  });
+             }
+             Ok(!found.is_enabled())
+         }

@@ -255,6 +255,125 @@ pub enum Error<E = Infallible> {
         #[doc(alias = "phandle")]
         pointer_handle: u32,
     },
+    /// The device has no rated clock.
+    ///
+    /// Name: provisional.
+    NoRatedClock,
+    /// The server does not hold the system window, [`WindowName::System`](crate::WindowName::System).
+    ///
+    /// Name: provisional. Considered `WindowNotHeld { window }`, which did not give the two
+    /// window causes separate variants.
+    SystemWindowNotHeld,
+    /// The server does not hold the system controller window,
+    /// [`WindowName::SystemController`](crate::WindowName::SystemController).
+    ///
+    /// Name: provisional. Considered `SysconWindowNotHeld`; the window keeps its own name.
+    SystemControllerWindowNotHeld,
+    /// `bus_root` selects PLL2 (phase-locked loop 2) and `DACPD` and `DSMPD` differ in the syscon
+    /// word `word`, which names neither integer nor fractional mode. Nothing is stored.
+    ///
+    /// Name: provisional. Considered `PhaseLockedLoop2RateUnknown`, one variant for both causes,
+    /// which would not say which fault the word has.
+    #[non_exhaustive]
+    PhaseLockedLoop2ModeInvalid {
+        /// The syscon's word at `0x2c`, as read.
+        ///
+        /// Name: provisional.
+        word: u32,
+    },
+    /// `bus_root` selects PLL2 (phase-locked loop 2) and `FBDIV` is zero in the syscon word `word`,
+    /// whose `DACPD` and `DSMPD` agree. Nothing is stored.
+    ///
+    /// Name: provisional. Considered `PhaseLockedLoop2RateUnknown`, one variant for both causes,
+    /// which would not say which fault the word has.
+    #[non_exhaustive]
+    PhaseLockedLoop2FeedbackDividerZero {
+        /// The syscon's word at `0x2c`, as read.
+        ///
+        /// Name: provisional.
+        word: u32,
+    },
+    /// Even the largest divider runs the clock faster than asked.
+    ///
+    /// Name: provisional.
+    NoRateAtOrBelow,
+    /// The index is at or past the device's own clocks or resets.
+    ///
+    /// Name: provisional. Considered separate clock and reset variants and
+    /// `IndexPastTheDevicesOwn`. The index is a `usize`, matching the device's steps.
+    #[non_exhaustive]
+    IndexOutOfRange {
+        /// The index asked for.
+        ///
+        /// Name: provisional. The argument's own name.
+        index: usize,
+    },
+    /// No transmit parent was stated for an Ethernet port, and the crate picks none silently.
+    ///
+    /// Name: provisional.
+    NoTransmitParent,
+    /// `assigned-clocks` names the transmit clock of `gmac1` twice.
+    ///
+    /// Name: provisional.
+    Gmac1TransmitClockAssignedTwice,
+    /// The parent assigned to the transmit clock of `gmac1` is neither of its two inputs.
+    ///
+    /// Name: provisional.
+    #[non_exhaustive]
+    Gmac1TransmitParentNotAnInput {
+        /// The parent specifier's pointer handle, the device tree `phandle`.
+        ///
+        /// Name: provisional.
+        #[doc(alias = "phandle")]
+        pointer_handle: u32,
+        /// The parent specifier's clock identifier.
+        ///
+        /// Name: provisional.
+        clock: u32,
+    },
+}
+
+impl<E> Error<E> {
+    /// Write the message of a device-table refusal; write nothing for another variant, which
+    /// `fmt` handles itself.
+    fn device_refusal(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Error::NoRatedClock => f.write_str("the device has no rated clock"),
+            Error::SystemWindowNotHeld => f.write_str("the server does not hold the system window"),
+            Error::SystemControllerWindowNotHeld => {
+                f.write_str("the server does not hold the system controller window")
+            }
+            Error::PhaseLockedLoop2ModeInvalid { word } => {
+                write!(f, "the syscon word {word:#010x} names no valid PLL2 mode")
+            }
+            Error::PhaseLockedLoop2FeedbackDividerZero { word } => {
+                write!(
+                    f,
+                    "the syscon word {word:#010x} has a PLL2 feedback divider of zero"
+                )
+            }
+            Error::NoRateAtOrBelow => {
+                f.write_str("even the largest divider runs the clock faster than asked")
+            }
+            Error::IndexOutOfRange { index } => {
+                write!(f, "index {index} is past the device's own clocks or resets")
+            }
+            Error::NoTransmitParent => {
+                f.write_str("no transmit parent was stated for the Ethernet port")
+            }
+            Error::Gmac1TransmitClockAssignedTwice => {
+                f.write_str("the transmit clock of gmac1 is assigned twice")
+            }
+            Error::Gmac1TransmitParentNotAnInput {
+                pointer_handle,
+                clock,
+            } => write!(
+                f,
+                "clock {clock} of provider {pointer_handle:#x} is not an input of the transmit clock of gmac1"
+            ),
+            _ => Ok(()),
+        }
+    }
 }
 
 impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
@@ -346,6 +465,16 @@ impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
                 f,
                 "the specifier of provider {pointer_handle:#x} names no clock or reset this crate can take"
             ),
+            Error::NoRatedClock
+            | Error::SystemWindowNotHeld
+            | Error::SystemControllerWindowNotHeld
+            | Error::PhaseLockedLoop2ModeInvalid { .. }
+            | Error::PhaseLockedLoop2FeedbackDividerZero { .. }
+            | Error::NoRateAtOrBelow
+            | Error::IndexOutOfRange { .. }
+            | Error::NoTransmitParent
+            | Error::Gmac1TransmitClockAssignedTwice
+            | Error::Gmac1TransmitParentNotAnInput { .. } => self.device_refusal(f),
         }
     }
 }

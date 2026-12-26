@@ -6,12 +6,12 @@ and the clock runs faster than the caller asked.
 
 Expected to fail: the harness's `assert!(divider <= 0x00ff_ffff)` on an accepted divider.
 
+Region: 1 src/lib.rs ClockWord::with_divider sha256:246e2fff8eb9597762f805a23db39c5c248baa1a0dc91030f2f87a1663b24f08
+
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -613,11 +613,10 @@
-     ///
-     /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
+@@ -672,7 +672,6 @@
      pub const fn with_divider(self, divider: u32) -> Result<Self, Error> {
 -        if divider > CLOCK_DIVIDER_MASK {
 -            return Err(Error::DividerTooWide { divider });
@@ -22,5 +22,3 @@ diff --git a/src/lib.rs b/src/lib.rs
 +        ))
      }
  }
-
- /// **What the JH7110's TRNG needs before its registers answer**: the clocks and the reset the

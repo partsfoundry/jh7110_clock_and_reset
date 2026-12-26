@@ -6,10 +6,12 @@ out-of-range SYS clock indexes past the array instead of being refused as an unk
 Expected to fail: the index panic at `tree[index as usize]`, before the harness's refusal
 assertions.
 
+Region: 1 src/rate.rs clock_definition sha256:87a80b05b059c64edbe5be679d00ff9628fe9dd1dcbf7fb255ad0145673911d0
+
 diff --git a/src/rate.rs b/src/rate.rs
 --- a/src/rate.rs
 +++ b/src/rate.rs
-@@ -644,7 +644,7 @@
+@@ -666,7 +666,7 @@
          RateClock::VideoOutput(index) => (index, &VIDEO_OUTPUT_CLOCK_TREE),
          _ => return None,
      };

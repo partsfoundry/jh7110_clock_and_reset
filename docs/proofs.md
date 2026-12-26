@@ -21,7 +21,9 @@ under `falsifications/` that makes it fail at its own assertion:
   clock. Each is the reverse of its bring-up plan.
 - The Ethernet controller's plan, in the order `Gmac0BringUp::steps` exports, takes its three system (SYS)
   clocks first and its always-on steps after. It holds to the same rules in each domain, with no
-  transmit parent and with either of the two.
+  transmit parent and with either of the two. Both Ethernet ports take their parent from the
+  caller's `EthernetTransmitParents`; the table carries no built-in parent, and a port with none
+  stated is refused with `Error::NoTransmitParent` before any access.
 - The Ethernet controller's teardown, in the order `tear_down_gmac0` walks it, takes its two
   always-on resets first, then its always-on clocks, then its SYS clocks, so every reset assert comes
   before the first gate.
@@ -57,3 +59,20 @@ under `falsifications/` that makes it fail at its own assertion:
 - The teardown walk, over the same kind of window, asserts every reset before its first gate write
   when the plan asserts before it gates. Its other properties are the walk's, with the line shown
   asserted, and it writes only bit 31 or the one reset bit.
+
+- For every device in the table and every word its windows answer, `Device::bring_up` stores only
+  to that device's own words, and a store to a reset assert word changes no other device's line.
+  It stores every clock word, including a stated parent step, before its first reset assert word
+  store.
+- For each device and every `usize` index, `Device::clock` and `Device::reset` answer `Some`
+  exactly below the device's own count. The two read lookups answer `Ok` below it and
+  `Error::IndexOutOfRange` at or past it, and no read lookup stores a word.
+- For every device in the table, when the windows keep every store, `Device::set_rate` answers
+  a rate at or below the request, with the clock's enable bit as found and the clock gated by the
+  first store, or refuses and stores nothing. When `bus_root` selects PLL2 (phase-locked loop 2)
+  and the syscon word names no valid mode or a feedback divider of zero, it refuses with that
+  fault and stores nothing.
+
+The 36 harnesses of the device table sit in `device_verification`, and the 28 plan and domain
+harnesses sit in `verification`, for 64 in all. Each harness has its falsification patch under
+`falsifications/<module.path>.<harness>.patch`.

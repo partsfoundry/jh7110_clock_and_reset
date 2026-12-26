@@ -5,10 +5,12 @@ still reads and a caller's count is never the most reads the walk makes.
 
 Expected to fail: `assert!(status_reads <= maximum_status_reads)`.
 
+Region: 1 src/walk.rs take_step sha256:6c9dadc632c6e53f4cdd2d957f6adf5406be5420abb0b7d250efe3e859815deb
+
 diff --git a/src/walk.rs b/src/walk.rs
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -394,7 +394,7 @@
+@@ -638,7 +638,7 @@
              let found = is_deasserted(status_word, bit.mask);
              let assert_word = registers.read(bit.assert_offset);
              registers.write(bit.assert_offset, assert_word & !bit.mask);

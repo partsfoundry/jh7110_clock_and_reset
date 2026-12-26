@@ -1,0 +1,4 @@
+# Proof harnesses compile only with `cfg(kani)`, so `cargo test` never reaches them and every
+# mutant in `src/device_verification.rs` survives. The proofs workflow checks them; exclude the
+# file here, as the shared mutation helper excludes the template's own proof files.
+exclude_globs = ["src/device_verification.rs"]

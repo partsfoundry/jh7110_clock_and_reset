@@ -1,0 +1,15 @@
+Region: 1 src/walk.rs Device::nth_step sha256:2768b5bdef71b35890c28cb16945884826d6819bae3993e9ca8998233d078a8f
+
+diff --git a/src/walk.rs b/src/walk.rs
+index a9865df..d452fe3 100644
+--- a/src/walk.rs
++++ b/src/walk.rs
+@@ -1549,7 +1549,7 @@
+             let mut at = 0;
+             while let Some(step) = self.parts[part].step(at) {
+                 if wanted(step.kind()) {
+-                    if seen == index {
++                    if seen == index + 1 {
+                         return Some(step);
+                     }
+                     seen += 1;

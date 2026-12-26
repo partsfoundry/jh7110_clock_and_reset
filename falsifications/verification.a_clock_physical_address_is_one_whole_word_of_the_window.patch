@@ -5,10 +5,12 @@ byte of the window, or runs past its end, is given an address: a store into what
 
 Expected to fail: `check_clock_physical_address`'s `assert_eq!` against the address worked out in 128 bits.
 
+Region: 1 src/window.rs WindowLocation::word_physical_address sha256:5f6878c2d45fff018dc3e2148e0971b256cb3769bf9d9b78a6ef4e51dacf573c
+
 diff --git a/src/window.rs b/src/window.rs
 --- a/src/window.rs
 +++ b/src/window.rs
-@@ -66,7 +66,7 @@
+@@ -136,7 +136,7 @@
      pub(crate) const fn word_physical_address(&self, offset: u32) -> Option<u64> {
          // Neither sum can overflow: `offset` is a `u32`, widened first.
          let offset = offset as u64;

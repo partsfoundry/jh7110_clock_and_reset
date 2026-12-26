@@ -35,6 +35,28 @@
 
 use super::*;
 
+/// The SYS syscon's PLL2 words: `0x2c` (`DACPD`, `DSMPD`, `FBDIV`), `0x30` (`POSTDIV1` and the
+/// fraction) and `0x34` (`PREDIV`), as the vendor `pll.c` masks them.
+const PHASE_LOCKED_LOOP_2_WORDS: [u32; 3] = [0x2c, 0x30, 0x34];
+const _: () = {
+    assert!(PHASE_LOCKED_LOOP_2_WORDS[2] + 4 <= USED_WINDOW_BYTES);
+};
+
+/// The bit of the `bus_root` word that selects PLL2 over the oscillator.
+const BUS_ROOT_SELECTS_PHASE_LOCKED_LOOP_2: u32 = 1 << 24;
+/// `DACPD` (`PLLDACPD_MASK`, OpenBSD `stfclock.c`) in the syscon's word at `0x2c`: set in integer
+/// mode and clear in fractional mode. OpenBSD, FreeBSD and Linux do not expand the name.
+#[doc(alias = "PLLDACPD_MASK")]
+const PHASE_LOCKED_LOOP_2_DACPD: u32 = 1 << 15;
+/// `DSMPD` (`PLLDSMPD_MASK`, OpenBSD `stfclock.c`) in the syscon's word at `0x2c`: set in integer
+/// mode and clear in fractional mode. OpenBSD, FreeBSD and Linux do not expand the name.
+#[doc(alias = "PLLDSMPD_MASK")]
+const PHASE_LOCKED_LOOP_2_DSMPD: u32 = 1 << 16;
+/// `FBDIV` (`PLLFBDIV_MASK`, OpenBSD `stfclock.c`): the feedback divider in the syscon's word at
+/// `0x2c`.
+#[doc(alias = "PLLFBDIV_MASK")]
+const PHASE_LOCKED_LOOP_2_FEEDBACK_DIVIDER_MASK: u32 = 0xfff << 17;
+
 /// **A clock in one of the five domains' rate trees**, or a source a chain ends at.
 ///
 /// The numeric variants carry a clock's number in its domain's bindings, the same number
@@ -708,6 +730,133 @@ macro_rules! clock {
     };
 }
 
+/// **What [`Device::set_rate`] did**: the clock's word before and after, and the rates.
+///
+/// # Examples
+///
+/// ```
+/// use jh7110_clock_and_reset::{Device, Registers, WindowName};
+///
+/// struct Zero;
+/// impl Registers for Zero {
+///     fn is_held(&self, _window: WindowName) -> bool { true }
+///     fn read(&mut self, _window: WindowName, _offset: u32) -> u32 { 0 }
+///     fn write(&mut self, _window: WindowName, _offset: u32, _value: u32) {}
+/// }
+/// let rate = Device::at(0x1602_0000)
+///     .expect("the microSD controller is in the table")
+///     .set_rate(&mut Zero, 24_000_000)
+///     .expect("the oscillator is at or below the ask");
+/// assert_eq!(rate.parent_hertz(), 24_000_000);
+/// ```
+///
+/// Name: provisional.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Rate {
+    before: u32,
+    after: u32,
+    parent_hertz: u64,
+    hertz: u64,
+}
+
+impl Rate {
+    /// The clock's word before the store.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jh7110_clock_and_reset::{Device, Registers, WindowName};
+    ///
+    /// struct Zero;
+    /// impl Registers for Zero {
+    ///     fn is_held(&self, _window: WindowName) -> bool { true }
+    ///     fn read(&mut self, _window: WindowName, _offset: u32) -> u32 { 0 }
+    ///     fn write(&mut self, _window: WindowName, _offset: u32, _value: u32) {}
+    /// }
+    /// let rate = Device::at(0x1602_0000).unwrap()
+    ///     .set_rate(&mut Zero, 24_000_000).unwrap();
+    /// assert_eq!(rate.before(), 0);
+    /// ```
+    ///
+    /// Name: provisional.
+    #[must_use]
+    pub const fn before(&self) -> u32 {
+        self.before
+    }
+
+    /// The word read back after it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jh7110_clock_and_reset::{Device, Registers, WindowName};
+    ///
+    /// struct Zero;
+    /// impl Registers for Zero {
+    ///     fn is_held(&self, _window: WindowName) -> bool { true }
+    ///     fn read(&mut self, _window: WindowName, _offset: u32) -> u32 { 0 }
+    ///     fn write(&mut self, _window: WindowName, _offset: u32, _value: u32) {}
+    /// }
+    /// let rate = Device::at(0x1602_0000).unwrap()
+    ///     .set_rate(&mut Zero, 24_000_000).unwrap();
+    /// assert_eq!(rate.after(), 0);
+    /// ```
+    ///
+    /// Name: provisional.
+    #[must_use]
+    pub const fn after(&self) -> u32 {
+        self.after
+    }
+
+    /// The parent's rate, from the silicon's own words.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jh7110_clock_and_reset::{Device, Registers, WindowName};
+    ///
+    /// struct Zero;
+    /// impl Registers for Zero {
+    ///     fn is_held(&self, _window: WindowName) -> bool { true }
+    ///     fn read(&mut self, _window: WindowName, _offset: u32) -> u32 { 0 }
+    ///     fn write(&mut self, _window: WindowName, _offset: u32, _value: u32) {}
+    /// }
+    /// let rate = Device::at(0x1602_0000).unwrap()
+    ///     .set_rate(&mut Zero, 24_000_000).unwrap();
+    /// assert_eq!(rate.parent_hertz(), 24_000_000);
+    /// ```
+    ///
+    /// Name: provisional.
+    #[must_use]
+    pub const fn parent_hertz(&self) -> u64 {
+        self.parent_hertz
+    }
+
+    /// The rate the clock now runs at.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jh7110_clock_and_reset::{Device, Registers, WindowName};
+    ///
+    /// struct Zero;
+    /// impl Registers for Zero {
+    ///     fn is_held(&self, _window: WindowName) -> bool { true }
+    ///     fn read(&mut self, _window: WindowName, _offset: u32) -> u32 { 0 }
+    ///     fn write(&mut self, _window: WindowName, _offset: u32, _value: u32) {}
+    /// }
+    /// let rate = Device::at(0x1602_0000).unwrap()
+    ///     .set_rate(&mut Zero, 24_000_000).unwrap();
+    /// assert_eq!(rate.hertz(), 24_000_000);
+    /// ```
+    ///
+    /// Name: provisional.
+    #[must_use]
+    pub const fn hertz(&self) -> u64 {
+        self.hertz
+    }
+}
+
 /// **The SYS domain's rate tree**, one definition per clock number.
 #[allow(clippy::large_const_arrays)] // `clock_hertz` is a `const fn`, which cannot read a static.
 pub(crate) const SYSTEM_CLOCK_TREE: [ClockDefinition; 190] = [
@@ -1232,3 +1381,122 @@ pub(crate) const VIDEO_OUTPUT_CLOCK_TREE: [ClockDefinition; 18] = [
     clock!("hdmi_tx_bclk", [RateClock::System(165)], 0, 0),
     clock!("hdmi_tx_sys", [RateClock::VideoOutput(0)], 0, 0),
 ];
+
+impl Device {
+    /// **Run the rated clock at no more than `maximum_hertz`**: the smallest divider that does, the
+    /// clock gated while the divider moves so the device never sees a half-switched clock, and its
+    /// enable bit as found. The parent's rate comes from the SYS window's bus words and the
+    /// syscon's PLL2 words. Rates are bare `u64` hertz; the crate has no typed rate adapter.
+    ///
+    /// **Read-back, not proof of the store.** `Ok` reports the divider the word reads back after
+    /// the two stores; it does not say the divider took. A window that drops writes or reads a
+    /// different divider answers a rate above `maximum_hertz`; compare [`Rate::hertz`] with the
+    /// request.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NoRatedClock`], [`Error::SystemWindowNotHeld`],
+    /// [`Error::SystemControllerWindowNotHeld`], [`Error::ClockOutsideDomain`],
+    /// [`Error::PhaseLockedLoop2ModeInvalid`], [`Error::PhaseLockedLoop2FeedbackDividerZero`] and
+    /// [`Error::NoRateAtOrBelow`], checked in that order. The two PLL2 refusals arise only when
+    /// `bus_root` selects PLL2. A PLL2 pre-divider of zero is not refused: it is read as 1. No
+    /// refusal stores anything.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jh7110_clock_and_reset::{Device, Registers, WindowName};
+    ///
+    /// struct Zero;
+    /// impl Registers for Zero {
+    ///     fn is_held(&self, _window: WindowName) -> bool { true }
+    ///     fn read(&mut self, _window: WindowName, _offset: u32) -> u32 { 0 }
+    ///     fn write(&mut self, _window: WindowName, _offset: u32, _value: u32) {}
+    /// }
+    /// let rate = Device::at(0x1602_0000)
+    ///     .expect("the microSD controller is in the table")
+    ///     .set_rate(&mut Zero, 24_000_000)?;
+    /// assert_eq!(rate.hertz(), 24_000_000);
+    /// # Ok::<(), jh7110_clock_and_reset::Error>(())
+    /// ```
+    ///
+    /// Name: provisional.
+    pub fn set_rate(
+        &self,
+        registers: &mut impl Registers,
+        maximum_hertz: u64,
+    ) -> Result<Rate, Error> {
+        let clock = self.rated_clock.ok_or(Error::NoRatedClock)?;
+        if !registers.is_held(WindowName::System) {
+            return Err(Error::SystemWindowNotHeld);
+        }
+        if !registers.is_held(WindowName::SystemController) {
+            return Err(Error::SystemControllerWindowNotHeld);
+        }
+        let offset = SYSTEM
+            .clock_offset(clock)
+            .ok_or(Error::ClockOutsideDomain {
+                clock: clock.index(),
+            })?;
+        let mut system = |clock| {
+            SYSTEM
+                .clock_offset(clock)
+                .map(|offset| registers.read(WindowName::System, offset))
+                .ok_or(Error::ClockOutsideDomain {
+                    clock: clock.index(),
+                })
+        };
+        let bus_root = system(SYSTEM_CLOCK_BUS_ROOT)?;
+        let configuration_0 = system(SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0)?;
+        let top_group = system(
+            SYSTEM_CLOCK_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE_ADVANCED_HIGH_PERFORMANCE_BUS,
+        )?;
+        let peripheral = system(SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION)?;
+        let [
+            phase_locked_loop_0,
+            phase_locked_loop_1,
+            phase_locked_loop_2,
+        ] = PHASE_LOCKED_LOOP_2_WORDS.map(|o| registers.read(WindowName::SystemController, o));
+        // With either fault the crate refuses rather than guessing a default rate.
+        if bus_root & BUS_ROOT_SELECTS_PHASE_LOCKED_LOOP_2 != 0 {
+            let word = phase_locked_loop_0;
+            if (word & PHASE_LOCKED_LOOP_2_DACPD == 0) != (word & PHASE_LOCKED_LOOP_2_DSMPD == 0) {
+                return Err(Error::PhaseLockedLoop2ModeInvalid { word });
+            }
+            if word & PHASE_LOCKED_LOOP_2_FEEDBACK_DIVIDER_MASK == 0 {
+                return Err(Error::PhaseLockedLoop2FeedbackDividerZero { word });
+            }
+        }
+        let parent_hertz = advanced_extensible_interface_configuration_0_hertz(
+            &InterIntegratedCircuitClockWords {
+                bus_root,
+                advanced_extensible_interface_configuration_0: configuration_0,
+                system_top_group_advanced_extensible_interface_advanced_high_performance_bus:
+                    top_group,
+                advanced_peripheral_bus_function: peripheral,
+                phase_locked_loop_2_dacpd_dsmpd_and_feedback_divider_word: phase_locked_loop_0,
+                phase_locked_loop_2_post_divider_1_word: phase_locked_loop_1,
+                phase_locked_loop_2_pre_divider_word: phase_locked_loop_2,
+            },
+        );
+        if parent_hertz / u64::from(MAXIMUM_SD_CARD_DIVIDER) > maximum_hertz {
+            return Err(Error::NoRateAtOrBelow);
+        }
+        let before = registers.read(WindowName::System, offset);
+        // The divider is at most `MAXIMUM_SD_CARD_DIVIDER`, well inside the 24-bit field, so the
+        // refusal is never taken; it maps to the nearest refusal rather than a panic.
+        let gated = ClockWord::from_bits(before & !CLOCK_ENABLE)
+            .with_divider(sd_card_divider_for(parent_hertz, maximum_hertz))
+            .map_err(|_| Error::NoRateAtOrBelow)?
+            .to_bits();
+        registers.write(WindowName::System, offset, gated);
+        registers.write(WindowName::System, offset, gated | (before & CLOCK_ENABLE));
+        let after = registers.read(WindowName::System, offset);
+        Ok(Rate {
+            before,
+            after,
+            parent_hertz,
+            hertz: parent_hertz / u64::from(ClockWord::from_bits(after).divider().max(1)),
+        })
+    }
+}

@@ -4,10 +4,12 @@ The defect: the test reads bit 30, a multiplexer bit, instead of the enable bit.
 
 Expected to fail: the harness's first assertion, equality with the top bit of the word.
 
+Region: 1 src/lib.rs ClockWord::is_enabled sha256:748c60d9681f33a73cf3d6c34fbaad7245cd4e9340527b4977c3f4ea755a8680
+
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -563,7 +563,7 @@
+@@ -620,7 +620,7 @@
      /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
      #[must_use]
      pub const fn is_enabled(self) -> bool {

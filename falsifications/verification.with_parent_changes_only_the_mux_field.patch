@@ -6,10 +6,12 @@ gated could come up running mid-switch, which the function exists to prevent.
 
 Expected to fail: the harness's `assert!(parent <= 0x3f)` on an accepted parent.
 
+Region: 1 src/lib.rs ClockWord::with_parent sha256:b91b0efd4ce8ad1a36b361684c8c481d27a235fc01be1d4b7486d935cdc0d0f6
+
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -597,7 +597,7 @@
+@@ -654,7 +654,7 @@
      ///
      /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
      pub const fn with_parent(self, parent: u32) -> Result<Self, Error> {
