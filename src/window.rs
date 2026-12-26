@@ -23,19 +23,19 @@ use crate::*;
 pub enum WindowName {
     /// The STG domain, [`SYSTEM_TOP_GROUP`].
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     SystemTopGroup,
     /// The SYS domain, [`SYSTEM`].
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     System,
     /// The always-on domain, [`ALWAYS_ON`].
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     AlwaysOn,
     /// The SYS syscon, read for PLL2's rate and never written.
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     SystemController,
 }
 
@@ -43,7 +43,7 @@ pub enum WindowName {
 /// and every reset word of [`SYSTEM_TOP_GROUP`], [`SYSTEM`] and [`ALWAYS_ON`], and the syscon's
 /// PLL2 words, lie in the window's first 4 KiB page, so a server needs one page of each.
 ///
-/// Name: provisional.
+/// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
 pub const WINDOW_USED_BYTES: u32 = 0x1000;
 
 /// The byte past a domain's last clock or reset word.

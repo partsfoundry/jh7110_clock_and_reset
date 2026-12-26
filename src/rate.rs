@@ -750,7 +750,7 @@ macro_rules! clock {
 /// assert_eq!(rate.parent_hertz(), 24_000_000);
 /// ```
 ///
-/// Name: provisional.
+/// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Rate {
     before: u32,
@@ -778,7 +778,7 @@ impl Rate {
     /// assert_eq!(rate.clock_word_before(), 0);
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     #[must_use]
     pub const fn clock_word_before(&self) -> u32 {
         self.before
@@ -802,7 +802,7 @@ impl Rate {
     /// assert_eq!(rate.clock_word_after(), 0);
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     #[must_use]
     pub const fn clock_word_after(&self) -> u32 {
         self.after
@@ -826,7 +826,7 @@ impl Rate {
     /// assert_eq!(rate.parent_hertz(), 24_000_000);
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     #[must_use]
     pub const fn parent_hertz(&self) -> u64 {
         self.parent_hertz
@@ -850,7 +850,7 @@ impl Rate {
     /// assert_eq!(rate.hertz(), 24_000_000);
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     #[must_use]
     pub const fn hertz(&self) -> u64 {
         self.hertz
@@ -1420,7 +1420,7 @@ impl Device {
     /// # Ok::<(), jh7110_clock_and_reset::Error>(())
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     pub fn set_rate(
         &self,
         registers: &mut impl Registers,

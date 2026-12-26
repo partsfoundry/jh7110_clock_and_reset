@@ -223,35 +223,35 @@ impl<R: Registers + ?Sized> RegisterAccess<AlwaysOn> for R {
 /// assert!(!counts.already_up);
 /// ```
 ///
-/// Name: provisional.
+/// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
 pub struct Counts {
     /// `EnableClock` steps in the plan.
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     pub clocks_in_plan: usize,
     /// Of those, the clocks whose enable bit read back set.
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     pub clocks_running: usize,
     /// `DeassertReset` steps in the plan.
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     pub resets_in_plan: usize,
     /// Of those, the resets that read released within the poll bound.
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     pub resets_released: usize,
     /// Steps whose identifier the domain rejected, or whose parent is too wide, and so never
     /// stored.
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     pub steps_refused: usize,
     /// Every clock read enabled, every parent read as the plan's, and every reset read released
     /// before the walk wrote it.
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     pub already_up: bool,
 }
 
@@ -475,7 +475,7 @@ impl<E> BringUpError<E> {
     /// stated transmit parent ran no step, so this is [`Counts::default`] and [`step_index`](Self::step_index)
     /// is the index the missing parent step takes (3 for `gmac0`, 2 for `gmac1`).
     ///
-    /// Name: provisional. The name is from the devices crate.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`). The name is from the devices crate.
     #[must_use]
     pub const fn counts(&self) -> Counts {
         self.counts
@@ -1066,7 +1066,7 @@ where
 /// (reset 96, `JH7110_SYSRST_PWMDAC_APB`). The clocks and reset Linux's `jh7110.dtsi` gives the
 /// `pwmdac` node, numbered as its binding headers number them.
 ///
-/// Name: provisional.
+/// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
 pub const PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_BRING_UP: Plan<'static, System> =
     Plan::new(&[
         Step::EnableClock(ClockId::new(157)),
@@ -1080,7 +1080,7 @@ pub const PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_BRING_UP: Plan<'sta
 /// `jh7110.dtsi` gives the `dma-controller@16050000` node, numbered as its binding headers number
 /// them.
 ///
-/// Name: provisional.
+/// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
 pub const AUDIO_DIRECT_MEMORY_ACCESS_BRING_UP: Plan<'static, SystemTopGroup> = Plan::new(&[
     Step::EnableClock(ClockId::new(27)),
     Step::EnableClock(ClockId::new(28)),
@@ -1102,29 +1102,29 @@ pub const AUDIO_DIRECT_MEMORY_ACCESS_BRING_UP: Plan<'static, SystemTopGroup> = P
 /// assert!(matches!(trng.parts, [Part::SystemTopGroup(_)]));
 /// ```
 ///
-/// Name: provisional.
+/// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Part {
     /// Steps run against the STG window, in the order the silicon needs.
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     SystemTopGroup(Plan<'static, SystemTopGroup>),
     /// Steps run against the SYS window, in the order the silicon needs.
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     System(Plan<'static, System>),
     /// Steps run against the always-on window, in the order the silicon needs.
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     AlwaysOn(Plan<'static, AlwaysOn>),
     /// The first gigabit Ethernet controller's steps, against the SYS and always-on windows.
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     Gmac0EthernetPort(Gmac0BringUp),
     /// The second gigabit Ethernet controller's steps, against the SYS window.
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     Gmac1EthernetPort(Gmac1BringUp),
 }
 
@@ -1282,21 +1282,21 @@ impl AnyStep {
 /// assert_eq!(trng.base_physical_address, 0x1600_c000);
 /// ```
 ///
-/// Name: provisional.
+/// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct Device {
     /// The device tree's `reg` base for the block.
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     pub base_physical_address: u64,
     /// What it needs, domain by domain.
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     pub parts: &'static [Part],
     /// The one clock a client may set the rate of, a SYS clock, or `None`.
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     pub rated_clock: Option<ClockId<System>>,
 }
 
@@ -1316,7 +1316,7 @@ pub struct Device {
 /// let _ = parents;
 /// ```
 ///
-/// Name: provisional.
+/// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct EthernetTransmitParents {
     gmac0: Option<TransmitParent>,
@@ -1336,7 +1336,7 @@ impl EthernetTransmitParents {
     /// let _ = parents;
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     #[must_use]
     pub const fn with_gmac0_transmit_parent(mut self, parent: TransmitParent) -> Self {
         self.gmac0 = Some(parent);
@@ -1355,7 +1355,7 @@ impl EthernetTransmitParents {
     /// let _ = parents;
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     #[must_use]
     pub const fn with_gmac1_transmit_parent(mut self, parent: Gmac1TransmitParent) -> Self {
         self.gmac1 = Some(parent);
@@ -1368,7 +1368,7 @@ impl EthernetTransmitParents {
 /// it. The bases are the published trees' `reg`, which both agree on. No Ethernet row carries a
 /// transmit parent: the caller states each through [`EthernetTransmitParents`].
 ///
-/// Name: provisional.
+/// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
 pub const DEVICES: &[Device] = &[
     Device {
         base_physical_address: 0x1600_c000,
@@ -1427,7 +1427,7 @@ impl Device {
     /// assert!(Device::at(0).is_none());
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     #[must_use]
     pub fn at(base_physical_address: u64) -> Option<&'static Device> {
         DEVICES
@@ -1453,7 +1453,7 @@ impl Device {
     /// assert!(!trng.is_served_by(&NoneHeld));
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     pub fn is_served_by(&self, registers: &impl Registers) -> bool {
         self.steps().all(|step| registers.is_held(step.window()))
     }
@@ -1471,7 +1471,7 @@ impl Device {
     /// assert!(trng.clock(usize::MAX).is_none());
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     #[must_use]
     pub fn clock(&self, index: usize) -> Option<(WindowName, u32)> {
         let step = self.nth_step(index, |kind| matches!(kind, Kind::EnableClock(_)))?;
@@ -1493,7 +1493,7 @@ impl Device {
     /// assert!(trng.reset(usize::MAX).is_none());
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     #[must_use]
     pub fn reset(&self, index: usize) -> Option<(WindowName, u32)> {
         let step = self.nth_step(index, |kind| matches!(kind, Kind::DeassertReset(_)))?;
@@ -1588,7 +1588,7 @@ impl Device {
     /// assert_eq!(refused.counts().clocks_in_plan, 2);
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     pub fn bring_up(
         &self,
         registers: &mut impl Registers,
@@ -1665,7 +1665,7 @@ impl Device {
     /// ));
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     pub fn read_clock(&self, registers: &mut impl Registers, index: usize) -> Result<u32, Error> {
         let step = self
             .nth_step(index, |kind| matches!(kind, Kind::EnableClock(_)))
@@ -1707,7 +1707,7 @@ impl Device {
     /// assert_eq!(trng.read_reset(&mut Zero, 0), Ok(false));
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     pub fn read_reset(&self, registers: &mut impl Registers, index: usize) -> Result<bool, Error> {
         let step = self
             .nth_step(index, |kind| matches!(kind, Kind::DeassertReset(_)))
