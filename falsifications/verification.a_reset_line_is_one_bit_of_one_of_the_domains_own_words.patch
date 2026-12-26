@@ -10,7 +10,7 @@ Region: 1 src/lib.rs Domain::reset_bit sha256:6543e06b2ea3303f385dc7d04d4214d532
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1617,7 +1617,7 @@
+@@ -1618,7 +1618,7 @@
      #[must_use]
      pub const fn reset_bit(&self, reset: ResetId<D>) -> Option<ResetBit> {
          let id = reset.index;

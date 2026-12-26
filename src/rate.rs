@@ -39,7 +39,7 @@ use super::*;
 /// fraction) and `0x34` (`PREDIV`), as the vendor `pll.c` masks them.
 const PHASE_LOCKED_LOOP_2_WORDS: [u32; 3] = [0x2c, 0x30, 0x34];
 const _: () = {
-    assert!(PHASE_LOCKED_LOOP_2_WORDS[2] + 4 <= USED_WINDOW_BYTES);
+    assert!(PHASE_LOCKED_LOOP_2_WORDS[2] + 4 <= WINDOW_USED_BYTES);
 };
 
 /// The bit of the `bus_root` word that selects PLL2 over the oscillator.
@@ -775,12 +775,12 @@ impl Rate {
     /// }
     /// let rate = Device::at(0x1602_0000).unwrap()
     ///     .set_rate(&mut Zero, 24_000_000).unwrap();
-    /// assert_eq!(rate.before(), 0);
+    /// assert_eq!(rate.clock_word_before(), 0);
     /// ```
     ///
     /// Name: provisional.
     #[must_use]
-    pub const fn before(&self) -> u32 {
+    pub const fn clock_word_before(&self) -> u32 {
         self.before
     }
 
@@ -799,12 +799,12 @@ impl Rate {
     /// }
     /// let rate = Device::at(0x1602_0000).unwrap()
     ///     .set_rate(&mut Zero, 24_000_000).unwrap();
-    /// assert_eq!(rate.after(), 0);
+    /// assert_eq!(rate.clock_word_after(), 0);
     /// ```
     ///
     /// Name: provisional.
     #[must_use]
-    pub const fn after(&self) -> u32 {
+    pub const fn clock_word_after(&self) -> u32 {
         self.after
     }
 

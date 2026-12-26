@@ -136,7 +136,7 @@ pub trait Registers {
     ///
     /// Name: ratified 2026-12-23 (calef, `nifeos/record#782`).
     fn is_held(&self, window: WindowName) -> bool;
-    /// The word at byte `offset` of `window`, below [`USED_WINDOW_BYTES`] and 4-aligned.
+    /// The word at byte `offset` of `window`, below [`WINDOW_USED_BYTES`] and 4-aligned.
     ///
     /// # Examples
     ///
@@ -154,7 +154,7 @@ pub trait Registers {
     ///
     /// Name: ratified 2026-12-23 (calef, `nifeos/record#782`).
     fn read(&mut self, window: WindowName, offset: u32) -> u32;
-    /// Store `value` at byte `offset` of `window`, below [`USED_WINDOW_BYTES`] and 4-aligned.
+    /// Store `value` at byte `offset` of `window`, below [`WINDOW_USED_BYTES`] and 4-aligned.
     /// Never called for the syscon.
     ///
     /// # Examples
@@ -247,7 +247,7 @@ pub struct Counts {
     /// stored.
     ///
     /// Name: provisional.
-    pub refused: usize,
+    pub steps_refused: usize,
     /// Every clock read enabled, every parent read as the plan's, and every reset read released
     /// before the walk wrote it.
     ///
@@ -274,7 +274,7 @@ pub(crate) fn kind<D>(step: &Step<D>) -> Kind {
 
 impl Counts {
     /// Count one step the walk took or refused, by the device table's rule: a refused step
-    /// (`ClockOutsideDomain`, `ResetOutsideDomain` or `ParentTooWide`) increments `refused` alone
+    /// (`ClockOutsideDomain`, `ResetOutsideDomain` or `ParentTooWide`) increments `steps_refused` alone
     /// and leaves `target_state_held` as it was; any other step updates `target_state_held` and
     /// its kind's counts.
     pub(crate) fn count<E>(
@@ -290,7 +290,7 @@ impl Counts {
                 | Error::ParentTooWide { .. })
         );
         if refused {
-            self.refused += 1;
+            self.steps_refused += 1;
             return;
         }
         *target_state_held &= matches!(taken, Ok(true));
@@ -1067,11 +1067,12 @@ where
 /// `pwmdac` node, numbered as its binding headers number them.
 ///
 /// Name: provisional.
-pub const PULSE_WIDTH_MODULATION_AUDIO_BRING_UP: Plan<'static, System> = Plan::new(&[
-    Step::EnableClock(ClockId::new(157)),
-    Step::EnableClock(ClockId::new(158)),
-    Step::DeassertReset(ResetId::new(96)),
-]);
+pub const PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_BRING_UP: Plan<'static, System> =
+    Plan::new(&[
+        Step::EnableClock(ClockId::new(157)),
+        Step::EnableClock(ClockId::new(158)),
+        Step::DeassertReset(ResetId::new(96)),
+    ]);
 
 /// **The DMA engine's bring-up**, STG domain: its two bus clocks (clocks 27 and 28,
 /// `JH7110_STGCLK_DMA1P_AXI` and `JH7110_STGCLK_DMA1P_AHB`), then its two resets (5 and 6,
@@ -1120,7 +1121,7 @@ pub enum Part {
     /// The first gigabit Ethernet controller's steps, against the SYS and always-on windows.
     ///
     /// Name: provisional.
-    FirstEthernetPort(Gmac0BringUp),
+    Gmac0EthernetPort(Gmac0BringUp),
     /// The second gigabit Ethernet controller's steps, against the SYS window.
     ///
     /// Name: provisional.
@@ -1138,7 +1139,7 @@ impl Part {
                 .map(AnyStep::SystemTopGroup),
             Part::System(plan) => plan.steps().get(index).copied().map(AnyStep::System),
             Part::AlwaysOn(plan) => plan.steps().get(index).copied().map(AnyStep::AlwaysOn),
-            Part::FirstEthernetPort(bring_up) => bring_up.step(index).map(|step| match step {
+            Part::Gmac0EthernetPort(bring_up) => bring_up.step(index).map(|step| match step {
                 Gmac0Step::System(step) => AnyStep::System(step),
                 Gmac0Step::AlwaysOn(step) => AnyStep::AlwaysOn(step),
             }),
@@ -1150,7 +1151,7 @@ impl Part {
     /// part.
     fn step_with_parents(&self, index: usize, parents: EthernetTransmitParents) -> Option<AnyStep> {
         match self {
-            Part::FirstEthernetPort(bring_up) => {
+            Part::Gmac0EthernetPort(bring_up) => {
                 let plan = match parents.gmac0 {
                     Some(parent) => bring_up.with_transmit_parent(parent),
                     None => *bring_up,
@@ -1376,7 +1377,7 @@ pub const DEVICES: &[Device] = &[
     },
     Device {
         base_physical_address: 0x1603_0000,
-        parts: &[Part::FirstEthernetPort(GMAC0_BRING_UP)],
+        parts: &[Part::Gmac0EthernetPort(GMAC0_BRING_UP)],
         rated_clock: None,
     },
     Device {
@@ -1401,7 +1402,9 @@ pub const DEVICES: &[Device] = &[
     },
     Device {
         base_physical_address: 0x100b_0000,
-        parts: &[Part::System(PULSE_WIDTH_MODULATION_AUDIO_BRING_UP)],
+        parts: &[Part::System(
+            PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_BRING_UP,
+        )],
         rated_clock: None,
     },
     Device {
@@ -1539,7 +1542,7 @@ impl Device {
     fn missing_transmit_parent_step(&self, parents: EthernetTransmitParents) -> Option<usize> {
         for part in self.parts {
             match part {
-                Part::FirstEthernetPort(_) if parents.gmac0.is_none() => return Some(3),
+                Part::Gmac0EthernetPort(_) if parents.gmac0.is_none() => return Some(3),
                 Part::Gmac1EthernetPort(_) if parents.gmac1.is_none() => return Some(2),
                 _ => {}
             }
@@ -1738,7 +1741,7 @@ impl Device {
 /// fn all(part: jh7110_clock_and_reset::Part) {
 ///     use jh7110_clock_and_reset::Part::*;
 ///     match part {
-///         SystemTopGroup(_) | System(_) | AlwaysOn(_) | FirstEthernetPort(_) | Gmac1EthernetPort(_) => {}
+///         SystemTopGroup(_) | System(_) | AlwaysOn(_) | Gmac0EthernetPort(_) | Gmac1EthernetPort(_) => {}
 ///     }
 /// }
 /// ```
@@ -1757,7 +1760,7 @@ impl Device {
 ///     clocks_running: 0,
 ///     resets_in_plan: 0,
 ///     resets_released: 0,
-///     refused: 0,
+///     steps_refused: 0,
 ///     already_up: false,
 /// };
 /// ```

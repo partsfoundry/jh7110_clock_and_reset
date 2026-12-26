@@ -11,7 +11,7 @@ Region: 1 src/lib.rs Domain::reset_bit_physical_addresses sha256:5ba7ec703768f4f
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1719,7 +1719,7 @@
+@@ -1720,7 +1720,7 @@
          };
          let (Some(assert_physical_address), Some(status_physical_address)) = (
              location.word_physical_address(bit.assert_offset),

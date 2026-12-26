@@ -617,7 +617,7 @@ fn assigned_clock<'t, E>(
 ///   specifiers.
 /// - [`Error::MoreParentsThanClocks`] when the parents outnumber the clocks.
 /// - [`Error::ProviderNotOneCell`] when a specifier's provider does not have exactly one cell.
-/// - [`Error::TransmitClockAssignedTwice`] when two entries assign `gmac0_tx`.
+/// - [`Error::DuplicateTransmitClock`] when two entries assign `gmac0_tx`.
 /// - [`Error::TransmitParentNotAnInput`] when the parent is neither of the mux's two inputs.
 /// - [`Error::Lookup`] with the first error `provider` returns.
 ///
@@ -672,7 +672,7 @@ pub fn gmac0_transmit_parent<'t, E>(
             }
         };
         if found.is_some() {
-            return Err(Error::TransmitClockAssignedTwice);
+            return Err(Error::DuplicateTransmitClock);
         }
         found = Some(input);
     }
@@ -695,7 +695,7 @@ pub fn gmac0_transmit_parent<'t, E>(
 ///   specifiers.
 /// - [`Error::MoreParentsThanClocks`] when the parents outnumber the clocks.
 /// - [`Error::ProviderNotOneCell`] when a specifier's provider does not have exactly one cell.
-/// - [`Error::Gmac1TransmitClockAssignedTwice`] when two entries assign `gmac1_tx`.
+/// - [`Error::DuplicateGmac1TransmitClock`] when two entries assign `gmac1_tx`.
 /// - [`Error::Gmac1TransmitParentNotAnInput`] when the parent is neither of the mux's two inputs.
 /// - [`Error::Lookup`] with the first error `provider` returns.
 ///
@@ -766,7 +766,7 @@ pub fn gmac1_transmit_parent<'t, E>(
             }
         };
         if found.is_some() {
-            return Err(Error::Gmac1TransmitClockAssignedTwice);
+            return Err(Error::DuplicateGmac1TransmitClock);
         }
         found = Some(input);
     }

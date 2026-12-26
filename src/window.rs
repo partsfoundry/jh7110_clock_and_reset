@@ -44,7 +44,7 @@ pub enum WindowName {
 /// PLL2 words, lie in the window's first 4 KiB page, so a server needs one page of each.
 ///
 /// Name: provisional.
-pub const USED_WINDOW_BYTES: u32 = 0x1000;
+pub const WINDOW_USED_BYTES: u32 = 0x1000;
 
 /// The byte past a domain's last clock or reset word.
 #[allow(
@@ -67,9 +67,9 @@ pub(crate) const fn domain_end<D>(domain: &Domain<D>) -> u32 {
 // A block body, so the assertions are statements: Kani's own `assert!` ends in a semicolon, which
 // rustc phases out in expression position.
 const _: () = {
-    assert!(domain_end(&SYSTEM_TOP_GROUP) <= USED_WINDOW_BYTES);
-    assert!(domain_end(&SYSTEM) <= USED_WINDOW_BYTES);
-    assert!(domain_end(&ALWAYS_ON) <= USED_WINDOW_BYTES);
+    assert!(domain_end(&SYSTEM_TOP_GROUP) <= WINDOW_USED_BYTES);
+    assert!(domain_end(&SYSTEM) <= WINDOW_USED_BYTES);
+    assert!(domain_end(&ALWAYS_ON) <= WINDOW_USED_BYTES);
 };
 
 /// **Where the domain `D`'s registers are**, as [`RegisterWindow::locate`] read from a tree or as

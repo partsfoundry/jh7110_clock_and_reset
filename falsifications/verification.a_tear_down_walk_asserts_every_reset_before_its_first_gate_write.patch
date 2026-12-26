@@ -10,7 +10,7 @@ Region: 1 src/walk.rs walk_tear_down sha256:e23ea330f4d1e767f7aa4feae6d4bd133c3e
 diff --git a/src/walk.rs b/src/walk.rs
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -928,7 +928,7 @@
+@@ -934,7 +934,7 @@
  where
      R: RegisterAccess<D> + ?Sized,
  {

@@ -108,7 +108,7 @@ pub enum Error<E = Infallible> {
     /// `assigned-clocks` names `gmac0_tx` twice.
     ///
     /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
-    TransmitClockAssignedTwice,
+    DuplicateTransmitClock,
     /// The parent assigned to `gmac0_tx` is neither of its multiplexer's two inputs.
     ///
     /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
@@ -315,7 +315,7 @@ pub enum Error<E = Infallible> {
     /// `assigned-clocks` names the transmit clock of `gmac1` twice.
     ///
     /// Name: provisional.
-    Gmac1TransmitClockAssignedTwice,
+    DuplicateGmac1TransmitClock,
     /// The parent assigned to the transmit clock of `gmac1` is neither of its two inputs.
     ///
     /// Name: provisional.
@@ -361,7 +361,7 @@ impl<E> Error<E> {
             Error::NoTransmitParent => {
                 f.write_str("no transmit parent was stated for the Ethernet port")
             }
-            Error::Gmac1TransmitClockAssignedTwice => {
+            Error::DuplicateGmac1TransmitClock => {
                 f.write_str("the transmit clock of gmac1 is assigned twice")
             }
             Error::Gmac1TransmitParentNotAnInput {
@@ -408,7 +408,7 @@ impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
                 f,
                 "assigned-clock-parents has {parent_count} entries for {clock_count} assigned clocks"
             ),
-            Error::TransmitClockAssignedTwice => {
+            Error::DuplicateTransmitClock => {
                 f.write_str("the transmit clock of gmac0 is assigned twice")
             }
             Error::TransmitParentNotAnInput {
@@ -473,7 +473,7 @@ impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
             | Error::NoRateAtOrBelow
             | Error::IndexOutOfRange { .. }
             | Error::NoTransmitParent
-            | Error::Gmac1TransmitClockAssignedTwice
+            | Error::DuplicateGmac1TransmitClock
             | Error::Gmac1TransmitParentNotAnInput { .. } => self.device_refusal(f),
         }
     }

@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use jh7110_clock_and_reset::{
     Counts, DEVICES, Device, Error, EthernetTransmitParents, Gmac1TransmitParent, Registers,
-    TransmitParent, USED_WINDOW_BYTES, WindowName,
+    TransmitParent, WINDOW_USED_BYTES, WindowName,
 };
 use libfuzzer_sys::fuzz_target;
 
@@ -99,7 +99,7 @@ impl Registers for FakeWindows {
 
     fn read(&mut self, window: WindowName, offset: u32) -> u32 {
         assert!(
-            offset < USED_WINDOW_BYTES && offset.is_multiple_of(4),
+            offset < WINDOW_USED_BYTES && offset.is_multiple_of(4),
             "read outside the used words: {offset:#x}"
         );
         self.reads += 1;
@@ -112,7 +112,7 @@ impl Registers for FakeWindows {
 
     fn write(&mut self, window: WindowName, offset: u32, value: u32) {
         assert!(
-            offset < USED_WINDOW_BYTES && offset.is_multiple_of(4),
+            offset < WINDOW_USED_BYTES && offset.is_multiple_of(4),
             "write outside the used words: {offset:#x}"
         );
         assert_ne!(
@@ -194,12 +194,12 @@ fuzz_target!(|data: &[u8]| {
         } else {
             assert_eq!(
                 result.is_ok(),
-                counts.refused == 0
+                counts.steps_refused == 0
                     && counts.clocks_running == counts.clocks_in_plan
                     && counts.resets_released == counts.resets_in_plan,
                 "bring_up's Result disagrees with its Counts"
             );
-            assert_eq!(counts.refused, 0, "a table step was refused");
+            assert_eq!(counts.steps_refused, 0, "a table step was refused");
             // A store stays in these windows, so an enable stored to the clock's own word reads back.
             assert_eq!(counts.clocks_running, counts.clocks_in_plan);
             assert!(counts.resets_released <= counts.resets_in_plan);
