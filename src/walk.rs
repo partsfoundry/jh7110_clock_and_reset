@@ -1067,6 +1067,7 @@ where
 /// `pwmdac` node, numbered as its binding headers number them.
 ///
 /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
+#[doc(alias = "pwmdac")]
 pub const PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_BRING_UP: Plan<'static, System> =
     Plan::new(&[
         Step::EnableClock(ClockId::new(157)),
@@ -1081,6 +1082,7 @@ pub const PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_BRING_UP: Plan<'sta
 /// them.
 ///
 /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
+#[doc(alias = "dma")]
 pub const AUDIO_DIRECT_MEMORY_ACCESS_BRING_UP: Plan<'static, SystemTopGroup> = Plan::new(&[
     Step::EnableClock(ClockId::new(27)),
     Step::EnableClock(ClockId::new(28)),
