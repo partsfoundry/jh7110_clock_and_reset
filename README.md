@@ -330,10 +330,36 @@ over the STG window then answered `BringUp { steps_taken: 3, was_already_up: fal
 words read `0x80000000` after the walk, the reset's status bit read released, and the TRNG then
 gave 32 bytes.
 
+Commit `0f8719bc` (after tag `v0.1.1`) ran on a VisionFive 2 (printed circuit board (PCB) revision
+`0xb2`, U-Boot 2021.10, OpenSBI 1.2) on 2026-12-27 UTC, one run. The check gated each plan's clocks
+and asserted its resets first, except the ISP and display network-on-chip port, which it left as
+the firmware had it. Plans are named as they are on `main` today.
+
+| plan | bring up | tear down | bring up again |
+|---|---|---|---|
+| `GMAC0_BRING_UP` | 8 of 8 steps | 8 of 8 | 8 of 8 |
+| `SD_IO_BRING_UP`, both slots | 3 of 3 each | not run | not run |
+| `PCI_EXPRESS_SYSTEM_BRING_UP` | 2 of 2 | none exists | not run |
+| `IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP` | 6 of 6 | 4 of 6, see BUGS | 6 of 6 |
+| `VIDEO_OUTPUT_SYSTEM_BRING_UP` | 7 of 7 | 7 of 7 | 7 of 7 |
+| `MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_BRING_UP` | 11 of 11 | 11 of 11 | 11 of 11 |
+| `DISPLAY_CONTROLLER_BRING_UP` | 8 of 8 | 8 of 8 | 8 of 8 |
+
+Every walk answered `was_already_up: false` or `was_already_down: false`, and the clock and reset
+words read back in the state asked for. The check powered the ISP and VOUT domains through the PMU
+(power management unit) first. All twelve ISP and VOUT clocks with no gate read bit 31 clear. The
+first word of the camera receiver (`0x1980_0000`) then read `0x84210044`, and of the display
+controller (`0x2940_0000`) `0x00000900`.
+
 ## BUGS
 
-- One plan has run with the walk on a board: the TRNG's, at the commit above. No other plan, and
-  no other commit, has.
+- The board runs above are each one run, at one commit, on one board. No Ethernet link or frame,
+  card read or PCIe configuration read followed those walks. The `SD_IO_TEAR_DOWN`, PCIe,
+  `POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN` and `ENTROPY_TEAR_DOWN` plans have not run on a board.
+- Do not walk `IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN` on a JH7110. On a VisionFive 2 the hart
+  stalled at the write that asserts the ISP network-on-chip reset, the plan's first step, and only a
+  watchdog reset recovered it (one run). The run that finished left that reset and its clock alone.
+  Whether the port can be taken down in another order is not known.
 - One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
   `inter_integrated_circuit_5_clock_hertz` gives there. The crate makes no claim about any
   other board.
