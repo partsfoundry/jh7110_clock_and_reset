@@ -344,6 +344,22 @@ the firmware had it. Plans are named as they are on `main` today.
 The ISP teardown figure is from a second run, also one run, of the five-step plan: it gates the
 network-on-chip port's clock and leaves its reset released (see BUGS).
 
+Later on 2026-12-27 UTC, version 0.1.1 (tag `v0.1.1`), one run each, clocks gated and resets held
+first:
+
+- `SD_IO_BRING_UP`, both slots: not already up, and an embedded MultiMediaCard (eMMC) and a
+  microSD card were then read.
+- `GMAC0_BRING_UP`: 6 clocks and 2 resets, not already up, then a 1000 Mbit/s link and a Dynamic
+  Host Configuration Protocol (DHCP) lease. The Ethernet driver in that build carried an unmerged
+  patch.
+- The two PCIe port plans of the top-group domain: 3 clocks and 6 resets each, then a configuration
+  read on each port. `PCI_EXPRESS_SYSTEM_BRING_UP` found itself already up in that run. The kernel
+  build carried an unmerged fix.
+
+The same day, at commit `0f8719bc`, `clock_hertz` gave 49,500,000 Hz for `pwm_apb`, and a counter on
+it measured 49,500,004 Hz. The display controller read chip model `0x8200`, revision `0x5720`. The
+camera receiver's `DEVICE_CFG` read `0x84210044`.
+
 Every walk answered `was_already_up: false` or `was_already_down: false`, and the clock and reset
 words read back in the state asked for. The check powered the ISP and VOUT domains through the PMU
 (power management unit) first. All twelve ISP and VOUT clocks with no gate read bit 31 clear. The
@@ -352,8 +368,8 @@ controller (`0x2940_0000`) `0x00000900`.
 
 ## BUGS
 
-- The board runs above are each one run, at one commit, on one board. No Ethernet link or frame,
-  card read or Peripheral Component Interconnect (PCI) Express (PCIe) configuration read followed those walks. The `SD_IO_TEAR_DOWN`, PCIe,
+- The board runs above are each one run, on one board. The `SD_IO_TEAR_DOWN`, Peripheral Component
+  Interconnect (PCI) Express (PCIe),
   `POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN` and `ENTROPY_TEAR_DOWN` plans have not run on a board.
 - `IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN` does not assert the ISP network-on-chip reset. On a
   VisionFive 2 the hart stalled at the write that asserts it, and only a watchdog reset recovered
@@ -363,8 +379,8 @@ controller (`0x2940_0000`) `0x00000900`.
 - One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
   `inter_integrated_circuit_5_clock_hertz` gives there. The crate makes no claim about any
   other board.
-- The rate tree has no board run of its own: its parents and widths come from the Linux and FreeBSD
-  drivers, and a run comparing at least three computed rates with measured ones is still owed.
+- The rate tree's parents and widths come from the Linux and FreeBSD drivers. One computed rate has
+  been compared with a measured one (`pwm_apb`); a run comparing at least three is still owed.
 - `clock_hertz` refuses a zero divider field (`RateError::ZeroDivider`) until a board run writes a
   zero divider to one clock and measures it. The other drivers answer 0 for one, and the
   hardware's own reading is not measured.
@@ -372,8 +388,9 @@ controller (`0x2940_0000`) `0x00000900`.
   `RateError::DividerFormatUnsettled`), the clocks a UART driver needs for its baud rate. The
   sources disagree on their divider. The manual gives a 24-bit field with a reset value of 2,560.
   The vendor U-Boot reads 8 bits at bit 8 (2,560 divides by 10), Linux reads the whole field (2,560
-  divides by 2,560), and FreeBSD has no divider. A board run that measures the core rate at the
-  reset value settles it.
+  divides by 2,560), and FreeBSD has no divider. One board run measured about 51.6 MHz at the reset
+  value, from a 594 MHz parent: far from divide by 2,560, and 13% under divide by 10. The gap is
+  unexplained, so the refusal stands.
 - `Step`, `Error`, `DeviceSpecifier`, `ResetBit`, `ResetBitPhysicalAddresses` and `WindowSpelling` are
   `#[non_exhaustive]`, so a later release can add a step kind, an error, a domain or a field without
   a breaking change. Match a `Step`, an `Error` or a `DeviceSpecifier` with a wildcard arm.
