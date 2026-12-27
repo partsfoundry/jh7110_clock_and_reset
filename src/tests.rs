@@ -1642,7 +1642,7 @@ fn a_malformed_assignment_is_refused() {
     refused(
         &specifiers(&[(ALWAYS_ON_PHANDLE, 5), (ALWAYS_ON_PHANDLE, 5)]),
         &specifiers(&[(ALWAYS_ON_PHANDLE, 4), (ALWAYS_ON_PHANDLE, 4)]),
-        Error::TransmitClockAssignedTwice,
+        Error::DuplicateTransmitClock,
     );
 }
 

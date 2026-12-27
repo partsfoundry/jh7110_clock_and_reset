@@ -11,7 +11,7 @@ Region: 1 src/lib.rs ClockWord::with_divider sha256:246e2fff8eb9597762f805a23db3
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -672,7 +672,6 @@
+@@ -673,7 +673,6 @@
      pub const fn with_divider(self, divider: u32) -> Result<Self, Error> {
 -        if divider > CLOCK_DIVIDER_MASK {
 -            return Err(Error::DividerTooWide { divider });

@@ -107,8 +107,8 @@ pub enum Error<E = Infallible> {
     },
     /// `assigned-clocks` names `gmac0_tx` twice.
     ///
-    /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
-    TransmitClockAssignedTwice,
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
+    DuplicateTransmitClock,
     /// The parent assigned to `gmac0_tx` is neither of its multiplexer's two inputs.
     ///
     /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
@@ -257,78 +257,78 @@ pub enum Error<E = Infallible> {
     },
     /// The device has no rated clock.
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     NoRatedClock,
-    /// The server does not hold the system window, [`WindowName::System`](crate::WindowName::System).
+    /// The caller does not hold the system window, [`WindowName::System`](crate::WindowName::System).
     ///
-    /// Name: provisional. Considered `WindowNotHeld { window }`, which did not give the two
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`). Considered `WindowNotHeld { window }`, which did not give the two
     /// window causes separate variants.
     SystemWindowNotHeld,
-    /// The server does not hold the system controller window,
+    /// The caller does not hold the system controller window,
     /// [`WindowName::SystemController`](crate::WindowName::SystemController).
     ///
-    /// Name: provisional. Considered `SysconWindowNotHeld`; the window keeps its own name.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`). Considered `SysconWindowNotHeld`; the window keeps its own name.
     SystemControllerWindowNotHeld,
     /// `bus_root` selects PLL2 (phase-locked loop 2) and `DACPD` and `DSMPD` differ in the syscon
     /// word `word`, which names neither integer nor fractional mode. Nothing is stored.
     ///
-    /// Name: provisional. Considered `PhaseLockedLoop2RateUnknown`, one variant for both causes,
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`). Considered `PhaseLockedLoop2RateUnknown`, one variant for both causes,
     /// which would not say which fault the word has.
     #[non_exhaustive]
     PhaseLockedLoop2ModeInvalid {
         /// The syscon's word at `0x2c`, as read.
         ///
-        /// Name: provisional.
+        /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
         word: u32,
     },
     /// `bus_root` selects PLL2 (phase-locked loop 2) and `FBDIV` is zero in the syscon word `word`,
     /// whose `DACPD` and `DSMPD` agree. Nothing is stored.
     ///
-    /// Name: provisional. Considered `PhaseLockedLoop2RateUnknown`, one variant for both causes,
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`). Considered `PhaseLockedLoop2RateUnknown`, one variant for both causes,
     /// which would not say which fault the word has.
     #[non_exhaustive]
     PhaseLockedLoop2FeedbackDividerZero {
         /// The syscon's word at `0x2c`, as read.
         ///
-        /// Name: provisional.
+        /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
         word: u32,
     },
     /// Even the largest divider runs the clock faster than asked.
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     NoRateAtOrBelow,
     /// The index is at or past the device's own clocks or resets.
     ///
-    /// Name: provisional. Considered separate clock and reset variants and
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`). Considered separate clock and reset variants and
     /// `IndexPastTheDevicesOwn`. The index is a `usize`, matching the device's steps.
     #[non_exhaustive]
     IndexOutOfRange {
         /// The index asked for.
         ///
-        /// Name: provisional. The argument's own name.
+        /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`). The argument's own name.
         index: usize,
     },
     /// No transmit parent was stated for an Ethernet port, and the crate picks none silently.
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     NoTransmitParent,
     /// `assigned-clocks` names the transmit clock of `gmac1` twice.
     ///
-    /// Name: provisional.
-    Gmac1TransmitClockAssignedTwice,
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
+    DuplicateGmac1TransmitClock,
     /// The parent assigned to the transmit clock of `gmac1` is neither of its two inputs.
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     #[non_exhaustive]
     Gmac1TransmitParentNotAnInput {
         /// The parent specifier's pointer handle, the device tree `phandle`.
         ///
-        /// Name: provisional.
+        /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
         #[doc(alias = "phandle")]
         pointer_handle: u32,
         /// The parent specifier's clock identifier.
         ///
-        /// Name: provisional.
+        /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
         clock: u32,
     },
 }
@@ -339,9 +339,9 @@ impl<E> Error<E> {
     fn device_refusal(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Error::NoRatedClock => f.write_str("the device has no rated clock"),
-            Error::SystemWindowNotHeld => f.write_str("the server does not hold the system window"),
+            Error::SystemWindowNotHeld => f.write_str("the caller does not hold the system window"),
             Error::SystemControllerWindowNotHeld => {
-                f.write_str("the server does not hold the system controller window")
+                f.write_str("the caller does not hold the system controller window")
             }
             Error::PhaseLockedLoop2ModeInvalid { word } => {
                 write!(f, "the syscon word {word:#010x} names no valid PLL2 mode")
@@ -361,7 +361,7 @@ impl<E> Error<E> {
             Error::NoTransmitParent => {
                 f.write_str("no transmit parent was stated for the Ethernet port")
             }
-            Error::Gmac1TransmitClockAssignedTwice => {
+            Error::DuplicateGmac1TransmitClock => {
                 f.write_str("the transmit clock of gmac1 is assigned twice")
             }
             Error::Gmac1TransmitParentNotAnInput {
@@ -408,7 +408,7 @@ impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
                 f,
                 "assigned-clock-parents has {parent_count} entries for {clock_count} assigned clocks"
             ),
-            Error::TransmitClockAssignedTwice => {
+            Error::DuplicateTransmitClock => {
                 f.write_str("the transmit clock of gmac0 is assigned twice")
             }
             Error::TransmitParentNotAnInput {
@@ -473,7 +473,7 @@ impl<E: core::fmt::Display> core::fmt::Display for Error<E> {
             | Error::NoRateAtOrBelow
             | Error::IndexOutOfRange { .. }
             | Error::NoTransmitParent
-            | Error::Gmac1TransmitClockAssignedTwice
+            | Error::DuplicateGmac1TransmitClock
             | Error::Gmac1TransmitParentNotAnInput { .. } => self.device_refusal(f),
         }
     }

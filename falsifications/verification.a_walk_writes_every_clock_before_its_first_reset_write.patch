@@ -10,7 +10,7 @@ Region: 1 src/walk.rs bring_up sha256:9294d88e0881b6110de037921420a3226d941ee185
 diff --git a/src/walk.rs b/src/walk.rs
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -822,7 +822,7 @@
+@@ -828,7 +828,7 @@
      R: RegisterAccess<D> + ?Sized,
  {
      let mut progress = Progress::new();

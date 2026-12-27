@@ -80,7 +80,7 @@ every reset step to its end, and `Device::set_rate` programs the one rated clock
 `Registers` picks a window at run time by `WindowName`, where `RegisterAccess<D>` ties one window to
 one domain at compile time; both traits share one `take_step` engine and every blanket
 `RegisterAccess<D>` implementation forwards to `Registers`. The three device plans are
-`GMAC1_BRING_UP`, `PULSE_WIDTH_MODULATION_AUDIO_BRING_UP` and
+`GMAC1_BRING_UP`, `PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_BRING_UP` and
 `AUDIO_DIRECT_MEMORY_ACCESS_BRING_UP`. The crate has no built-in Ethernet transmit parent: the
 caller states each port's parent in `EthernetTransmitParents`, and a port with none stated answers
 `Error::NoTransmitParent`.

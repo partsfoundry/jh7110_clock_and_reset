@@ -11,7 +11,7 @@ Region: 1 src/walk.rs take_tear_down_step sha256:80b5cf5c808c7761044b0f14cdd9435
 diff --git a/src/walk.rs b/src/walk.rs
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -690,8 +690,9 @@
+@@ -695,8 +695,9 @@
              let read_back = ClockWord::from_bits(registers.read(offset));
 -            if read_back.is_enabled() {
 -                return Err(Error::ClockNotDisabled {

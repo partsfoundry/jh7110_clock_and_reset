@@ -10,7 +10,7 @@ Region: 1 src/walk.rs take_step sha256:d67276308f0a8f17b1cfa8672992a779c199e1d71
 diff --git a/src/walk.rs b/src/walk.rs
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -610,8 +610,9 @@
+@@ -615,8 +615,9 @@
              let read_back = ClockWord::from_bits(registers.read(offset));
 -            if !read_back.is_enabled() {
 -                return Err(Error::ClockNotEnabled {

@@ -10,7 +10,7 @@ Region: 1 src/walk.rs take_step sha256:53e3f027dab77318f8f0dd89187edc37399d81821
 diff --git a/src/walk.rs b/src/walk.rs
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -637,7 +637,7 @@
+@@ -642,7 +642,7 @@
              let mut status_word = registers.read(bit.status_offset);
              let found = is_deasserted(status_word, bit.mask);
              let assert_word = registers.read(bit.assert_offset);

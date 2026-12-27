@@ -245,8 +245,8 @@ pub const GMAC0_BRING_UP: Gmac0BringUp = Gmac0BringUp {
 /// takes.
 ///
 /// Provisional ruling (2026-12-07 UTC, two-way before the first release): a compile-time type and
-/// not a `Result`, as the crate already turns a wrong-domain argument into a compile error. The
-/// names are provisional, for a later names round.
+/// not a `Result`, as the crate already turns a wrong-domain argument into a compile error.
+/// Issue #61 ratified the names on 2026-12-16 (UTC).
 ///
 /// # Examples
 ///
@@ -346,20 +346,20 @@ impl TransmitParent {
 /// );
 /// ```
 ///
-/// Name: provisional.
+/// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Gmac1TransmitParent {
     /// Input 1, `gmac1_rmii_rtx`: `JH7110_SYSCLK_GMAC1_RMII_RTX` (clock 101), the reduced
     /// media-independent interface (RMII) reference clock. The upstream VisionFive 2 v1.3B tree
     /// assigns input 1 for `gmac1` as it does for `gmac0`.
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     #[doc(alias = "gmac1_rmii_rtx")]
     ReducedMediaIndependentInterfaceRtx,
     /// Input 0, `gmac1_gtxclk`: `JH7110_SYSCLK_GMAC1_GTXCLK` (clock 100), the SYS domain's gigabit
     /// transmit source clock, which is the multiplexer's reset value.
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     #[doc(alias = "gmac1_gtxclk")]
     GigabitTransmitSource,
 }
@@ -378,7 +378,7 @@ impl Gmac1TransmitParent {
     /// ));
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     #[must_use]
     pub const fn step(self) -> Step<System> {
         Step::SelectParent {
@@ -409,7 +409,7 @@ impl Gmac1TransmitParent {
 /// assert_eq!(plan.steps().count(), GMAC1_BRING_UP.steps().count() + 1);
 /// ```
 ///
-/// Name: provisional.
+/// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Gmac1BringUp {
     /// `JH7110_SYSCLK_GMAC1_GTXC` (107).
@@ -446,7 +446,7 @@ impl Gmac1BringUp {
     /// assert_eq!(plan.steps().nth(2), Some(parent.step()));
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     #[must_use]
     pub const fn with_transmit_parent(mut self, parent: Gmac1TransmitParent) -> Self {
         self.select_transmit_parent = Some(parent.step());
@@ -465,7 +465,7 @@ impl Gmac1BringUp {
     /// assert_eq!(GMAC1_BRING_UP.steps().count(), 7);
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     pub fn steps(&self) -> impl Iterator<Item = Step<System>> + use<> {
         [
             Some(self.enable_gigabit_transmit),
@@ -506,7 +506,7 @@ impl Gmac1BringUp {
 
 /// **`gmac1`'s steps as the chip gives them**, with no transmit parent; see [`Gmac1BringUp`].
 ///
-/// Name: provisional.
+/// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
 #[doc(alias = "gmac1")]
 pub const GMAC1_BRING_UP: Gmac1BringUp = Gmac1BringUp {
     enable_gigabit_transmit: Step::EnableClock(SYSTEM_CLOCK_GMAC1_GIGABIT_TRANSMIT),
@@ -617,7 +617,7 @@ fn assigned_clock<'t, E>(
 ///   specifiers.
 /// - [`Error::MoreParentsThanClocks`] when the parents outnumber the clocks.
 /// - [`Error::ProviderNotOneCell`] when a specifier's provider does not have exactly one cell.
-/// - [`Error::TransmitClockAssignedTwice`] when two entries assign `gmac0_tx`.
+/// - [`Error::DuplicateTransmitClock`] when two entries assign `gmac0_tx`.
 /// - [`Error::TransmitParentNotAnInput`] when the parent is neither of the mux's two inputs.
 /// - [`Error::Lookup`] with the first error `provider` returns.
 ///
@@ -672,7 +672,7 @@ pub fn gmac0_transmit_parent<'t, E>(
             }
         };
         if found.is_some() {
-            return Err(Error::TransmitClockAssignedTwice);
+            return Err(Error::DuplicateTransmitClock);
         }
         found = Some(input);
     }
@@ -695,7 +695,7 @@ pub fn gmac0_transmit_parent<'t, E>(
 ///   specifiers.
 /// - [`Error::MoreParentsThanClocks`] when the parents outnumber the clocks.
 /// - [`Error::ProviderNotOneCell`] when a specifier's provider does not have exactly one cell.
-/// - [`Error::Gmac1TransmitClockAssignedTwice`] when two entries assign `gmac1_tx`.
+/// - [`Error::DuplicateGmac1TransmitClock`] when two entries assign `gmac1_tx`.
 /// - [`Error::Gmac1TransmitParentNotAnInput`] when the parent is neither of the mux's two inputs.
 /// - [`Error::Lookup`] with the first error `provider` returns.
 ///
@@ -717,7 +717,7 @@ pub fn gmac0_transmit_parent<'t, E>(
 /// # Ok::<(), Error<()>>(())
 /// ```
 ///
-/// Name: provisional.
+/// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
 #[doc(alias = "gmac1_tx")]
 pub fn gmac1_transmit_parent<'t, E>(
     assigned_clocks: Option<&[u8]>,
@@ -766,7 +766,7 @@ pub fn gmac1_transmit_parent<'t, E>(
             }
         };
         if found.is_some() {
-            return Err(Error::Gmac1TransmitClockAssignedTwice);
+            return Err(Error::DuplicateGmac1TransmitClock);
         }
         found = Some(input);
     }

@@ -56,7 +56,7 @@ impl OwnWords {
                 Part::AlwaysOn(plan) => {
                     add_plan_steps(&mut own, WindowName::AlwaysOn, plan.steps());
                 }
-                Part::FirstEthernetPort(bring_up) => {
+                Part::Gmac0EthernetPort(bring_up) => {
                     let mut at = 0;
                     while let Some(step) = bring_up.step(at) {
                         match step {
@@ -226,7 +226,7 @@ fn part_counts(part: &Part) -> (usize, usize) {
         Part::SystemTopGroup(plan) => count(plan.steps()),
         Part::System(plan) => count(plan.steps()),
         Part::AlwaysOn(plan) => count(plan.steps()),
-        Part::FirstEthernetPort(bring_up) => {
+        Part::Gmac0EthernetPort(bring_up) => {
             let (mut clocks, mut resets) = (0, 0);
             for step in bring_up.steps() {
                 let (c, r) = match step {
@@ -729,7 +729,10 @@ fn a_rate_is_at_or_below_the_request_or_refused_with_no_store() {
     match device.set_rate(&mut windows, maximum_hertz) {
         Ok(rate) => {
             assert!(rate.hertz() <= maximum_hertz);
-            assert_eq!(rate.after() & CLOCK_ENABLE, rate.before() & CLOCK_ENABLE);
+            assert_eq!(
+                rate.clock_word_after() & CLOCK_ENABLE,
+                rate.clock_word_before() & CLOCK_ENABLE
+            );
             assert_eq!(windows.stores, 2);
             // The clock is gated while the divider moves.
             assert!(

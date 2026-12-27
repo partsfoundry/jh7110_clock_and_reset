@@ -6,12 +6,12 @@ an input the tree never named.
 
 Expected to fail: the harness's check that the parent the tree named is the input answered.
 
-Region: 1 src/gmac.rs gmac0_transmit_parent sha256:8a6316c390f730a793e87757aa77b859bdce69ea6113e0b50f3834f14260fd90
+Region: 1 src/gmac.rs gmac0_transmit_parent sha256:d1ebddb1ff2d02453d19613110a552c0b25ab4bc703b58ae92ea80fd3119105a
 
 diff --git a/src/gmac.rs b/src/gmac.rs
 --- a/src/gmac.rs
 +++ b/src/gmac.rs
-@@ -603,12 +603,7 @@
+@@ -664,12 +664,7 @@
              {
                  TransmitParent::GigabitTransmitSource
              }
@@ -24,4 +24,4 @@ diff --git a/src/gmac.rs b/src/gmac.rs
 +            _ => TransmitParent::GigabitTransmitSource,
          };
          if found.is_some() {
-             return Err(Error::TransmitClockAssignedTwice);
+             return Err(Error::DuplicateTransmitClock);

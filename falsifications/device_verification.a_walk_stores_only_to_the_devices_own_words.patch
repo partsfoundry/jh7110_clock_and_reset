@@ -3,7 +3,7 @@ Region: 1 src/walk.rs R::write sha256:4de12997223b0f874c3344e61f0c7d809a53e47699
 diff --git a/src/walk.rs b/src/walk.rs
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -201,8 +201,8 @@
+@@ -203,8 +203,8 @@
  impl<R: Registers + ?Sized> RegisterAccess<AlwaysOn> for R {
      fn read(&mut self, offset: u32) -> u32 {
          Registers::read(self, WindowName::AlwaysOn, offset)

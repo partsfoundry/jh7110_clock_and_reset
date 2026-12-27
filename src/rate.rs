@@ -39,7 +39,7 @@ use super::*;
 /// fraction) and `0x34` (`PREDIV`), as the vendor `pll.c` masks them.
 const PHASE_LOCKED_LOOP_2_WORDS: [u32; 3] = [0x2c, 0x30, 0x34];
 const _: () = {
-    assert!(PHASE_LOCKED_LOOP_2_WORDS[2] + 4 <= USED_WINDOW_BYTES);
+    assert!(PHASE_LOCKED_LOOP_2_WORDS[2] + 4 <= WINDOW_USED_BYTES);
 };
 
 /// The bit of the `bus_root` word that selects PLL2 over the oscillator.
@@ -750,7 +750,7 @@ macro_rules! clock {
 /// assert_eq!(rate.parent_hertz(), 24_000_000);
 /// ```
 ///
-/// Name: provisional.
+/// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Rate {
     before: u32,
@@ -775,12 +775,12 @@ impl Rate {
     /// }
     /// let rate = Device::at(0x1602_0000).unwrap()
     ///     .set_rate(&mut Zero, 24_000_000).unwrap();
-    /// assert_eq!(rate.before(), 0);
+    /// assert_eq!(rate.clock_word_before(), 0);
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     #[must_use]
-    pub const fn before(&self) -> u32 {
+    pub const fn clock_word_before(&self) -> u32 {
         self.before
     }
 
@@ -799,12 +799,12 @@ impl Rate {
     /// }
     /// let rate = Device::at(0x1602_0000).unwrap()
     ///     .set_rate(&mut Zero, 24_000_000).unwrap();
-    /// assert_eq!(rate.after(), 0);
+    /// assert_eq!(rate.clock_word_after(), 0);
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     #[must_use]
-    pub const fn after(&self) -> u32 {
+    pub const fn clock_word_after(&self) -> u32 {
         self.after
     }
 
@@ -826,7 +826,7 @@ impl Rate {
     /// assert_eq!(rate.parent_hertz(), 24_000_000);
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     #[must_use]
     pub const fn parent_hertz(&self) -> u64 {
         self.parent_hertz
@@ -850,7 +850,7 @@ impl Rate {
     /// assert_eq!(rate.hertz(), 24_000_000);
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     #[must_use]
     pub const fn hertz(&self) -> u64 {
         self.hertz
@@ -1420,7 +1420,7 @@ impl Device {
     /// # Ok::<(), jh7110_clock_and_reset::Error>(())
     /// ```
     ///
-    /// Name: provisional.
+    /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     pub fn set_rate(
         &self,
         registers: &mut impl Registers,

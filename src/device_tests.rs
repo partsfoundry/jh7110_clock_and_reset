@@ -102,7 +102,7 @@ impl Registers for Fake {
 
     fn read(&mut self, window: WindowName, offset: u32) -> u32 {
         assert!(self.is_held(window), "read of a window not held");
-        assert!(offset < USED_WINDOW_BYTES && offset.is_multiple_of(4));
+        assert!(offset < WINDOW_USED_BYTES && offset.is_multiple_of(4));
         self.log.push(Access::Read(window, offset));
         if self.dead[slot(window)] {
             return 0;
@@ -128,7 +128,7 @@ impl Registers for Fake {
             WindowName::SystemController,
             "the syscon is never written"
         );
-        assert!(offset < USED_WINDOW_BYTES && offset.is_multiple_of(4));
+        assert!(offset < WINDOW_USED_BYTES && offset.is_multiple_of(4));
         self.log.push(Access::Write(window, offset, value));
         if !self.dead[slot(window)] {
             self.words[slot(window)][(offset / 4) as usize] = value;
@@ -176,7 +176,7 @@ fn every_plan_names_only_identifiers_its_domain_has() {
         let counts = d
             .bring_up(&mut Fake::new(), 1, ethernet_parents())
             .expect("every table device comes up");
-        assert_eq!(counts.refused, 0, "{d:?}");
+        assert_eq!(counts.steps_refused, 0, "{d:?}");
     }
 }
 
@@ -193,7 +193,7 @@ fn the_ethernet_port_comes_up_as_the_ruling_example_says() {
             clocks_running: 6,
             resets_in_plan: 2,
             resets_released: 2,
-            refused: 0,
+            steps_refused: 0,
             already_up: false,
         }
     );
@@ -239,7 +239,7 @@ fn the_gmac1_ethernet_port_comes_up_in_the_system_window_alone() {
             clocks_running: 5,
             resets_in_plan: 2,
             resets_released: 2,
-            refused: 0,
+            steps_refused: 0,
             already_up: false,
         }
     );
@@ -434,7 +434,7 @@ fn the_audio_converter_and_its_engine_come_up_whole() {
         assert_eq!(counts.clocks_running, clocks);
         assert_eq!(counts.resets_in_plan, resets);
         assert_eq!(counts.resets_released, resets);
-        assert_eq!(counts.refused, 0);
+        assert_eq!(counts.steps_refused, 0);
     }
 }
 
@@ -495,11 +495,11 @@ fn a_rate_is_the_fastest_at_or_below_the_ask_and_keeps_the_enable_bit() {
     let mut f = radon_like();
     let card = Device::at(0x1602_0000).unwrap();
     let rate = card.set_rate(&mut f, 50_000_000).unwrap();
-    assert_eq!(rate.before(), CLOCK_ENABLE | 2);
+    assert_eq!(rate.clock_word_before(), CLOCK_ENABLE | 2);
     assert_eq!(rate.parent_hertz(), 594_000_000);
-    assert_eq!(ClockWord::from_bits(rate.after()).divider(), 12);
+    assert_eq!(ClockWord::from_bits(rate.clock_word_after()).divider(), 12);
     assert_eq!(rate.hertz(), 49_500_000);
-    assert!(ClockWord::from_bits(rate.after()).is_enabled());
+    assert!(ClockWord::from_bits(rate.clock_word_after()).is_enabled());
     // Gated while the divider moved.
     let stores: Vec<u32> = f.writes().into_iter().map(|(_, _, v)| v).collect();
     assert_eq!(stores.len(), 2);
@@ -594,11 +594,11 @@ fn each_refusal_has_its_own_message() {
     );
     assert_eq!(
         message(Error::SystemWindowNotHeld),
-        "the server does not hold the system window"
+        "the caller does not hold the system window"
     );
     assert_eq!(
         message(Error::SystemControllerWindowNotHeld),
-        "the server does not hold the system controller window"
+        "the caller does not hold the system controller window"
     );
     assert_eq!(
         message(Error::ClockOutsideDomain { clock: 7 }),
@@ -629,7 +629,7 @@ fn each_refusal_has_its_own_message() {
         "no transmit parent was stated for the Ethernet port"
     );
     assert_eq!(
-        message(Error::Gmac1TransmitClockAssignedTwice),
+        message(Error::DuplicateGmac1TransmitClock),
         "the transmit clock of gmac1 is assigned twice"
     );
     assert_eq!(
@@ -742,7 +742,7 @@ fn a_clock_that_does_not_run_leaves_the_device_down() {
         .expect_err("a clock that does not run leaves the device down")
         .counts();
     assert_eq!((counts.clocks_in_plan, counts.clocks_running), (1, 0));
-    assert_eq!((counts.resets_in_plan, counts.refused), (0, 0));
+    assert_eq!((counts.resets_in_plan, counts.steps_refused), (0, 0));
 }
 
 #[test]
@@ -807,7 +807,7 @@ fn a_step_its_domain_rejects_is_counted_refused_and_never_stored() {
         .bring_up(&mut f, 1, EthernetTransmitParents::default())
         .expect_err("a rejected step leaves the device down")
         .counts();
-    assert_eq!(counts.refused, 3);
+    assert_eq!(counts.steps_refused, 3);
     assert_eq!(counts.clocks_in_plan + counts.resets_in_plan, 0);
     assert!(f.writes().is_empty());
     // The step the domain rejects is still counted as the device's, and a read of it is refused by name.
@@ -839,7 +839,7 @@ fn a_parent_wider_than_the_multiplexer_field_is_counted_refused_and_never_stored
         .bring_up(&mut f, 1, EthernetTransmitParents::default())
         .expect_err("a parent too wide leaves the device down")
         .counts();
-    assert_eq!(counts.refused, 1);
+    assert_eq!(counts.steps_refused, 1);
     assert!(f.writes().is_empty());
 }
 
@@ -850,7 +850,7 @@ fn a_rate_exactly_the_slowest_divider_reaches_is_served() {
     // 594 megahertz over 15.
     let rate = card.set_rate(&mut f, 39_600_000).unwrap();
     assert_eq!(rate.hertz(), 39_600_000);
-    assert_eq!(ClockWord::from_bits(rate.after()).divider(), 15);
+    assert_eq!(ClockWord::from_bits(rate.clock_word_after()).divider(), 15);
 }
 
 /// [`radon_like`] with `word` as the syscon's word at `0x2c`.
@@ -927,7 +927,7 @@ fn a_plan_of_256_clocks_or_resets_does_not_overflow_counts() {
         .expect_err("the 257th clock is outside the domain");
     let clocks_in_plan: usize = error.counts().clocks_in_plan;
     let clocks_running: usize = error.counts().clocks_running;
-    let refused: usize = error.counts().refused;
+    let refused: usize = error.counts().steps_refused;
     assert_eq!(clocks_in_plan, 256);
     assert_eq!(clocks_running, 256);
     assert_eq!(refused, 1);
@@ -939,7 +939,7 @@ fn a_plan_of_256_clocks_or_resets_does_not_overflow_counts() {
         .expect_err("the 257th reset is outside the domain");
     let resets_in_plan: usize = error.counts().resets_in_plan;
     let resets_released: usize = error.counts().resets_released;
-    let refused: usize = error.counts().refused;
+    let refused: usize = error.counts().steps_refused;
     assert_eq!(resets_in_plan, 256);
     assert_eq!(resets_released, 256);
     assert_eq!(refused, 1);
@@ -1007,7 +1007,7 @@ fn the_table_ethernet_rows_carry_no_built_in_parent() {
     for device in DEVICES {
         for part in device.parts {
             match part {
-                Part::FirstEthernetPort(plan) => {
+                Part::Gmac0EthernetPort(plan) => {
                     assert_eq!(*plan, GMAC0_BRING_UP);
                     gmac0 = true;
                 }
@@ -1160,7 +1160,7 @@ fn a_malformed_gmac1_assignment_is_refused() {
     refused(
         &specifiers(&[(1, 105), (1, 105)]),
         &specifiers(&[(1, 101), (1, 100)]),
-        Error::Gmac1TransmitClockAssignedTwice,
+        Error::DuplicateGmac1TransmitClock,
     );
     let clocks = specifiers(&[(1, 105)]);
     assert_eq!(
@@ -1205,7 +1205,7 @@ fn each_error_displays_in_lower_case_without_a_closing_period() {
             clock_count: 1,
             parent_count: 2,
         },
-        Error::TransmitClockAssignedTwice,
+        Error::DuplicateTransmitClock,
         Error::TransmitParentNotAnInput {
             pointer_handle: 4,
             clock: 3,
@@ -1235,7 +1235,7 @@ fn each_error_displays_in_lower_case_without_a_closing_period() {
         Error::NoRateAtOrBelow,
         Error::IndexOutOfRange { index: 3 },
         Error::NoTransmitParent,
-        Error::Gmac1TransmitClockAssignedTwice,
+        Error::DuplicateGmac1TransmitClock,
         Error::Gmac1TransmitParentNotAnInput {
             pointer_handle: 4,
             clock: 101,

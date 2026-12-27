@@ -4,7 +4,7 @@ diff --git a/src/walk.rs b/src/walk.rs
 index a9865df..d452fe3 100644
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -1549,7 +1549,7 @@
+@@ -1512,7 +1512,7 @@
              let mut at = 0;
              while let Some(step) = self.parts[part].step(at) {
                  if wanted(step.kind()) {

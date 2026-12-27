@@ -11,7 +11,7 @@ Region: 1 src/walk.rs take_step sha256:74636883cae0f965d232aaf2ad448178cc92da2ed
 diff --git a/src/walk.rs b/src/walk.rs
 --- a/src/walk.rs
 +++ b/src/walk.rs
-@@ -625,7 +625,7 @@
+@@ -630,7 +630,7 @@
              let Ok(word) = found.with_parent(parent) else {
                  return Err(Error::ParentTooWide { parent });
              };
