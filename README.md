@@ -320,40 +320,14 @@ gives the reasons and where an adapter belongs.
 
 ## Hardware evidence
 
-Version 0.1.0-pre.5 (tag `v0.1.0-pre.5`, commit `bef6a0c`) has run on a VisionFive 2 (JH7110). The
-TRNG's clocks 15 and 16 were gated and its reset 3 held asserted. `bring_up` of `ENTROPY_BRING_UP`
-over the STG window then answered `BringUp { steps_taken: 3, was_already_up: false }`. Both clock
-words read `0x80000000` after the walk, the reset's status bit read released, and the TRNG then
-gave 32 bytes.
-
-Commit `0f8719bc` (after tag `v0.1.1`) ran on a VisionFive 2 (printed circuit board (PCB) revision
-`0xb2`, U-Boot 2021.10, OpenSBI 1.2) on 2026-12-27 UTC, one run. The check gated each plan's clocks
-and asserted its resets first, except the ISP and display network-on-chip port, which it left as
-the firmware had it. Plans are named as they are on `main` today.
-
-| plan | bring up | tear down | bring up again |
-|---|---|---|---|
-| `GMAC0_BRING_UP` | 8 of 8 steps | 8 of 8 | 8 of 8 |
-| `SD_IO_BRING_UP`, both slots | 3 of 3 each | not run | not run |
-| `PCI_EXPRESS_SYSTEM_BRING_UP` | 2 of 2 | none exists | not run |
-| `IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP` | 6 of 6 | 5 of 5, see below | 6 of 6 |
-| `VIDEO_OUTPUT_SYSTEM_BRING_UP` | 7 of 7 | 7 of 7 | 7 of 7 |
-| `MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_BRING_UP` | 11 of 11 | 11 of 11 | 11 of 11 |
-| `DISPLAY_CONTROLLER_BRING_UP` | 8 of 8 | 8 of 8 | 8 of 8 |
-
-The ISP teardown figure is from a second run, also one run, of the five-step plan: it gates the
-network-on-chip port's clock and leaves its reset released (see BUGS).
-
-Every walk answered `was_already_up: false` or `was_already_down: false`, and the clock and reset
-words read back in the state asked for. The check powered the ISP and VOUT domains through the PMU
-(power management unit) first. All twelve ISP and VOUT clocks with no gate read bit 31 clear. The
-first word of the camera receiver (`0x1980_0000`) then read `0x84210044`, and of the display
-controller (`0x2940_0000`) `0x00000900`.
+Plans from this crate have run on a VisionFive 2 (JH7110), from gated clocks and held resets.
+[Hardware evidence](docs/hardware-evidence.md) records each run with its version or commit and its
+readings.
 
 ## BUGS
 
-- The board runs above are each one run, at one commit, on one board. No Ethernet link or frame,
-  card read or Peripheral Component Interconnect (PCI) Express (PCIe) configuration read followed those walks. The `SD_IO_TEAR_DOWN`, PCIe,
+- The board runs above are each one run, on one board. The `SD_IO_TEAR_DOWN`, Peripheral Component
+  Interconnect (PCI) Express (PCIe),
   `POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN` and `ENTROPY_TEAR_DOWN` plans have not run on a board.
 - `IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN` does not assert the ISP network-on-chip reset. On a
   VisionFive 2 the hart stalled at the write that asserts it, and only a watchdog reset recovered
@@ -363,8 +337,8 @@ controller (`0x2940_0000`) `0x00000900`.
 - One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
   `inter_integrated_circuit_5_clock_hertz` gives there. The crate makes no claim about any
   other board.
-- The rate tree has no board run of its own: its parents and widths come from the Linux and FreeBSD
-  drivers, and a run comparing at least three computed rates with measured ones is still owed.
+- The rate tree's parents and widths come from the Linux and FreeBSD drivers. One computed rate has
+  been compared with a measured one (`pwm_apb`); a run comparing at least three is still owed.
 - `clock_hertz` refuses a zero divider field (`RateError::ZeroDivider`) until a board run writes a
   zero divider to one clock and measures it. The other drivers answer 0 for one, and the
   hardware's own reading is not measured.
@@ -372,8 +346,9 @@ controller (`0x2940_0000`) `0x00000900`.
   `RateError::DividerFormatUnsettled`), the clocks a UART driver needs for its baud rate. The
   sources disagree on their divider. The manual gives a 24-bit field with a reset value of 2,560.
   The vendor U-Boot reads 8 bits at bit 8 (2,560 divides by 10), Linux reads the whole field (2,560
-  divides by 2,560), and FreeBSD has no divider. A board run that measures the core rate at the
-  reset value settles it.
+  divides by 2,560), and FreeBSD has no divider. One board run measured about 51.6 MHz at the reset
+  value, from a 594 MHz parent: far from divide by 2,560, and 13% under divide by 10. The gap is
+  unexplained, so the refusal stands.
 - `Step`, `Error`, `DeviceSpecifier`, `ResetBit`, `ResetBitPhysicalAddresses` and `WindowSpelling` are
   `#[non_exhaustive]`, so a later release can add a step kind, an error, a domain or a field without
   a breaking change. Match a `Step`, an `Error` or a `DeviceSpecifier` with a wildcard arm.
