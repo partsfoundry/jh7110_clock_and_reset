@@ -3,11 +3,16 @@
 Dates are UTC. One line per release, what changed and why, so a reader of the diff has the
 sentence beside it.
 
-## Unreleased
+## 0.2.0-pre.1
 
 - Added `GMAC1_TEAR_DOWN`, `PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_TEAR_DOWN` and
   `AUDIO_DIRECT_MEMORY_ACCESS_TEAR_DOWN`, so those three bring-up plans can be undone. The ruling
   of 2026-12-27 on issue #73 ratifies the names. None has run on a board.
+- **Behavior:** `Device::bring_up` now stops at its first failure, as the plan walks do. Clocks and
+  parents still run before resets across the whole device, and the error carries the `Counts` of
+  the steps taken up to and including the failure. The ruling of 2026-12-27 on issue #73 changed
+  this rule: no step is taken once one has failed, because a deassert against a gated clock can
+  hang.
 - **Behavior:** `IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN` no longer asserts the image signal processor (ISP)
   network-on-chip reset. It has five steps, not six. Asserting it stalled a VisionFive 2.
 - **Breaking:** the 2026-12-26 names round of issue #71 ratifies the combined crate's 806 public
@@ -47,6 +52,8 @@ sentence beside it.
   and a crate-page example using `?`.
 - Added: 35 ported Kani harnesses and `no_reset_is_released_before_every_clock_is_enabled` under
   `device_verification`, with a falsification patch for each, for 64 harnesses in all.
+- Added: the Kani harness `after_a_failure_the_device_walk_makes_no_further_write` under
+  `device_verification`, and its falsification patch, for 65 harnesses in all.
 
 ## 0.1.1 (2026-12-15)
 
