@@ -418,10 +418,14 @@ fn a_clock_failure_takes_no_later_step() {
     let error = entropy_source()
         .bring_up(&mut f, 3, EthernetTransmitParents::default())
         .expect_err("a dead window leaves the device down");
-    let (window, first) = entropy_source().clock(0).unwrap();
-    let (_, second) = entropy_source().clock(1).unwrap();
-    let first_offset = SYSTEM_TOP_GROUP.clock_offset(ClockId::new(first)).unwrap();
-    let second_offset = SYSTEM_TOP_GROUP.clock_offset(ClockId::new(second)).unwrap();
+    let (window, clock_0) = entropy_source().clock(0).unwrap();
+    let (_, clock_1) = entropy_source().clock(1).unwrap();
+    let offset_0 = SYSTEM_TOP_GROUP
+        .clock_offset(ClockId::new(clock_0))
+        .unwrap();
+    let offset_1 = SYSTEM_TOP_GROUP
+        .clock_offset(ClockId::new(clock_1))
+        .unwrap();
     let bit = SYSTEM_TOP_GROUP
         .reset_bit(ResetId::new(entropy_source().reset(0).unwrap().1))
         .unwrap();
@@ -429,15 +433,15 @@ fn a_clock_failure_takes_no_later_step() {
     assert_eq!(
         f.log,
         [
-            Access::Read(window, first_offset),
-            Access::Write(window, first_offset, CLOCK_ENABLE),
-            Access::Read(window, first_offset),
+            Access::Read(window, offset_0),
+            Access::Write(window, offset_0, CLOCK_ENABLE),
+            Access::Read(window, offset_0),
         ]
     );
     assert!(f.log.iter().all(|access| match *access {
         Access::Read(w, offset) | Access::Write(w, offset, _) => {
             w == window
-                && offset != second_offset
+                && offset != offset_1
                 && offset != bit.status_offset
                 && offset != bit.assert_offset
         }
@@ -860,6 +864,7 @@ fn a_step_its_domain_rejects_is_counted_refused_and_never_stored() {
     assert_eq!(error.error(), &Error::ClockOutsideDomain { clock: 9_999 });
     let counts = error.counts();
     assert_eq!(counts.steps_refused, 1);
+    assert!(!counts.already_up);
     assert_eq!(counts.clocks_in_plan + counts.resets_in_plan, 0);
     assert!(f.writes().is_empty());
     // The step the domain rejects is still counted as the device's, and a read of it is refused by name.
@@ -1374,4 +1379,50 @@ fn a_plan_walk_that_is_refused_says_whether_its_earlier_steps_were_already_up() 
             .expect_err("the last step is refused");
         assert_eq!(error.counts().already_up, already_up);
     }
+}
+
+#[test]
+fn a_failed_device_walk_says_whether_its_earlier_steps_were_already_up() {
+    const REFUSED_AFTER_CLOCK: &[Part] = &[Part::SystemTopGroup(Plan::new(&[
+        Step::EnableClock(ClockId::new(ENTROPY_CLOCK)),
+        Step::EnableClock(ClockId::new(9_999)),
+    ]))];
+    const REFUSED_AFTER_CLOCK_AND_RESET: &[Part] = &[Part::SystemTopGroup(Plan::new(&[
+        Step::EnableClock(ClockId::new(ENTROPY_CLOCK)),
+        Step::DeassertReset(ResetId::new(ENTROPY_RESET)),
+        Step::DeassertReset(ResetId::new(9_999)),
+    ]))];
+    let after_clock = Device {
+        base_physical_address: 0,
+        parts: REFUSED_AFTER_CLOCK,
+        rated_clock: None,
+    };
+    let after_clock_and_reset = Device {
+        base_physical_address: 0,
+        parts: REFUSED_AFTER_CLOCK_AND_RESET,
+        rated_clock: None,
+    };
+    let refused = Device {
+        base_physical_address: 0,
+        parts: REJECTED,
+        rated_clock: None,
+    };
+    let mut f = Fake::new();
+    f.words[slot(WindowName::SystemTopGroup)][ENTROPY_CLOCK as usize] = CLOCK_ENABLE;
+    released_entropy_reset(&mut f);
+    let error = after_clock
+        .bring_up(&mut f, 1, EthernetTransmitParents::default())
+        .expect_err("the clock past the domain is refused");
+    assert_eq!(error.step_index(), 1);
+    assert!(error.counts().already_up);
+    let error = after_clock_and_reset
+        .bring_up(&mut f, 1, EthernetTransmitParents::default())
+        .expect_err("the reset past the domain is refused");
+    assert_eq!(error.step_index(), 2);
+    assert!(error.counts().already_up);
+    let error = refused
+        .bring_up(&mut f, 1, EthernetTransmitParents::default())
+        .expect_err("a refused first step leaves the device down");
+    assert_eq!(error.step_index(), 0);
+    assert!(!error.counts().already_up);
 }
