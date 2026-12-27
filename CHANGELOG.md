@@ -6,8 +6,8 @@ sentence beside it.
 ## Unreleased
 
 - Added `GMAC1_TEAR_DOWN`, `PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_TEAR_DOWN` and
-  `AUDIO_DIRECT_MEMORY_ACCESS_TEAR_DOWN` (provisional names), so those three bring-up plans can be
-  undone. None has run on a board.
+  `AUDIO_DIRECT_MEMORY_ACCESS_TEAR_DOWN`, so those three bring-up plans can be undone. The ruling
+  of 2026-12-27 on issue #73 ratifies the names. None has run on a board.
 - **Behavior:** `IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN` no longer asserts the image signal processor (ISP)
   network-on-chip reset. It has five steps, not six. Asserting it stalled a VisionFive 2.
 - **Breaking:** the 2026-12-26 names round of issue #71 ratifies the combined crate's 806 public
