@@ -79,9 +79,7 @@ engine. `Device::at` finds a row by base, `Device::bring_up` runs every clock an
 every reset step to its end, and `Device::set_rate` programs the one rated clock a client may set.
 `Registers` picks a window at run time by `WindowName`, where `RegisterAccess<D>` ties one window to
 one domain at compile time; both traits share one `take_step` engine and every blanket
-`RegisterAccess<D>` implementation forwards to `Registers`. The three device plans are
-`GMAC1_BRING_UP`, `PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_BRING_UP` and
-`AUDIO_DIRECT_MEMORY_ACCESS_BRING_UP`. The crate has no built-in Ethernet transmit parent: the
+`RegisterAccess<D>` implementation forwards to `Registers`. The crate has no built-in Ethernet transmit parent: the
 caller states each port's parent in `EthernetTransmitParents`, and a port with none stated answers
 `Error::NoTransmitParent`.
 
@@ -169,13 +167,7 @@ wrong direction does not compile. `DisableClock` clears bit 31 and reads the wor
 sets the line's bit and waits for the status word to read asserted. A teardown that stops answers a
 `TearDownError`, which names the step as `BringUpError` does. Each device has a teardown plan
 that reverses its bring-up, asserting every reset before it gates a clock (the ISP's SYS plan leaves
-one reset released; see BUGS). The first are `ENTROPY_TEAR_DOWN`,
-`POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN`, `SD_IO_TEAR_DOWN` and `PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN`.
-The camera and display plans are `IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN`,
-`MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_TEAR_DOWN`, `VIDEO_OUTPUT_SYSTEM_TEAR_DOWN` and
-`DISPLAY_CONTROLLER_TEAR_DOWN`. Ethernet has `GMAC0_TEAR_DOWN` and `GMAC1_TEAR_DOWN`. The last two
-are `PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_TEAR_DOWN` and
-`AUDIO_DIRECT_MEMORY_ACCESS_TEAR_DOWN`.
+one reset released; see BUGS). Each takes its bring-up plan's name, with `TEAR_DOWN`.
 `tear_down_gmac0` walks the Ethernet controller's across both windows. No plan
 turns off `PCI_EXPRESS_SYSTEM_BRING_UP`'s bus, which every STG device shares.
 
@@ -385,8 +377,7 @@ controller (`0x2940_0000`) `0x00000900`.
 - `Step`, `Error`, `DeviceSpecifier`, `ResetBit`, `ResetBitPhysicalAddresses` and `WindowSpelling` are
   `#[non_exhaustive]`, so a later release can add a step kind, an error, a domain or a field without
   a breaking change. Match a `Step`, an `Error` or a `DeviceSpecifier` with a wildcard arm.
-- `GMAC1_TEAR_DOWN`, `PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_TEAR_DOWN` and
-  `AUDIO_DIRECT_MEMORY_ACCESS_TEAR_DOWN` have not run on a board, nor have their bring-up plans.
+- The `gmac1`, audio converter and DMA engine plans have not run on a board.
 - The reset `SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS` also resets the crypto
   engine and the direct memory access (DMA) engine, and the TRNG's two clocks feed them too.
   `ENTROPY_TEAR_DOWN` is safe only for a caller that owns every device on those lines, or has
