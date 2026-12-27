@@ -358,7 +358,7 @@ first:
 
 The same day, at commit `0f8719bc`, `clock_hertz` gave 49,500,000 Hz for `pwm_apb`, and a counter on
 it measured 49,500,004 Hz. The display controller read chip model `0x8200`, revision `0x5720`. The
-camera receiver's `DEVICE_CFG` read `0x84210044`.
+camera receiver's device configuration register (`DEVICE_CFG` in Linux's driver) read `0x84210044`.
 
 Every walk answered `was_already_up: false` or `was_already_down: false`, and the clock and reset
 words read back in the state asked for. The check powered the ISP and VOUT domains through the PMU
