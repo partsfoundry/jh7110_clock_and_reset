@@ -227,7 +227,7 @@ impl<R: Registers + ?Sized> RegisterAccess<AlwaysOn> for R {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
 pub struct Counts {
-    /// `EnableClock` steps in the plan.
+    /// `EnableClock` steps the walk reached: all of the plan's on success.
     ///
     /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     pub clocks_in_plan: usize,
@@ -235,7 +235,7 @@ pub struct Counts {
     ///
     /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     pub clocks_running: usize,
-    /// `DeassertReset` steps in the plan.
+    /// `DeassertReset` steps the walk reached: all of the plan's on success.
     ///
     /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
     pub resets_in_plan: usize,
@@ -387,12 +387,12 @@ impl TearDown {
     }
 }
 
-/// **Why a bring-up stopped, and at which step, with the counts it reached.** For a plan walk,
-/// the steps before [`step_index`](Self::step_index) were taken and left as they are; the walk
-/// undoes nothing. For [`Device::bring_up`], the walk went on after a first failure and
-/// [`step_index`](Self::step_index) names it, or the missing parent step. The step it names may
-/// have written its word: a clock that did not read enabled, or a reset that did not read
-/// released.
+/// **Why a bring-up stopped, and at which step, with the counts it reached.** Both the plan walks
+/// and [`Device::bring_up`] stop at the first failure and leave the steps before it as they are;
+/// the walk undoes nothing. [`counts`](Self::counts) counts the steps taken up to and including the
+/// failing step. A missing Ethernet transmit parent keeps [`Counts::default`] and the missing
+/// parent step's index. The step it names may have written its word: a clock that did not read
+/// enabled, or a reset that did not read released.
 ///
 /// `E` is the error of the caller's phandle lookup, for the walk of a node's specifiers; the
 /// other walks answer `BringUpError<Infallible>`, the default, written `BringUpError`. A teardown
@@ -438,10 +438,10 @@ impl<E> BringUpError<E> {
         }
     }
 
-    /// The index of the step that stopped the walk. For a plan walk, it is the step that stopped
-    /// it, and every step before it was taken; [`counts`](Self::counts) counts through that one. For
-    /// [`Device::bring_up`], it is the first step that failed, by its index in the device's parts in
-    /// order, after which the walk went on; a missing parent's index is 3 for `gmac0`, 2 for `gmac1`.
+    /// The index of the step that stopped the walk. Both the plan walks and [`Device::bring_up`]
+    /// stop there, every step before it taken; [`counts`](Self::counts) counts through that one. For
+    /// [`Device::bring_up`], the index is the device's step index in its parts in order; a missing
+    /// parent's index is 3 for `gmac0`, 2 for `gmac1`.
     ///
     /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
@@ -449,9 +449,9 @@ impl<E> BringUpError<E> {
         self.step_index
     }
 
-    /// Why the step stopped the walk. For a plan walk, the steps before
-    /// [`step_index`](Self::step_index) were taken; for [`Device::bring_up`], the walk went on after
-    /// the first failure, and `Err` is exactly a kept first failure or a port with no stated parent.
+    /// Why the step stopped the walk. Both the plan walks and [`Device::bring_up`] stop at the
+    /// first failure: the steps before [`step_index`](Self::step_index) were taken, `Err` is the
+    /// failing step's error, or a port's [`Error::NoTransmitParent`].
     ///
     /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
     #[must_use]
@@ -468,12 +468,12 @@ impl<E> BringUpError<E> {
         self.error
     }
 
-    /// **What the walk counted**: for a plan walk, the steps up to and including the one that
-    /// stopped it, so `clocks_in_plan` and `resets_in_plan` count the steps the walk reached and
-    /// not the rest of the plan; for [`Device::bring_up`], the finished [`Counts`] of the whole
-    /// walk, where the plan counts are every step that was not refused. An Ethernet port with no
-    /// stated transmit parent ran no step, so this is [`Counts::default`] and [`step_index`](Self::step_index)
-    /// is the index the missing parent step takes (3 for `gmac0`, 2 for `gmac1`).
+    /// **What the walk counted**: the steps taken up to and including the one that stopped it (or
+    /// every step when it succeeded), so `clocks_in_plan` and `resets_in_plan` count the steps the
+    /// walk reached and not the rest of the plan, for both the plan walks and [`Device::bring_up`].
+    /// An Ethernet port with no stated transmit parent ran no step, so this is [`Counts::default`]
+    /// and [`step_index`](Self::step_index) is the index the missing parent step takes (3 for
+    /// `gmac0`, 2 for `gmac1`).
     ///
     /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`). The name is from the devices crate.
     #[must_use]
@@ -1553,11 +1553,11 @@ impl Device {
     }
 
     /// **Bring the device up**: every clock step and parent choice of every part first, in plan
-    /// order, then every reset. Each step goes through the crate's own `take_step` engine, one
-    /// step at a time; a step that fails is counted and the walk goes on to the next. Idempotent.
-    /// A reset is polled at most `maximum_status_reads` times: a `maximum_status_reads` of zero
-    /// reads no status after the reset write and reports the reset not deasserted. The caller has
-    /// checked [`Device::is_served_by`].
+    /// order, then every reset; it stops at its first failure and takes no step after it. Each step
+    /// goes through the crate's own `take_step` engine, one step at a time. Idempotent. A reset is
+    /// polled at most `maximum_status_reads` times: a `maximum_status_reads` of zero reads no status
+    /// after the reset write and reports the reset not deasserted. The caller has checked
+    /// [`Device::is_served_by`].
     ///
     /// Each Ethernet port's transmit parent comes from `transmit_parents`; the crate has no
     /// built-in parent and refuses a port whose parent is not stated with
@@ -1569,8 +1569,8 @@ impl Device {
     ///
     /// # Errors
     ///
-    /// A [`BringUpError`] naming the first step that failed, its index in the device's parts in
-    /// order, and the finished [`Counts`] of the whole walk.
+    /// A [`BringUpError`] naming the step that failed, its index in the device's parts in order,
+    /// and the [`Counts`] of the steps taken up to and including that step.
     ///
     /// # Examples
     ///
@@ -1587,7 +1587,7 @@ impl Device {
     /// let refused = trng
     ///     .bring_up(&mut Zero, 4, EthernetTransmitParents::default())
     ///     .expect_err("no clock runs");
-    /// assert_eq!(refused.counts().clocks_in_plan, 2);
+    /// assert_eq!(refused.counts().clocks_in_plan, 1);
     /// ```
     ///
     /// Name: ratified 2026-12-26 (calef, `jh7110_clock_and_reset#71`).
@@ -1606,7 +1606,6 @@ impl Device {
         }
         let mut counts = Counts::default();
         let mut up_before = true;
-        let mut first_failure: Option<(usize, Error)> = None;
         // Clocks before resets across the whole device, not part by part: a reset in one domain
         // may need a clock in another, and Linux's reset driver warns that a deassert against a
         // gated clock can hang.
@@ -1620,10 +1619,10 @@ impl Device {
                     if (pass == 0 && !is_reset) || (pass == 1 && is_reset) {
                         let taken = step.take(&mut *registers, maximum_status_reads);
                         counts.count(step_kind, &taken, &mut up_before);
-                        if let Err(error) = taken
-                            && first_failure.is_none()
-                        {
-                            first_failure = Some((index, error));
+                        if let Err(error) = taken {
+                            counts.already_up =
+                                up_before && counts.clocks_in_plan + counts.resets_in_plan > 0;
+                            return Err(BringUpError::new(index, error, counts));
                         }
                     }
                     at += 1;
@@ -1632,10 +1631,7 @@ impl Device {
             }
         }
         counts.already_up = up_before && counts.clocks_in_plan + counts.resets_in_plan > 0;
-        match first_failure {
-            Some((step_index, error)) => Err(BringUpError::new(step_index, error, counts)),
-            None => Ok(counts),
-        }
+        Ok(counts)
     }
 
     /// **The `index`th clock's raw word**, read from the window that holds it.

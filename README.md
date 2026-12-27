@@ -196,7 +196,7 @@ Kani harnesses (`cargo kani`, stock Kani) prove field and window bounds, the ord
 plan and teardown, and the device table's own-word stores, index lookups, rate bound and two PLL2
 refusals. They prove that each walk writes only the bits its steps name and that the combined
 device walk writes every clock before the first reset write, and that `clock_hertz` answers with a
-rate or a refusal. There are 64 harnesses, each with a falsification patch under `falsifications/`.
+rate or a refusal. There are 65 harnesses, each with a falsification patch under `falsifications/`.
 [`docs/what-is-proven.md`](docs/what-is-proven.md) lists each property and its limits.
 
 ## The two device trees
@@ -251,6 +251,7 @@ The harnesses outlast one CI job's 20-minute budget, so CI splits them into four
 peak near 14.5 gigabytes, as `/usr/bin/time -v cargo kani` (Linux only) measured on an x86_64
 host. The transmit parent harness takes about 397 seconds and sets that peak, so use a machine
 with 16 gigabytes. `clock_rate_is_total` takes about 112 seconds.
+`after_a_failure_the_device_walk_makes_no_further_write` takes about 88 seconds.
 `a_walk_selects_a_parent_before_it_enables_that_clock` takes about 105 seconds, and
 `no_reset_is_released_before_every_clock_is_enabled` about 106 seconds. The GMAC0 (gigabit media
 access controller 0) bring-up order harness takes about 146 seconds. The first Ethernet port's
@@ -266,7 +267,7 @@ A passing run prints alarming lines that mean nothing: two warnings, `use of an 
 for `register_tool` and `Found the following unsupported constructs`. Some checks read
 `Status: UNREACHABLE`, and some read `internal error: entered unreachable code` with
 `Status: SUCCESS`. Many `aborting path on assume(false)` lines are paths Kani discards on purpose.
-The answer is the last line, `Complete - 64 successfully verified harnesses, 0 failures, 64 total.`,
+The answer is the last line, `Complete - 65 successfully verified harnesses, 0 failures, 65 total.`,
 and `cargo kani` exits 0.
 
 ### Running one falsification patch

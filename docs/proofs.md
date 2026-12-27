@@ -64,6 +64,9 @@ under `falsifications/` that makes it fail at its own assertion:
   to that device's own words, and a store to a reset assert word changes no other device's line.
   It stores every clock word, including a stated parent step, before its first reset assert word
   store.
+- For every device in the table and every word its windows answer, a failed `Device::bring_up`
+  stores exactly once per step taken up to and including the failed step and nothing after it. With
+  that order, a failed clock step leaves every reset word unstored.
 - For each device and every `usize` index, `Device::clock` and `Device::reset` answer `Some`
   exactly below the device's own count. The two read lookups answer `Ok` below it and
   `Error::IndexOutOfRange` at or past it, and no read lookup stores a word.
@@ -73,6 +76,6 @@ under `falsifications/` that makes it fail at its own assertion:
   and the syscon word names no valid mode or a feedback divider of zero, it refuses with that
   fault and stores nothing.
 
-The 36 harnesses of the device table sit in `device_verification`, and the 28 plan and domain
-harnesses sit in `verification`, for 64 in all. Each harness has its falsification patch under
+The 37 harnesses of the device table sit in `device_verification`, and the 28 plan and domain
+harnesses sit in `verification`, for 65 in all. Each harness has its falsification patch under
 `falsifications/<module.path>.<harness>.patch`.

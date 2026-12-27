@@ -858,3 +858,45 @@ fn no_reset_is_released_before_every_clock_is_enabled() {
         let _ = device.bring_up(&mut windows, maximum_status_reads, ethernet_parents());
     }
 }
+
+/// **Windows that answer every read with any word and count every store.**
+struct CountingWindows {
+    stores: u32,
+}
+
+impl Registers for CountingWindows {
+    fn is_held(&self, _window: WindowName) -> bool {
+        true
+    }
+
+    fn read(&mut self, _window: WindowName, _offset: u32) -> u32 {
+        kani::any()
+    }
+
+    fn write(&mut self, _window: WindowName, _offset: u32, _value: u32) {
+        self.stores += 1;
+    }
+}
+
+/// Falsification: replayable `falsifications/device_verification.after_a_failure_the_device_walk_makes_no_further_write.patch`
+///
+/// **After a failure, the device walk makes no further write**: for every device in the table and
+/// every word its windows answer, each step taken up to and including the failed one stores once
+/// and no later step stores, so a failed [`Device::bring_up`] stores `step_index() + 1` times.
+#[kani::proof]
+#[kani::unwind(17)]
+fn after_a_failure_the_device_walk_makes_no_further_write() {
+    for device in DEVICES {
+        let mut windows = CountingWindows { stores: 0 };
+        let maximum_status_reads: u32 = kani::any();
+        kani::assume(maximum_status_reads <= 2);
+        if let Err(error) = device.bring_up(&mut windows, maximum_status_reads, ethernet_parents())
+        {
+            assert_eq!(
+                windows.stores as usize,
+                error.step_index() + 1,
+                "a store after the failed step"
+            );
+        }
+    }
+}
