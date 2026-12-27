@@ -341,10 +341,13 @@ the firmware had it. Plans are named as they are on `main` today.
 | `GMAC0_BRING_UP` | 8 of 8 steps | 8 of 8 | 8 of 8 |
 | `SD_IO_BRING_UP`, both slots | 3 of 3 each | not run | not run |
 | `PCI_EXPRESS_SYSTEM_BRING_UP` | 2 of 2 | none exists | not run |
-| `IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP` | 6 of 6 | 4 of 6, see BUGS | 6 of 6 |
+| `IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP` | 6 of 6 | 5 of 5, see below | 6 of 6 |
 | `VIDEO_OUTPUT_SYSTEM_BRING_UP` | 7 of 7 | 7 of 7 | 7 of 7 |
 | `MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_BRING_UP` | 11 of 11 | 11 of 11 | 11 of 11 |
 | `DISPLAY_CONTROLLER_BRING_UP` | 8 of 8 | 8 of 8 | 8 of 8 |
+
+The ISP teardown figure is from a second run, also one run, of the five-step plan: it gates the
+network-on-chip port's clock and leaves its reset released (see BUGS).
 
 Every walk answered `was_already_up: false` or `was_already_down: false`, and the clock and reset
 words read back in the state asked for. The check powered the ISP and VOUT domains through the PMU
@@ -360,7 +363,8 @@ controller (`0x2940_0000`) `0x00000900`.
 - `IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN` does not assert the ISP network-on-chip reset. On a
   VisionFive 2 the hart stalled at the write that asserts it, and only a watchdog reset recovered
   the board (one run). The plan as it now stands, which gates that port's clock and leaves its
-  reset released, has not run on a board. Do not assert that reset yourself.
+  reset released, ran once on a VisionFive 2, and the ISP system bring-up after it passed. Do not
+  assert that reset yourself.
 - One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
   `inter_integrated_circuit_5_clock_hertz` gives there. The crate makes no claim about any
   other board.
