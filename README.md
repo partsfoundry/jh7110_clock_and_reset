@@ -168,7 +168,8 @@ traits in scope, call `Registers::read(&mut windows, ..)` or use a generic `&mut
 wrong direction does not compile. `DisableClock` clears bit 31 and reads the word back. `AssertReset`
 sets the line's bit and waits for the status word to read asserted. A teardown that stops answers a
 `TearDownError`, which names the step as `BringUpError` does. Each device has a teardown plan
-that reverses its bring-up, asserting every reset before it gates a clock: `ENTROPY_TEAR_DOWN`,
+that reverses its bring-up, asserting every reset before it gates a clock (the ISP's SYS plan leaves
+one reset released; see BUGS): `ENTROPY_TEAR_DOWN`,
 `POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN`, `SD_IO_TEAR_DOWN`, `PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN`,
 `IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN`, `MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_TEAR_DOWN`,
 `VIDEO_OUTPUT_SYSTEM_TEAR_DOWN`, `DISPLAY_CONTROLLER_TEAR_DOWN` and `GMAC0_TEAR_DOWN`.
@@ -356,10 +357,10 @@ controller (`0x2940_0000`) `0x00000900`.
 - The board runs above are each one run, at one commit, on one board. No Ethernet link or frame,
   card read or PCIe configuration read followed those walks. The `SD_IO_TEAR_DOWN`, PCIe,
   `POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN` and `ENTROPY_TEAR_DOWN` plans have not run on a board.
-- Do not walk `IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN` on a JH7110. On a VisionFive 2 the hart
-  stalled at the write that asserts the ISP network-on-chip reset, the plan's first step, and only a
-  watchdog reset recovered it (one run). The run that finished left that reset and its clock alone.
-  Whether the port can be taken down in another order is not known.
+- `IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN` does not assert the ISP network-on-chip reset. On a
+  VisionFive 2 the hart stalled at the write that asserts it, and only a watchdog reset recovered
+  the board (one run). The plan as it now stands, which gates that port's clock and leaves its
+  reset released, has not run on a board. Do not assert that reset yourself.
 - One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
   `inter_integrated_circuit_5_clock_hertz` gives there. The crate makes no claim about any
   other board.

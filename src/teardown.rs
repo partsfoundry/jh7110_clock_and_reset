@@ -284,7 +284,10 @@ pub(crate) const fn port_tear_down_steps(port: usize) -> [TearDownStep<SystemTop
 
 /// **What takes the ISP controller's SYS parent half down again**:
 /// [`IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP`]'s steps in reverse, every reset asserted before any
-/// clock is gated. Walk [`MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_TEAR_DOWN`] first, so the camera
+/// clock is gated, with one step left out: the network-on-chip port's reset stays released. On a
+/// VisionFive 2 the hart stalled at the write that asserts it, and only a watchdog reset recovered
+/// the board (one run). The port's clock is still gated. Linux's ISP clock driver gates its clocks
+/// on suspend and asserts no reset (\[linux-jh7110-isp\]). Walk [`MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_TEAR_DOWN`] first, so the camera
 /// receiver is held in reset before its parent clocks stop.
 ///
 /// Name: ratified 2026-12-16 (calef, `jh7110_clock_and_reset#61`).
@@ -292,9 +295,6 @@ pub(crate) const fn port_tear_down_steps(port: usize) -> [TearDownStep<SystemTop
 #[doc(alias = "tear down")]
 pub const IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN: TearDownPlan<'static, System> =
     TearDownPlan::new(&[
-        TearDownStep::AssertReset(
-            SYSTEM_RESET_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE,
-        ),
         TearDownStep::AssertReset(
             SYSTEM_RESET_IMAGE_SIGNAL_PROCESSOR_TOP_ADVANCED_EXTENSIBLE_INTERFACE,
         ),
