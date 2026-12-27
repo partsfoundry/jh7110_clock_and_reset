@@ -169,11 +169,12 @@ wrong direction does not compile. `DisableClock` clears bit 31 and reads the wor
 sets the line's bit and waits for the status word to read asserted. A teardown that stops answers a
 `TearDownError`, which names the step as `BringUpError` does. Each device has a teardown plan
 that reverses its bring-up, asserting every reset before it gates a clock (the ISP's SYS plan leaves
-one reset released; see BUGS): `ENTROPY_TEAR_DOWN`,
-`POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN`, `SD_IO_TEAR_DOWN`, `PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN`,
-`IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN`, `MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_TEAR_DOWN`,
-`VIDEO_OUTPUT_SYSTEM_TEAR_DOWN`, `DISPLAY_CONTROLLER_TEAR_DOWN`, `GMAC0_TEAR_DOWN`,
-`GMAC1_TEAR_DOWN`, `PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_TEAR_DOWN` and
+one reset released; see BUGS). The first are `ENTROPY_TEAR_DOWN`,
+`POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN`, `SD_IO_TEAR_DOWN` and `PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN`.
+The camera and display plans are `IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN`,
+`MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_TEAR_DOWN`, `VIDEO_OUTPUT_SYSTEM_TEAR_DOWN` and
+`DISPLAY_CONTROLLER_TEAR_DOWN`. Ethernet has `GMAC0_TEAR_DOWN` and `GMAC1_TEAR_DOWN`. The last two
+are `PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_TEAR_DOWN` and
 `AUDIO_DIRECT_MEMORY_ACCESS_TEAR_DOWN`.
 `tear_down_gmac0` walks the Ethernet controller's across both windows. No plan
 turns off `PCI_EXPRESS_SYSTEM_BRING_UP`'s bus, which every STG device shares.
