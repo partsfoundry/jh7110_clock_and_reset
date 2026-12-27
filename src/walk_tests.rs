@@ -365,9 +365,17 @@ fn every_fixed_single_domain_tear_down_is_the_reverse_of_its_bring_up() {
         PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP[1],
         PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN[1],
     );
-    assert_reverse(
-        IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP,
-        IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN,
+    // The ISP's plan leaves out one step, the network-on-chip reset, which stalls a VisionFive 2.
+    let mut isp = reverse_of(IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP);
+    isp.retain(|step| {
+        *step
+            != TearDownStep::AssertReset(
+                SYSTEM_RESET_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE,
+            )
+    });
+    assert_eq!(
+        isp.as_slice(),
+        IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN.steps()
     );
     assert_reverse(
         MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_BRING_UP,

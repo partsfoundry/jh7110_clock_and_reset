@@ -5,6 +5,8 @@ sentence beside it.
 
 ## Unreleased
 
+- **Behavior:** `IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN` no longer asserts the image signal processor (ISP)
+  network-on-chip reset. It has five steps, not six. Asserting it stalled a VisionFive 2.
 - **Breaking:** the 2026-12-26 names round of issue #71 ratifies the combined crate's 806 public
   names, with eight renames. One changes a name that 0.1.1 published:
   `Error::TransmitClockAssignedTwice` becomes `Error::DuplicateTransmitClock`. The other seven
