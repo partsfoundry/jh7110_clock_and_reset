@@ -358,7 +358,7 @@ controller (`0x2940_0000`) `0x00000900`.
 ## BUGS
 
 - The board runs above are each one run, at one commit, on one board. No Ethernet link or frame,
-  card read or PCIe configuration read followed those walks. The `SD_IO_TEAR_DOWN`, PCIe,
+  card read or Peripheral Component Interconnect (PCI) Express (PCIe) configuration read followed those walks. The `SD_IO_TEAR_DOWN`, PCIe,
   `POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN` and `ENTROPY_TEAR_DOWN` plans have not run on a board.
 - `IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN` does not assert the ISP network-on-chip reset. On a
   VisionFive 2 the hart stalled at the write that asserts it, and only a watchdog reset recovered
