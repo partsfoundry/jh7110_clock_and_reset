@@ -313,7 +313,8 @@ fn every_fixed_plan_ungates_its_clocks_before_releasing_a_reset() {
 /// Falsification: replayable `falsifications/verification.every_fixed_tear_down_asserts_its_resets_before_it_gates_a_clock.patch`
 /// **Every fixed teardown asserts its resets before it gates a clock**: the TRNG's, the PMIC bus's,
 /// both SD/MMC slots', both PCI Express ports' STG, the ISP controller's SYS parent half, the
-/// camera receiver's, the VOUT controller's SYS parent half and the display controller's teardowns
+/// camera receiver's, the VOUT controller's SYS parent half, the display controller's, `gmac1`'s,
+/// the pulse-width-modulation audio converter's and the DMA engine's teardowns
 /// hold only ids inside their own domain and put every reset assert ahead of every clock gate. The
 /// Ethernet controller's two-domain teardown has a harness of its own below.
 #[kani::proof]
@@ -352,6 +353,15 @@ fn every_fixed_tear_down_asserts_its_resets_before_it_gates_a_clock() {
     assert!(asserts_before_gating(
         DISPLAY_CONTROLLER_TEAR_DOWN.steps(),
         &VIDEO_OUTPUT
+    ));
+    assert!(asserts_before_gating(GMAC1_TEAR_DOWN.steps(), &SYSTEM));
+    assert!(asserts_before_gating(
+        PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_TEAR_DOWN.steps(),
+        &SYSTEM
+    ));
+    assert!(asserts_before_gating(
+        AUDIO_DIRECT_MEMORY_ACCESS_TEAR_DOWN.steps(),
+        &SYSTEM_TOP_GROUP
     ));
 }
 

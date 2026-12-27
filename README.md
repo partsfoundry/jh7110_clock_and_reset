@@ -172,7 +172,9 @@ that reverses its bring-up, asserting every reset before it gates a clock (the I
 one reset released; see BUGS): `ENTROPY_TEAR_DOWN`,
 `POWER_MANAGEMENT_CHIP_BUS_TEAR_DOWN`, `SD_IO_TEAR_DOWN`, `PCI_EXPRESS_SYSTEM_TOP_GROUP_TEAR_DOWN`,
 `IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN`, `MIPI_CAMERA_SERIAL_INTERFACE_2_RECEIVER_TEAR_DOWN`,
-`VIDEO_OUTPUT_SYSTEM_TEAR_DOWN`, `DISPLAY_CONTROLLER_TEAR_DOWN` and `GMAC0_TEAR_DOWN`.
+`VIDEO_OUTPUT_SYSTEM_TEAR_DOWN`, `DISPLAY_CONTROLLER_TEAR_DOWN`, `GMAC0_TEAR_DOWN`,
+`GMAC1_TEAR_DOWN`, `PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_TEAR_DOWN` and
+`AUDIO_DIRECT_MEMORY_ACCESS_TEAR_DOWN`.
 `tear_down_gmac0` walks the Ethernet controller's across both windows. No plan
 turns off `PCI_EXPRESS_SYSTEM_BRING_UP`'s bus, which every STG device shares.
 
@@ -382,6 +384,8 @@ controller (`0x2940_0000`) `0x00000900`.
 - `Step`, `Error`, `DeviceSpecifier`, `ResetBit`, `ResetBitPhysicalAddresses` and `WindowSpelling` are
   `#[non_exhaustive]`, so a later release can add a step kind, an error, a domain or a field without
   a breaking change. Match a `Step`, an `Error` or a `DeviceSpecifier` with a wildcard arm.
+- `GMAC1_TEAR_DOWN`, `PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_TEAR_DOWN` and
+  `AUDIO_DIRECT_MEMORY_ACCESS_TEAR_DOWN` have not run on a board, nor have their bring-up plans.
 - The reset `SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS` also resets the crypto
   engine and the direct memory access (DMA) engine, and the TRNG's two clocks feed them too.
   `ENTROPY_TEAR_DOWN` is safe only for a caller that owns every device on those lines, or has
