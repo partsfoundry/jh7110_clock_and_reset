@@ -473,3 +473,52 @@ pub const GMAC0_TEAR_DOWN: Gmac0TearDown = Gmac0TearDown {
     always_on: TearDownPlan::new(&GMAC0_ALWAYS_ON_TEAR_DOWN_STEPS),
     system: TearDownPlan::new(&GMAC0_SYSTEM_TEAR_DOWN_STEPS),
 };
+
+/// **What takes `gmac1` down again**: [`GMAC1_BRING_UP`]'s steps in reverse, both resets asserted
+/// before any clock is gated. It is wholly in the SYS domain, so it is one [`TearDownPlan`]. The
+/// transmit parent is not a step, so a plan built with [`Gmac1BringUp::with_transmit_parent`] tears
+/// down the same way. This plan has not run on a board.
+///
+/// Name: provisional (2026-12-27, lane/gmac1-audio-pwmdac-teardown).
+#[doc(alias = "gmac1")]
+#[doc(alias = "tear down")]
+pub const GMAC1_TEAR_DOWN: TearDownPlan<'static, System> = TearDownPlan::new(&[
+    TearDownStep::AssertReset(SYSTEM_RESET_GMAC1_ADVANCED_HIGH_PERFORMANCE_BUS),
+    TearDownStep::AssertReset(SYSTEM_RESET_GMAC1_ADVANCED_EXTENSIBLE_INTERFACE),
+    TearDownStep::DisableClock(SYSTEM_CLOCK_GMAC1_TRANSMIT),
+    TearDownStep::DisableClock(SYSTEM_CLOCK_GMAC1_ADVANCED_HIGH_PERFORMANCE_BUS),
+    TearDownStep::DisableClock(SYSTEM_CLOCK_GMAC1_ADVANCED_EXTENSIBLE_INTERFACE),
+    TearDownStep::DisableClock(SYSTEM_CLOCK_GMAC1_PRECISION_TIME_PROTOCOL),
+    TearDownStep::DisableClock(SYSTEM_CLOCK_GMAC1_GIGABIT_TRANSMIT),
+]);
+
+/// **What takes the pulse-width-modulation audio converter down again**:
+/// [`PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_BRING_UP`]'s steps in reverse, the reset
+/// asserted before either clock is gated. This plan has not run on a board.
+///
+/// Name: provisional (2026-12-27, lane/gmac1-audio-pwmdac-teardown).
+#[doc(alias = "pwmdac")]
+#[doc(alias = "tear down")]
+pub const PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_TEAR_DOWN: TearDownPlan<
+    'static,
+    System,
+> = TearDownPlan::new(&[
+    TearDownStep::AssertReset(ResetId::new(96)),
+    TearDownStep::DisableClock(ClockId::new(158)),
+    TearDownStep::DisableClock(ClockId::new(157)),
+]);
+
+/// **What takes the DMA engine down again**: [`AUDIO_DIRECT_MEMORY_ACCESS_BRING_UP`]'s steps in
+/// reverse, both resets asserted before either clock is gated. A caller must have stopped the
+/// engine's channels. This plan has not run on a board.
+///
+/// Name: provisional (2026-12-27, lane/gmac1-audio-pwmdac-teardown).
+#[doc(alias = "dma")]
+#[doc(alias = "tear down")]
+pub const AUDIO_DIRECT_MEMORY_ACCESS_TEAR_DOWN: TearDownPlan<'static, SystemTopGroup> =
+    TearDownPlan::new(&[
+        TearDownStep::AssertReset(ResetId::new(6)),
+        TearDownStep::AssertReset(ResetId::new(5)),
+        TearDownStep::DisableClock(ClockId::new(28)),
+        TearDownStep::DisableClock(ClockId::new(27)),
+    ]);

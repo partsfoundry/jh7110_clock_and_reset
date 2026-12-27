@@ -383,6 +383,17 @@ fn every_fixed_single_domain_tear_down_is_the_reverse_of_its_bring_up() {
     );
     assert_reverse(VIDEO_OUTPUT_SYSTEM_BRING_UP, VIDEO_OUTPUT_SYSTEM_TEAR_DOWN);
     assert_reverse(DISPLAY_CONTROLLER_BRING_UP, DISPLAY_CONTROLLER_TEAR_DOWN);
+    assert_reverse(
+        PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_BRING_UP,
+        PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_TEAR_DOWN,
+    );
+    assert_reverse(
+        AUDIO_DIRECT_MEMORY_ACCESS_BRING_UP,
+        AUDIO_DIRECT_MEMORY_ACCESS_TEAR_DOWN,
+    );
+    // `gmac1`'s bring-up is its own type; a transmit parent is not undone.
+    let gmac1: Vec<Step<System>> = GMAC1_BRING_UP.steps().collect();
+    assert_reverse(Plan::new(&gmac1), GMAC1_TEAR_DOWN);
 }
 
 #[test]
@@ -496,6 +507,18 @@ fn every_fixed_single_domain_tear_down_walks_to_its_end_and_leaves_every_step_do
         &VIDEO_OUTPUT,
         DISPLAY_CONTROLLER_BRING_UP,
         DISPLAY_CONTROLLER_TEAR_DOWN,
+    );
+    let gmac1: Vec<Step<System>> = GMAC1_BRING_UP.steps().collect();
+    walk_down(&SYSTEM, Plan::new(&gmac1), GMAC1_TEAR_DOWN);
+    walk_down(
+        &SYSTEM,
+        PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_BRING_UP,
+        PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_TEAR_DOWN,
+    );
+    walk_down(
+        &SYSTEM_TOP_GROUP,
+        AUDIO_DIRECT_MEMORY_ACCESS_BRING_UP,
+        AUDIO_DIRECT_MEMORY_ACCESS_TEAR_DOWN,
     );
 }
 
