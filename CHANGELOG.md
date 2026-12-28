@@ -12,7 +12,7 @@ sentence beside it.
   parents still run before resets across the whole device, and the error carries the `Counts` of
   the steps taken up to and including the failure. The ruling of 2026-12-27 on issue #73 changed
   this rule: no step is taken once one has failed, because a deassert against a gated clock can
-  hang.
+  hang. The earlier rule came with the fold and is in no release of this crate.
 - **Behavior:** `IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN` no longer asserts the image signal processor (ISP)
   network-on-chip reset. It has five steps, not six. Asserting it stalled a VisionFive 2.
 - **Breaking:** the 2026-12-26 names round of issue #71 ratifies the combined crate's 806 public
