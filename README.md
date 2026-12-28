@@ -332,7 +332,8 @@ readings.
 - `IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN` does not assert the ISP network-on-chip reset. On a
   VisionFive 2 the hart stalled at the write that asserts it, and only a watchdog reset recovered
   the board (one run). The plan as it now stands, which gates that port's clock and leaves its
-  reset released, ran once on a VisionFive 2, and the ISP system bring-up after it passed. Do not
+  reset released, ran once on a VisionFive 2. The `64c38f2615` run tore the plan down last, and
+  the ISP system bring-up after the teardown awaits a board run with the restored order. Do not
   assert that reset yourself.
 - One board, a VisionFive 2, has run the PMIC bus plan, at the 49.5 megahertz (MHz) input clock
   `inter_integrated_circuit_5_clock_hertz` gives there. The crate makes no claim about any
