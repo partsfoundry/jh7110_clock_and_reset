@@ -7,7 +7,9 @@ last run is past 28 days.
 
 What a run is:
 
-1. Clone the repository fresh.
+1. Start from nothing: a fresh agent with no memory, instructions or other context about the project,
+   on a clean stock Ubuntu host, cloning the repository from GitHub. It reads only what a stranger
+   finds: this repository, the pages it links to, its public issues, crates.io and docs.rs.
 2. Follow the README and nothing else: build, test, and run the proofs.
    The README must name the build and test commands (with any feature a test target needs), the
    bare-metal build with `rustup target add`, the Kani install before the first `cargo kani`, how
@@ -18,9 +20,15 @@ What a run is:
    not against the stranger.
 4. Commit the agent's report unchanged as `docs/stranger-test-runs/YYYY-MM-DD.md`, record its date
    on the line below, and add a paragraph after that line that begins `Result of that run:`, states
-   the outcome in a sentence and links the report. Each finding becomes an issue, linked from that
-   paragraph. The report sits in its own folder because the prose gates read `docs/*.md` only, and
-   a report kept unchanged is not written to pass them.
+   the outcome in a sentence and links the report. Each finding becomes an issue only when it
+   gives a wrong result, is a security matter or blocks other work, and otherwise goes on the
+   repository's cleanup issue, the one open issue titled `Cleanup: small findings` (open it if
+   there is none). Report a vulnerability privately, as `SECURITY.md` says, never in a public
+   issue; when the report describes one, record the date now, and commit and link the report only
+   after the release that fixes it. Link each public issue from that paragraph. The report sits in
+   its own folder because the prose gates read `docs/*.md` only, and the standalone vocabulary and
+   spelling checks skip `docs/stranger-test-runs/`; a report kept unchanged is not written to pass
+   them.
 
 Last run: 2026-12-28
 
@@ -43,5 +51,5 @@ report](stranger-test-runs/2026-12-28.md). Findings 1 to 4 are
 [#97](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/97),
 [#98](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/98),
 [#99](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/99) and
-[#100](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/100); this pull request corrects
-finding 15.
+[#100](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/100);
+[#85](https://github.com/partsfoundry/jh7110_clock_and_reset/pull/85) corrects finding 15.
