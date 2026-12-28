@@ -203,8 +203,13 @@ fuzz_target!(|data: &[u8]| {
             // A store stays in these windows, so an enable stored to the clock's own word reads back.
             assert_eq!(counts.clocks_running, counts.clocks_in_plan);
             assert!(counts.resets_released <= counts.resets_in_plan);
-            assert_eq!(device.clock(index).is_some(), index < counts.clocks_in_plan);
-            assert_eq!(device.reset(index).is_some(), index < counts.resets_in_plan);
+            if result.is_ok() {
+                assert_eq!(device.clock(index).is_some(), index < counts.clocks_in_plan);
+                assert_eq!(device.reset(index).is_some(), index < counts.resets_in_plan);
+            } else {
+                assert!(index >= counts.clocks_in_plan || device.clock(index).is_some());
+                assert!(index >= counts.resets_in_plan || device.reset(index).is_some());
+            }
         }
     }
 

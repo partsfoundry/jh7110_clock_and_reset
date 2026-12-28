@@ -75,8 +75,8 @@ fn main() -> Result<(), &'static str> {
 
 The crate also holds an eight-device table keyed by each block's register base: the TRNG, both
 GMAC ports, both SD/MMC controllers, I2C5, the pulse-width-modulation audio converter and the DMA
-engine. `Device::at` finds a row by base, `Device::bring_up` runs every clock and parent step then
-every reset step to its end, and `Device::set_rate` programs the one rated clock a client may set.
+engine. `Device::at` finds a row by base, `Device::bring_up` runs clock and parent steps, then
+resets, and `Device::set_rate` programs the one rated clock a client may set.
 `Registers` picks a window at run time by `WindowName`, where `RegisterAccess<D>` ties one window to
 one domain at compile time; both traits share one `take_step` engine and every blanket
 `RegisterAccess<D>` implementation forwards to `Registers`. The crate has no built-in Ethernet transmit parent: the
@@ -105,13 +105,12 @@ impl Registers for Dead {
 }
 let error = trng.bring_up(&mut Dead, 1000, EthernetTransmitParents::default())
     .expect_err("no clock runs");
-assert_eq!(error.counts().clocks_in_plan, 2);
+assert_eq!(error.counts().clocks_in_plan, 1);
 assert_eq!(error.counts().clocks_running, 0);
 ```
 
-A bring-up that leaves a clock gated or a reset held answers `BringUpError`, whose `counts()`
-reports the finished counts and whose `step_index()` names the first failed step. The plan walks
-still stop at the first failure, while `Device::bring_up` runs every step and keeps the first
+A bring-up that leaves a clock gated or a reset held answers `BringUpError`, whose `step_index()`
+names the failed step and whose `counts()` covers the steps up to it. Every walk stops at its first
 failure. A missing Ethernet transmit parent refuses the port before any access, with default counts.
 
 A caller that needs a device's input rate reads that clock's word and the words of each parent on
@@ -195,8 +194,8 @@ finding the provider; this crate carries the domain as a type parameter instead.
 Kani harnesses (`cargo kani`, stock Kani) prove field and window bounds, the order of every fixed
 plan and teardown, and the device table's own-word stores, index lookups, rate bound and two PLL2
 refusals. They prove that each walk writes only the bits its steps name and that the combined
-device walk writes every clock before the first reset write, and that `clock_hertz` answers with a
-rate or a refusal. There are 64 harnesses, each with a falsification patch under `falsifications/`.
+device walk writes clocks before resets and stops at a failure, and that `clock_hertz` answers with
+a rate or a refusal. There are 65 harnesses, each with a falsification patch under `falsifications/`.
 [`docs/what-is-proven.md`](docs/what-is-proven.md) lists each property and its limits.
 
 ## The two device trees
@@ -251,6 +250,7 @@ The harnesses outlast one CI job's 20-minute budget, so CI splits them into four
 peak near 14.5 gigabytes, as `/usr/bin/time -v cargo kani` (Linux only) measured on an x86_64
 host. The transmit parent harness takes about 397 seconds and sets that peak, so use a machine
 with 16 gigabytes. `clock_rate_is_total` takes about 112 seconds.
+`after_a_failure_the_device_walk_makes_no_further_write` takes about 88 seconds.
 `a_walk_selects_a_parent_before_it_enables_that_clock` takes about 105 seconds, and
 `no_reset_is_released_before_every_clock_is_enabled` about 106 seconds. The GMAC0 (gigabit media
 access controller 0) bring-up order harness takes about 146 seconds. The first Ethernet port's
@@ -266,7 +266,7 @@ A passing run prints alarming lines that mean nothing: two warnings, `use of an 
 for `register_tool` and `Found the following unsupported constructs`. Some checks read
 `Status: UNREACHABLE`, and some read `internal error: entered unreachable code` with
 `Status: SUCCESS`. Many `aborting path on assume(false)` lines are paths Kani discards on purpose.
-The answer is the last line, `Complete - 64 successfully verified harnesses, 0 failures, 64 total.`,
+The answer is the last line, `Complete - 65 successfully verified harnesses, 0 failures, 65 total.`,
 and `cargo kani` exits 0.
 
 ### Running one falsification patch

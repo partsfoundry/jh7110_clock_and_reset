@@ -1,7 +1,9 @@
 # Seconds each harness of 10 seconds or more took on this crate's runs: the lines of 100
 # seconds or more are from f6b7606 (the order harness's time from its gate-27 run after it reads
 # every register state), and the lines below 100 seconds are from bfa2d7c, except
-# `verification::clock_rate_is_total`, whose line is from a local run of the harness as cbe6f0c left it.
+# `verification::clock_rate_is_total`, whose line is from a local run of the harness as cbe6f0c left it,
+# and `device_verification::after_a_failure_the_device_walk_makes_no_further_write`, whose line is
+# from a local run of the harness.
 # They balance the proof shards and prove nothing; a harness without a line counts as 0 seconds.
 verification::clock_rate_is_total 112
 verification::a_transmit_parent_from_the_tree_is_one_of_the_clocks_two_inputs 397
@@ -12,6 +14,7 @@ verification::gmac0_takes_its_system_clocks_first_and_ungates_before_releasing 1
 device_verification::reset_past_the_devices_own_answers_none_for_the_first_ethernet_port 139
 device_verification::no_reset_is_released_before_every_clock_is_enabled 106
 verification::a_walk_selects_a_parent_before_it_enables_that_clock 105
+device_verification::after_a_failure_the_device_walk_makes_no_further_write 88
 verification::a_zero_divider_is_refused 72
 device_verification::a_walk_stores_only_to_the_devices_own_words 65
 device_verification::a_rate_is_at_or_below_the_request_or_refused_with_no_store 58

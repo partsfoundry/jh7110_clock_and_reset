@@ -1,0 +1,73 @@
+Falsifies `jh7110_clock_and_reset::device_verification.after_a_failure_the_device_walk_makes_no_further_write`.
+
+The defect: `Device::bring_up` goes on after its first failure and keeps the first failure for
+the end, so it takes and stores every later step too instead of stopping.
+
+Expected to fail: the assertion that `windows.stores as usize == error.step_index() + 1`, since a
+failed walk stores past its failed step.
+
+Region: 1 src/walk.rs Device::bring_up sha256:957c1ebf59958dcdd6157856b4de5cb4f37ee31b2d32fe2b956efdf036aa03f8
+
+diff --git a/src/walk.rs b/src/walk.rs
+--- a/src/walk.rs
++++ b/src/walk.rs
+@@ -1597,50 +1597,54 @@
+         maximum_status_reads: u32,
+         transmit_parents: EthernetTransmitParents,
+     ) -> Result<Counts, BringUpError> {
+         if let Some(step_index) = self.missing_transmit_parent_step(transmit_parents) {
+             return Err(BringUpError::new(
+                 step_index,
+                 Error::NoTransmitParent,
+                 Counts::default(),
+             ));
+         }
+         let mut counts = Counts::default();
+         let mut up_before = true;
++        let mut first_failure: Option<(usize, Error)> = None;
+         // Clocks before resets across the whole device, not part by part: a reset in one domain
+         // may need a clock in another, and Linux's reset driver warns that a deassert against a
+         // gated clock can hang.
+         for pass in [0, 1] {
+             let mut index = 0;
+             for part in self.parts {
+                 let mut at = 0;
+                 while let Some(step) = part.step_with_parents(at, transmit_parents) {
+                     let step_kind = step.kind();
+                     let is_reset = matches!(step_kind, Kind::DeassertReset(_));
+                     if (pass == 0 && !is_reset) || (pass == 1 && is_reset) {
+                         let taken = step.take(&mut *registers, maximum_status_reads);
+                         counts.count(step_kind, &taken, &mut up_before);
+-                        if let Err(error) = taken {
+-                            counts.already_up =
+-                                up_before && counts.clocks_in_plan + counts.resets_in_plan > 0;
+-                            return Err(BringUpError::new(index, error, counts));
++                        if let Err(error) = taken
++                            && first_failure.is_none()
++                        {
++                            first_failure = Some((index, error));
+                         }
+                     }
+                     at += 1;
+                     index += 1;
+                 }
+             }
+         }
+         counts.already_up = up_before && counts.clocks_in_plan + counts.resets_in_plan > 0;
+-        Ok(counts)
++        match first_failure {
++            Some((step_index, error)) => Err(BringUpError::new(step_index, error, counts)),
++            None => Ok(counts),
++        }
+     }
+ 
+     /// **The `index`th clock's raw word**, read from the window that holds it.
+     ///
+     /// The caller has checked [`Device::is_served_by`].
+     ///
+     /// # Errors
+     ///
+     /// [`Error::IndexOutOfRange`] when `index` is at or past the device's own clocks, and
+     /// [`Error::ClockOutsideDomain`] when the clock identifier its plan names is past its domain's
+     /// clocks; neither reads the window.
+     ///

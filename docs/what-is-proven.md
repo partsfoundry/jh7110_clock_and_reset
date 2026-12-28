@@ -10,15 +10,15 @@ Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch
 - the walks write in the order a plan names, write only the bits a step names, stop at the first
   refusal, and read a reset's status no more than the bound;
 - `clock_hertz` always answers with a rate or a refusal, and refuses a zero divider field;
-- the device table's walk stores only to the device's own words and writes every clock before its
-  first reset write;
+- the device table's walk stores only to the device's own words, writes every clock before its
+  first reset write, and stops at its first failure;
 - the device's four index lookups refuse an index past its own count and store nothing;
 - when the windows keep every store, `Device::set_rate` answers a rate at or below the request
   or refuses without a store, including the two PLL2 (phase-locked loop 2) faults.
 
 [`proofs.md`](proofs.md) lists each property and its limits.
 
-Each of the 64 harnesses has a falsification record at
+Each of the 65 harnesses has a falsification record at
 `falsifications/<module.path>.<harness>.patch`.
 [`README.md`](../README.md)'s "Running one falsification patch" section shows how to watch one fail.
 

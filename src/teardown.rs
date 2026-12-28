@@ -479,7 +479,7 @@ pub const GMAC0_TEAR_DOWN: Gmac0TearDown = Gmac0TearDown {
 /// transmit parent is not a step, so a plan built with [`Gmac1BringUp::with_transmit_parent`] tears
 /// down the same way. This plan has not run on a board.
 ///
-/// Name: provisional (2026-12-27, lane/gmac1-audio-pwmdac-teardown).
+/// Name: ratified 2026-12-27 (calef, `jh7110_clock_and_reset#73`).
 #[doc(alias = "gmac1")]
 #[doc(alias = "tear down")]
 pub const GMAC1_TEAR_DOWN: TearDownPlan<'static, System> = TearDownPlan::new(&[
@@ -496,7 +496,7 @@ pub const GMAC1_TEAR_DOWN: TearDownPlan<'static, System> = TearDownPlan::new(&[
 /// [`PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_BRING_UP`]'s steps in reverse, the reset
 /// asserted before either clock is gated. This plan has not run on a board.
 ///
-/// Name: provisional (2026-12-27, lane/gmac1-audio-pwmdac-teardown).
+/// Name: ratified 2026-12-27 (calef, `jh7110_clock_and_reset#73`).
 #[doc(alias = "pwmdac")]
 #[doc(alias = "tear down")]
 pub const PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_TEAR_DOWN: TearDownPlan<
@@ -512,7 +512,7 @@ pub const PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_TEAR_DOWN: TearDown
 /// reverse, both resets asserted before either clock is gated. A caller must have stopped the
 /// engine's channels. This plan has not run on a board.
 ///
-/// Name: provisional (2026-12-27, lane/gmac1-audio-pwmdac-teardown).
+/// Name: ratified 2026-12-27 (calef, `jh7110_clock_and_reset#73`).
 #[doc(alias = "dma")]
 #[doc(alias = "tear down")]
 pub const AUDIO_DIRECT_MEMORY_ACCESS_TEAR_DOWN: TearDownPlan<'static, SystemTopGroup> =

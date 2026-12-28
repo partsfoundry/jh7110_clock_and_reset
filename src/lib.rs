@@ -26,10 +26,10 @@
 //! Digital (SD) and MultiMediaCard (MMC) controllers, I2C5 (the bus to the power management
 //! integrated circuit (PMIC)), the pulse-width-modulation audio converter and the direct memory
 //! access (DMA) engine that feeds it are the eight. [`Device::at`] finds a block by its base,
-//! [`Device::bring_up`] runs every clock and parent step then every reset step to the end, and
-//! [`Device::set_rate`] programs the one clock a client may rate. [`Registers`] is the run-time
-//! device-table window trait, beside [`RegisterAccess<D>`], the compile-time plan-walk trait.
-//! Both share one step engine.
+//! [`Device::bring_up`] runs its clock and parent steps then its reset steps and stops at the first
+//! failure, and [`Device::set_rate`] programs the one clock a client may rate. [`Registers`] is the
+//! run-time device-table window trait, beside [`RegisterAccess<D>`], the compile-time plan-walk
+//! trait. Both share one step engine.
 //!
 //! The crate has no built-in Ethernet transmit parent: the caller states each port's parent in
 //! [`EthernetTransmitParents`], and a port with none stated is refused with
@@ -74,9 +74,6 @@
 //!   not say that the parent took.
 //! - Rates are bare `u64` hertz with no typed adapter; [`Rate`] and [`Device::set_rate`] carry them
 //!   as numbers.
-//! - [`Device::bring_up`] and [`bring_up`] use one `take_step` engine and one [`Error`] family;
-//!   the plan walks stop at the first failure while [`Device::bring_up`] runs every step to its
-//!   end and keeps the first failure.
 
 //! # The clock and reset names
 //!
