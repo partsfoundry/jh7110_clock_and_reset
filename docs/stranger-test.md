@@ -43,5 +43,5 @@ report](stranger-test-runs/2026-12-28.md). Findings 1 to 4 are
 [#97](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/97),
 [#98](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/98),
 [#99](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/99) and
-[#100](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/100); finding 15 is corrected
-by this pull request.
+[#100](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/100); this pull request corrects
+finding 15.
