@@ -16,46 +16,32 @@ What a run is:
    Each one it lacks is a finding.
 3. Note every place the README lied, omitted, or assumed. Those are findings against the README,
    not against the stranger.
-4. Record the date on the line below.
+4. Commit the agent's report unchanged as `docs/stranger-test-runs/YYYY-MM-DD.md`, record its date
+   on the line below, and add a paragraph after that line that begins `Result of that run:`, states
+   the outcome in a sentence and links the report. Each finding becomes an issue, linked from that
+   paragraph. The report sits in its own folder because the prose gates read `docs/*.md` only, and
+   a report kept unchanged is not written to pass them.
 
-Last run: 2026-11-26
+Last run: 2026-12-28
 
-## What the last run did
-
-A fresh clone and the README, with empty Cargo, rustup and home directories, on a shared 80-core
-x86_64 Linux host. Rust came from rustup.rs, and the run followed "Build, test and prove" and its
-subsections command by command.
-
-- `cargo build` and `cargo test` pass: 51 unit tests and 2 doctests. `cargo build --lib` passes for
-  `riscv64imac-unknown-none-elf`, `aarch64-unknown-none-softfloat` and `x86_64-unknown-none`.
-- The Kani install took 4 seconds and setup 22. Kani then held 485 megabytes in `~/.kani` and its
-  nightly toolchain 1.5 gigabytes in `~/.rustup`.
-- `cargo kani` ends with `Complete - 10 successfully verified harnesses, 0 failures, 10 total.` and
-  exits 0, in 2 minutes 50 seconds at a peak of 892 megabytes. One harness by its full path takes
-  about one second, and Kani refuses a bare name.
-- Each of the ten falsification patches applies with `git apply -p1` and no offset, turns its
-  harness red at the assertion its opening lines name, and exits 1. `git checkout -- src` leaves
-  `git status` clean after each.
-- A scratch crate that depends on this repository by `git` and `rev` builds and walks
-  `ENTROPY_BRING_UP`.
-- At Rust 1.88, the stated minimum, the tests and the three bare-metal builds pass.
-
-The run found seven things.
-
-1. `cargo kani` printed a future-incompatibility warning, `trailing semicolon in macro used in
-   expression position`, for two proof arms that end in `assert!`. The arms are now blocks, and the
-   warning is gone.
-2. The README did not say which lines of a passing proof run look alarming and mean nothing. It
-   now lists them.
-3. The README did not say how to get the source, or that the host tests need a C linker. It now
-   gives the clone and every build command.
-4. The README did not say what the Kani install downloads or holds on disk. It now does.
-5. The README gave one proof time, about 5 minutes. This host took under 3, so it now gives a range
-   and names the three harnesses that take the time.
-6. The README did not say what a failing falsification run prints or that it exits 1. It now does.
-7. The README named the minimum Rust version without saying how to check it, and did not say how
-   to depend on an unpublished crate. It now has both.
-
-Result: pass on the build, the tests and the proofs, with six omissions in the README and one
-warning from the code. This version corrects each of them, and a second fresh clone of it followed
-the README to the same results with neither.
+Result of that run: the stranger built the crate at `de32650`, passed the tests, the three
+bare-metal builds, the minimum Rust version, the example, all 65 Kani proofs in 79 minutes 20
+seconds at a 14.5 gigabyte peak, and one falsification patch; the "Using it" section failed because
+crates.io serves 0.1.1, whose interface lacks the documented `Device`, `DEVICES` and `Registers`
+items. The run found 15 findings. The full record is [the run
+report](stranger-test-runs/2026-12-28.md). Findings 1 to 4 are
+[#88](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/88),
+[#89](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/89),
+[#90](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/90) and
+[#91](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/91); finding 5 is
+[#87](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/87); findings 6 to 14 are
+[#92](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/92),
+[#93](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/93),
+[#94](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/94),
+[#95](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/95),
+[#96](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/96),
+[#97](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/97),
+[#98](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/98),
+[#99](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/99) and
+[#100](https://github.com/partsfoundry/jh7110_clock_and_reset/issues/100); finding 15 is corrected
+by this pull request.
