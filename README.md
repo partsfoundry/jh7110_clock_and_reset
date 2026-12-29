@@ -384,11 +384,14 @@ readings.
   14.5 gigabytes of memory, close to the 16 gigabytes a hosted runner has. A larger plan or a newer
   solver could push it past that, and the run would fail out of memory rather than on a proof.
 
-## How it differs from the Linux, OpenBSD and NetBSD drivers
+## How it differs from other crates and the Linux, OpenBSD and NetBSD drivers
 
-No crate on crates.io describes the JH7110's clock and reset registers, so this section names no
-crate peer. A reader otherwise has the three kernel drivers, the vendor's manual, or a bare volatile
-write. [`docs/how-it-differs.md`](docs/how-it-differs.md) gives the comparison, last read on 2026-12-23;
+On crates.io, `jh71xx-pac` gives register access to all five clock and reset domains, and
+`jh71xx-hal` builds on it to select some clock parents, set the PLLs and sequence the memory
+controller's resets. This crate adds bring-up and teardown plans, rate arithmetic and device-tree
+lookup, and it leaves the register access to you.
+[`docs/how-it-differs.md`](docs/how-it-differs.md) compares it with those crates, two older
+register-access crates and three kernel drivers;
 [`docs/compared-crates.toml`](https://github.com/partsfoundry/jh7110_clock_and_reset/blob/main/docs/compared-crates.toml)
 holds the dates.
 

@@ -1,10 +1,29 @@
 # The crates and projects the README's "How it differs from" section makes claims about, each at the
-# version or revision the claims were read from and the date (UTC) it was read. No crate on
-# crates.io describes this class, so the file lists no [[crate]]; the comparison is with the kernel
-# drivers and the vendor's manual. The template's check holds this file and the section together,
-# and its weekly run opens an issue when one of them moves on.
+# version or revision the claims were read from and the date (UTC) it was read. The
+# template's check holds this file and the section together, and its weekly run opens an issue when
+# one of them moves on.
 # The comparison section sits on its own page under docs/ so the README stays under the prose cap.
 comparison-section-file = "docs/how-it-differs.md"
+
+[[crate]]
+name = "jh71xx-pac"
+version = "0.11.1"
+read = 2026-12-29
+
+[[crate]]
+name = "jh7110-vf2-13b-pac"
+version = "0.2.0"
+read = 2026-12-29
+
+[[crate]]
+name = "jh7110-vf2-12a-pac"
+version = "0.2.0"
+read = 2026-12-29
+
+[[crate]]
+name = "jh71xx-hal"
+version = "0.7.2"
+read = 2026-12-29
 
 [[project]]
 name = "Linux"
