@@ -1,19 +1,20 @@
 # pull_request_target, not pull_request: a Dependabot pull_request run gets a read-only token and no
-# secret. The called workflow never checks out the pull request; it reads it through the API.
+# secret. The judge reads the pull request through the API and never checks it out; the sync job
+# checks out Dependabot's bump as data, to add the shared copies, and runs none of its code.
 name: arm
 on:
   pull_request_target:
-    types: [opened, reopened, synchronize]
+    types: [opened, reopened, synchronize, ready_for_review]
 permissions:
   contents: read
   pull-requests: read
 jobs:
   arm:
-    # One run at a time for each pull request, in push order; a newer push replaces a waiting run.
+    # One run at a time for each pull request, in event order; a newer event replaces a waiting run.
     concurrency:
       group: arm-${{ github.event.pull_request.number }}
       cancel-in-progress: false
-    uses: partsfoundry/crate-workflows/.github/workflows/arm.yml@894ab0b3168d3c16732504d09461661967a17da0 # v36
+    uses: partsfoundry/crate-workflows/.github/workflows/arm.yml@a17ba52b6c3e8173e6ef4c0b7d52807f0c43752b # v41
     with:
       # The paths our own apps may change here: the changelog and the caller workflows, whose pins
       # the helper checks name our own commits.
