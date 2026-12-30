@@ -364,16 +364,19 @@ fn a_repeated_bring_up_says_already_up_and_changes_nothing() {
 fn one_device_never_touches_another_devices_bits() {
     for d in DEVICES {
         let mut f = Fake::new();
-        d.bring_up(&mut f, 1, ethernet_parents())
+        let counts = d
+            .bring_up(&mut f, 1, ethernet_parents())
             .expect("every table device comes up");
-        let mine: Vec<(WindowName, u32)> = (0..).map_while(|i| d.clock(i)).collect();
+        let mine: Vec<(WindowName, u32)> = (0..counts.clocks_in_plan)
+            .map_while(|i| d.clock(i))
+            .collect();
         for (w, o, v) in f.writes() {
             let domain = domain(w).unwrap();
             if o < 4 * domain.clock_count() {
                 assert!(mine.contains(&(w, o / 4)), "{d:?} wrote clock word {o:#x}");
             } else {
                 // A reset word: only this device's own bits may change.
-                let mask: u32 = (0..)
+                let mask: u32 = (0..counts.resets_in_plan)
                     .map_while(|i| d.reset(i))
                     .filter(|&(rw, _)| rw == w)
                     .filter_map(|(_, r)| domain.reset_bit(ResetId::new(r)))
@@ -525,6 +528,44 @@ fn a_read_reaches_the_devices_own_words_and_nothing_past_them() {
     f.words[slot(WindowName::AlwaysOn)][(zero.assert_offset / 4) as usize] |= zero.mask;
     assert_eq!(d.read_reset(&mut f, 0), Ok(false));
     assert_eq!(d.read_reset(&mut f, 1), Ok(true));
+}
+
+#[test]
+fn clock_and_reset_indexes_answer_in_plan_order_and_none_past_the_end() {
+    use WindowName::{AlwaysOn, System};
+    let d = ethernet();
+    let clocks = [
+        (System, 108),
+        (System, 111),
+        (System, 109),
+        (AlwaysOn, 3),
+        (AlwaysOn, 2),
+        (AlwaysOn, 5),
+    ];
+    for (index, expected) in clocks.into_iter().enumerate() {
+        assert_eq!(d.clock(index), Some(expected), "clock index {index}");
+    }
+    assert_eq!(d.clock(clocks.len()), None);
+    assert_eq!(d.clock(usize::MAX), None);
+    let resets = [(AlwaysOn, 0), (AlwaysOn, 1)];
+    for (index, expected) in resets.into_iter().enumerate() {
+        assert_eq!(d.reset(index), Some(expected), "reset index {index}");
+    }
+    assert_eq!(d.reset(resets.len()), None);
+    assert_eq!(d.reset(usize::MAX), None);
+    let mut f = Fake::new();
+    assert_eq!(
+        d.read_clock(&mut f, clocks.len()),
+        Err(Error::IndexOutOfRange {
+            index: clocks.len()
+        })
+    );
+    assert_eq!(
+        d.read_reset(&mut f, resets.len()),
+        Err(Error::IndexOutOfRange {
+            index: resets.len()
+        })
+    );
 }
 
 /// The SYS words radon's firmware leaves, as the storage bench read them: `bus_root` on PLL2,
