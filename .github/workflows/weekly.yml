@@ -7,12 +7,11 @@ permissions:
   contents: read
 jobs:
   weekly:
-    # issues: write lets the compared-crates job open, update and close the issue that lists the
-    # crates the README compares with that have released since; without it the run still runs and
-    # the filing ends in a warning.
+    # issues: write lets the weekly-issue and compared-crates jobs open, update and close this
+    # crate's issues; without it the run still runs and the filing ends in a warning.
     permissions:
       contents: read
       issues: write
-    uses: partsfoundry/crate-workflows/.github/workflows/weekly.yml@894ab0b3168d3c16732504d09461661967a17da0 # v36
+    uses: partsfoundry/crate-workflows/.github/workflows/weekly.yml@a17ba52b6c3e8173e6ef4c0b7d52807f0c43752b # v41
     secrets:
       SETTINGS_TOKEN: ${{ secrets.SETTINGS_TOKEN }}
