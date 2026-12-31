@@ -3,7 +3,7 @@
 Dates are UTC. One line per release, what changed and why, so a reader of the diff has the
 sentence beside it.
 
-## 0.2.0-pre.1
+## 0.2.0
 
 - Added `GMAC1_TEAR_DOWN`, `PULSE_WIDTH_MODULATION_DIGITAL_TO_ANALOG_CONVERTER_TEAR_DOWN` and
   `AUDIO_DIRECT_MEMORY_ACCESS_TEAR_DOWN`, so those three bring-up plans can be undone. The ruling
