@@ -309,7 +309,7 @@ or name it in `Cargo.toml`:
 
 ```toml
 [dependencies]
-jh7110_clock_and_reset = "0.1"
+jh7110_clock_and_reset = "0.2"
 ```
 
 ## Clock and reset traits
